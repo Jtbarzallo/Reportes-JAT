@@ -373,6 +373,8 @@ const abrirLinea = hacer(async id => {
 });
 
 // ------------------------------------------------------- crear guía en LAAR
+// Dentro del Navegador JAT los dos favoritos son botones de arriba: no hay nada que arrastrar.
+const EN_NAVEGADOR = /NavegadorJAT/.test(navigator.userAgent);
 const LAAR_WEB = "https://fenix.laarcourier.com", SERVI_WEB = "https://servicli.servientrega.com.ec", LIMITE = 10.4;
 const PAGINA_GUIA = {"LAAR COURIER": ["LAAR", LAAR_WEB + "/Operaciones/View/Guias/Crear_Guias.aspx"], SERVIENTREGA: ["Servientrega", SERVI_WEB + "/Formularios/ImprimirGuiaA4.aspx"]};
 const fichaGuia = hacer(async (id, tabla = "despachos") => {
@@ -418,10 +420,10 @@ function pasosGuia(id, tabla, nombre, transporte, pdf) {
   const s = transporte === "SERVIENTREGA", [web, dir] = PAGINA_GUIA[transporte], n = h("input.campo", {placeholder: s ? "740000001" : "LC50000001", "aria-label": "Número de guía", style: "flex:1"});
   abrir(cabeza(nombre, "Guía preparada"), h("div.aviso-caja.verde", {}, "El peso y los bultos ya están guardados."),
     h("h3", {}, "1. Abre " + web), h("button.b.oro", {onclick: () => window.open(dir, "_blank")}, "Abrir " + web),
-    h("h3", {}, "2. Toca el favorito JAT Guía"), h("div", {}, s ? "Primero te ayuda a buscar al destinatario. Cuando esté puesto, toca JAT Guía otra vez y llena el envío. Revisa y toca Guardar tú mismo." : "Se llenan las casillas. Revisa y toca GUIA tú mismo."),
+    h("h3", {}, EN_NAVEGADOR ? "2. Toca el botón amarillo JAT Guía, arriba" : "2. Toca el favorito JAT Guía"), h("div", {}, s ? "Primero te ayuda a buscar al destinatario. Cuando esté puesto, toca JAT Guía otra vez y llena el envío. Revisa y toca Guardar tú mismo." : "Se llenan las casillas. Revisa y toca GUIA tú mismo."),
     h("h3", {}, "3. Cuando salga el número"), h("div", {}, "Toca Guardar en el Reporte, en la barra amarilla. Si no ves la barra, toca JAT Guía otra vez."),
     h("h3", {}, "4. Nombre para guardar el PDF"), h("div.lugar", {}, h("b", {}, pdf), h("button.b.chico", {onclick: () => copiarTexto(pdf)}, "Copiar nombre")),
-    h("div.aviso-caja", {style: "margin-top:22px"}, "Solo la primera vez: arrastra este botón a los favoritos del navegador donde haces las guías. Si ya tenías uno de antes, bórralo: este sirve para LAAR y Servientrega.", h("div", {style: "margin-top:10px"}, h("a.b.oro", {href: favoritoGuia(), onclick: e => { e.preventDefault(); avisar("Arrástralo a la barra de favoritos, no lo toques aquí"); }}, "JAT Guía"))),
+    !EN_NAVEGADOR && h("div.aviso-caja", {style: "margin-top:22px"}, "Solo la primera vez: arrastra este botón a los favoritos del navegador donde haces las guías. Si ya tenías uno de antes, bórralo: este sirve para LAAR y Servientrega.", h("div", {style: "margin-top:10px"}, h("a.b.oro", {href: favoritoGuia(), onclick: e => { e.preventDefault(); avisar("Arrástralo a la barra de favoritos, no lo toques aquí"); }}, "JAT Guía"))),
     h("h3", {}, "¿No se guardó sola? Escribe el número"), h("form.fila", {onsubmit: hacer(async e => { e.preventDefault(); const r = await pedir("cambiar", {tabla, id, campo: "guia", valor: n.value, antes: null}); avisar("Guía guardada: " + r.fila.guia, "bien"); cerrarFicha(); })}, n, h("button.b", {}, "Guardar")));
   // al llegar el número desde la otra página, este panel lo muestra solo
   clearInterval(E.espera); E.espera = setInterval(async () => {
@@ -809,6 +811,7 @@ function elegirCarpeta(m) {
 }
 
 // --------------------------------------------------------------- OneView
+const ONEVIEW_WEB = "http://oneview.lavictoria.ec:8080/OneView/";
 function favorito() {
   const codigo = function (O) {
     var F = [], ver = function (d) {
@@ -820,12 +823,20 @@ function favorito() {
     };
     ver(document);
     if (!F.some(function (f) { return f.some(function (x) { return /^[A-Z]{2,4}-\d{3}-\d{3}/.test(x); }); })) { alert("JAT: aquí no veo facturas. Abre primero la lista de facturas de OneView."); return; }
+    if (window.__jatNav) { window.__jatNav(F); return; }
     var w = window.open(O + "/#oneview", "_blank");
     if (!w) { alert("JAT: el navegador bloqueó la ventana. Permite las ventanas emergentes de OneView."); return; }
     addEventListener("message", function m(e) { if (e.source === w && e.data === "jat-listo") { w.postMessage({jat: F}, O); removeEventListener("message", m); } });
   };
   return "javascript:(" + codigo.toString().replace(/\s*\n\s*/g, "") + ")(" + JSON.stringify(location.origin) + ")";
 }
+// El Navegador JAT entrega aquí las filas que leyó en OneView.
+window.jatRegistrar = hacer(async filas => {
+  const no = t => { throw Object.assign(new Error(t), {codigo: 400}); };
+  if (!E.yo) no("Primero entra con tu nombre y clave, y vuelve a tocar JAT Facturas");
+  if (E.yo.solo_ver) no("Tu usuario es solo para ver");
+  await registrar({filas});
+});
 async function pintarOneView() {
   if (E.yo.solo_ver) return ir("reporte");
   const m = $("main");
@@ -837,7 +848,11 @@ async function pintarOneView() {
       if (filas.some(f => f.length > 3)) { e.preventDefault(); t.value = filas.map(f => f.join("\t")).join("\n"); }
     }});
   llenar(m, h("h2", {}, "Traer facturas de OneView"),
-    h("div.paso", {}, h("h3", {style: "margin-top:0"}, "Con el botón JAT (recomendado)"), h("div", {}, "Solo la primera vez: arrastra este botón a la barra de favoritos de tu navegador. Si no ves la barra, presiona Ctrl + Shift + B."),
+    EN_NAVEGADOR ? h("div.paso", {}, h("h3", {style: "margin-top:0"}, "Con el botón JAT (recomendado)"),
+      h("ol", {}, h("li", {}, "Abre en OneView la lista de facturas, como todos los días."), h("li", {}, "Toca el botón amarillo ", h("b", {}, "JAT Facturas"), ", arriba."), h("li", {}, "Listo: se registran solas en Tabla facturas y te avisa si hay saltos.")),
+      h("p", {}, h("button.b.oro", {onclick: () => window.open(ONEVIEW_WEB, "_blank")}, "Abrir OneView")),
+      h("div", {}, "Lee las facturas que se ven en la página. Si la lista tiene varias páginas, repite en cada una: no se duplica nada."))
+    : h("div.paso", {}, h("h3", {style: "margin-top:0"}, "Con el botón JAT (recomendado)"), h("div", {}, "Solo la primera vez: arrastra este botón a la barra de favoritos de tu navegador. Si no ves la barra, presiona Ctrl + Shift + B."),
       h("p", {}, h("a.favorito", {href: favorito(), onclick: e => { e.preventDefault(); avisar("No lo toques aquí: arrástralo a la barra de favoritos"); }}, "JAT Facturas")),
       h("ol", {}, h("li", {}, "Abre en OneView la lista de facturas, como todos los días."), h("li", {}, "Toca ", h("b", {}, "JAT Facturas"), " en la barra de favoritos."), h("li", {}, "Listo: se registran solas en Tabla facturas y te avisa si hay saltos.")),
       h("div", {}, "Lee las facturas que se ven en la página. Si la lista tiene varias páginas, repite en cada una: no se duplica nada.")),

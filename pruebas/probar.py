@@ -169,7 +169,7 @@ def pdf(nombre, texto):
     open(os.path.join(gc, nombre), "wb").write(s)
 app.base.crear("J", "facturas", {"secuencial": "FAC-000-001-101-000031777", "cliente": "SONIDO ANDINO"}); fx = app.base.q("SELECT id FROM facturas WHERE secuencial LIKE '%31777'")[0]["id"]; gx = app.base.crear("J", "despachos", {"factura_id": fx})
 hoy = dt.date.today(); pdf("31777 SONIDO ANDINO.pdf", f"SERVIENTREGA Guia No. 730123456 Fecha {hoy:%d/%m/%Y} RUC 0190123456001 Tel 0991234567 Factura 000031777"); pdf("31777 OTRA EMPRESA.pdf", "LC11112222"); pdf("FAC-000-001-101-000000001 ANA.pdf", "LC12345678"); pdf("FAC-000-001-101-000000002 TIENDA.pdf", "LC55556666"); pdf("EGR-001 X.pdf", "730999999"); pdf("FAC-000-001-101-000000003.pdf", "solo letras, sin numero de envio"); open(os.path.join(gc, "roto FAC-000-001-101-000000003.pdf"), "wb").write(b"%PDF basura"); pdf("FAC-011-101-000000001 WEB.pdf", "730555555")
-ok("carpeta inventada", ped("/api/guias/carpeta", {"carpeta": d + "/nada"})[0] == 400 and ped("/api/guias/carpeta", {"carpeta": ""})[0] == 400 and ped("/api/guias/cotejar", {})[0] == 400); ok("encuentra la carpeta", guias.buscar_carpetas([d]) == [os.path.dirname(gc)]); ok("compañero no la cambia", R("Ana", "/api/guias/carpeta", {"carpeta": gc})[0] == 403)
+ok("carpeta inventada", ped("/api/guias/carpeta", {"carpeta": d + "/nada"})[0] == 400 and ped("/api/guias/carpeta", {"carpeta": ""})[0] == 400 and ped("/api/guias/cotejar", {})[0] == 400); ok("encuentra la carpeta", [os.path.basename(q) for q in guias.buscar_carpetas([d])] == [str(dt.date.today().year), "Guía Servientrega"][0 if dt.date.today().year == 2026 else 1:]); ok("compañero no la cambia", R("Ana", "/api/guias/carpeta", {"carpeta": gc})[0] == 403)
 ped("/api/guias/carpeta", {"carpeta": os.path.dirname(gc)}); antes_pdf = {a: open(os.path.join(gc, a), "rb").read() for a in os.listdir(gc)}
 def coteja():
     ped("/api/guias/cotejar", {"dias": 45})
@@ -201,6 +201,25 @@ LF = [["", "No. comprobante", "Secuencial", "Fecha de comprobante", "No. identif
 x = ped("/api/oneview/comparar", {"filas": LF})[1]; ok("lista Facturación de OneView", ([f["secuencial"][-5:] for f in x["nuevas"]], x["nuevas"][0]["evento"], len(x["clientes"])) == (["31778"], "ANULADO", 2), x)
 ped("/api/oneview/guardar", {"filas": LF}); ok("RUC con su cero y cliente nuevo", {c["ruc"] for c in app.base.q("SELECT ruc FROM clientes WHERE razon IN ('SONIDO ANDINO','CLIENTE FLAMANTE')")} == {"0700000000001", "0700000000009"}); x = ped("/api/oneview/comparar", {"filas": LF})[1]; ok("segunda vez nada nuevo", not (x["nuevas"] or x["cambiadas"] or x["clientes"]), x)
 with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE secuencial LIKE '%31778'"); con.execute("DELETE FROM clientes WHERE razon IN ('SONIDO ANDINO','CLIENTE FLAMANTE')"); app.base._reporte = None
+# modo principal: solo las que no tienen guía, en toda la carpeta, sin abrir las demás
+def solo():
+    ped("/api/guias/cotejar", {"dias": 0})
+    for _ in range(200):
+        z = ped("/api/guias")[1]
+        if z["estado"] != "trabajando": return z["resultado"]
+        time.sleep(.05)
+app.base.crear("J", "facturas", {"secuencial": "FAC-000-001-101-000031778", "cliente": "CASA LIRA"}); fy = app.base.q("SELECT id FROM facturas WHERE secuencial LIKE '%31778'")[0]["id"]; gy = app.base.crear("J", "despachos", {"factura_id": fy})
+for c in ("guia", "peso", "bultos", "fecha_guia"): app.base.cambiar("J", "despachos", gx, c, None)
+ok("llaves", guias.llave("FAC-000-001-101-000031777") == guias.llave("FAC-001-001-101-000031777") == guias.llave("001-101-000031777") == guias.llave("FAC-000-001-101-00031777") == ("001", "101", 31777) and guias.llave("FAC-012-101000002703") == ("012", "101", 2703) and guias.llave("EGR-001-001-101-000031777") is None and guias.llave("FAC-000-001-101-0003177") is None)
+VJ = "730222333\n08/Jan/2026\nREMITENTE\nNombreSONIDO ANDINO CASA LIRA\nL|ALT|A0|0|0 P.F.|P.Ver|Piezas16|  |1/3V. M|V. A$65.8|$0"
+viejo = os.path.join(gc, "FAC-000-001-101-000031777 FAC-000-001-101-000031778 SONIDO Y CASA LIRA.pdf"); pdf(os.path.basename(viejo), VJ); os.utime(viejo, (time.time() - 340 * 86400,) * 2)
+pdf("EGR-001-001-101-000031778 X.pdf", "730888888"); z = solo(); ok("una guía para dos facturas, aunque sea vieja", [(i["secuencial"][-5:], i["guia"], i["peso"], i["bultos"], i["fecha"], i["juntas"]) for i in z["poner"]] == [("31777", "730222333", 16, "3/3", "2026-01-08", 2), ("31778", "730222333", 16, "3/3", "2026-01-08", 2)], z["poner"])
+ok("un egreso no se confunde con factura", z["egresos"] == 2 and z["pdf"] == 1, (z["egresos"], z["pdf"])); os.remove(viejo)
+GR = "GRM-000-001-101-000019229\nFecha de comprobante 01/04/2026\nComprobante GUIA DE REMISION\nSecuencial\n001-101-000031777\nSONIDO ANDINO"
+pdf("FAC-000-001-101-000031777 SONIDO ANDINO.pdf", GR); pdf("FAC-000-001-101-000031778 CASA LIRA.pdf", "FACTURA001-101-000031778 Clave de acceso 0209 CASA LIRA"); z = solo(); ok("guía de remisión GRM", (z["poner"][0]["guia"], z["poner"][0]["fecha"], z["poner"][0].get("ojo")) == ("GRM-000-001-101-000019229", "2026-04-01", None), z["poner"]); ok("factura guardada como guía se explica", "factura" in z["ilegibles"][0]["otro"], z["ilegibles"])
+ped("/api/guias/poner", {"guias": z["poner"]}); ok("GRM es Tecnodigi", app.base.linea(gx)["transporte_f"] == "TECNODIGI CIA LTDA")
+os.remove(os.path.join(gc, "FAC-000-001-101-000031778 CASA LIRA.pdf")); ok("dice cuáles no tienen PDF", "FAC-000-001-101-000031778" in [i["secuencial"] for i in solo()["no_hay"]]); os.remove(os.path.join(gc, "FAC-000-001-101-000031777 SONIDO ANDINO.pdf")); os.remove(os.path.join(gc, "EGR-001-001-101-000031778 X.pdf"))
+with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE id=?", (fy,)); app.base._reporte = None
 app.base.borrar("J", "despachos", app.base.crear("J", "despachos", {"factura_id": fx}))
 with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE id=?", (fx,)); app.base._reporte = None
 # Excel en línea, doble vía (aquí "el Excel" lo edita openpyxl como lo haría una persona)

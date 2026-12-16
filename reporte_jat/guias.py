@@ -5,9 +5,22 @@ from . import reglas
 from .datos import Invalido
 
 logging.getLogger("pypdf").setLevel(logging.CRITICAL)
-SEC = re.compile(r"FAC-?(\d{3})-?(\d{3})-?(?:(\d{3})-?)?(\d{9})(?!\d)")
+SEC = re.compile(r"(?:FAC-?)?(?:(\d{3})-)?(\d{3})-(\d{3})-?(0\d{6,8})(?!\d)")
+AJENOS = re.compile(r"(?<![A-Z])(?!FAC)[A-Z]{3}[- ]?(?:\d{3}-){2,3}\d+")      # EGR-001-001-101-000023392 no es la factura 23392
 GUIA = re.compile(r"(?<![A-Z0-9])LC\d{6,12}(?!\d)|(?<![\d-])7\d{8}(?![\d-])")
+GRM = re.compile(r"(?<![A-Z0-9])GRM-\d{3}-\d{3}-\d{3}-\d{9}(?!\d)")
 COMUNES = {"GUIA", "SERVIENTREGA", "LAAR", "FACTURA", "CIA", "LTDA", "PARA", "DESPACHO"}
+
+
+def llave(sec):
+    """FAC-000-001-101-000031621, FAC-001-001-101-000031621 y 001-101-31621 son la misma factura."""
+    m = SEC.fullmatch((sec or "").strip().upper())
+    # con 8 cifras falta un cero; con 7 pudo cortarse el final del número, así que no se adivina
+    return (m[2], m[3], int(m[4])) if m and len(m[4]) >= 8 else None
+
+
+def facturas_en(t):
+    return [m[0] for m in SEC.finditer(AJENOS.sub(" ", t.upper()))]
 
 
 def palabras(t):
@@ -17,7 +30,7 @@ def palabras(t):
 def leer_pdf(ruta):
     """{guias, fechas, peso, bultos, facturas, palabras} según cómo escribe cada transporte."""
     from pypdf import PdfReader
-    v, hojas = {"guias": [], "fechas": [], "peso": None, "bultos": None, "facturas": [], "palabras": []}, []
+    v, hojas = {"guias": [], "fechas": [], "peso": None, "bultos": None, "facturas": [], "palabras": [], "otro": ""}, []
     try:
         for p in PdfReader(ruta).pages[:30]:
             hojas.append((p.extract_text() or "").upper())
@@ -27,9 +40,17 @@ def leer_pdf(ruta):
         return v
     t = "\n".join(hojas)
     v["guias"] = sorted(set(GUIA.findall(t)))
-    v["facturas"] = sorted({"FAC-" + "-".join(x for x in m if x) for m in SEC.findall(t)})
+    if not v["guias"] and (g := sorted(set(GRM.findall(t)))):          # guía de remisión: la lleva Tecnodigi
+        v["guias"] = g[:1]
+        v["facturas"] = sorted(set(facturas_en(t)))
+    else:
+        v["facturas"] = sorted({x for x in facturas_en(t) if x.startswith("FAC")})
+    if not v["guias"] and "CLAVE DE ACCESO" in t and "FACTURA" in t:
+        v["otro"] = "Es una factura, no una guía"
+    elif not t.strip():
+        v["otro"] = "Es una foto"
     v["palabras"] = sorted(palabras(t))
-    v["fechas"] = sorted({f for x in re.findall(r"\b\d{1,2}/\d{1,2}/\d{4}(?:\s+\d{1,2}:\d\d:\d\d\s*[AP]M)?|\b\d{1,2}-[A-Z]{3}-\d{4}\b|\b\d{4}-\d{2}-\d{2}\b", t) if (f := reglas.fecha(x))})
+    v["fechas"] = sorted({f for x in re.findall(r"\b\d{1,2}/\d{1,2}/\d{4}(?:\s+\d{1,2}:\d\d:\d\d\s*[AP]M)?|\b\d{1,2}[-/][A-Z]{3}[-/]\d{4}\b|\b\d{4}-\d{2}-\d{2}\b", t) if (f := reglas.fecha(x))})
     if any(g.startswith("LC") for g in v["guias"]):
         # LAAR: una hoja por pieza y el peso es de CADA pieza (10.83 kg × 3 = 32.5 kg)
         n = [int(x) for x in re.findall(r"\b\d{1,3}/(\d{1,3})\b(?!/)", re.sub(r"\d+/\d+/\d{4}", "", t))]
@@ -37,6 +58,9 @@ def leer_pdf(ruta):
         if p and n and len(set(n)) == 1:
             v["bultos"] = f"{n[0]}/{n[0]}"
             v["peso"] = round(p[0] * n[0] if len(set(p)) == 1 else sum(p) if len(p) == n[0] else 0, 1) or None
+    elif m := re.search(r"P\.F\.\|P\.VER\|PIEZAS\s*(\d+(?:[.,]\d+)?)\s*\|[^|]*\|\s*\d+/(\d{1,3})", t):
+        # etiqueta antigua de Servientrega: peso total | peso volumen | pieza 1/n
+        v["peso"], v["bultos"] = reglas.numero(m[1]), f"{m[2]}/{m[2]}"
     elif v["guias"]:
         p = re.search(r"PESO \(KG\):\s*(\d+(?:[.,]\d+)?)", t)
         v["peso"] = reglas.numero(p[1]) if p else None
@@ -47,7 +71,7 @@ def leer_pdf(ruta):
 
 class Guias:
     def __init__(self, base, datos):
-        self.base, self.archivo = base, os.path.join(datos, "guias_leidas_2.json")
+        self.base, self.archivo = base, os.path.join(datos, "guias_leidas_4.json")
         self.candado = threading.Lock()
         self.estado, self.resultado = {"estado": "nada"}, None
         self.leidas = {}
@@ -55,7 +79,7 @@ class Guias:
             with open(self.archivo, encoding="utf-8") as f:
                 self.leidas = json.load(f)
 
-    def empezar(self, dias=45):
+    def empezar(self, dias=0):
         """En segundo plano, para no congelar la pantalla."""
         c = self.base.ajuste("carpeta_guias")
         if not c:
@@ -78,52 +102,60 @@ class Guias:
         finally:
             self.candado.release()
 
-    def _factura(self, nombre, por_sec, por_num, online):
-        """A qué factura pertenece, por el nombre del archivo. (tipo, fila) o None"""
-        n = nombre.upper()
-        if m := SEC.search(n):
-            s = "FAC-" + "-".join(x for x in m.groups() if x)
-            return ("despachos", por_sec[s]) if s in por_sec else ("online", online[s]) if s in online else None
-        pal = palabras(nombre)
+    def _facturas(self, nombre, por_sec, por_num):
+        """Todas las facturas que nombra el archivo: una guía puede llevar dos o más."""
+        n, r = nombre.upper(), []
+        nombradas = facturas_en(n)
+        for m in nombradas:
+            if (k := llave(m)) in por_sec and k not in r:
+                r.append(k)
+        if r or nombradas:
+            return r
+        n, pal = AJENOS.sub(" ", n), palabras(nombre)
         for x in re.findall(r"(?<![\dA-Z])\d{4,9}(?!\d)", n):
             if x[0] == "7" and len(x) == 9:
                 continue                                  # eso es un número de guía
-            for r in por_num.get(int(x), []):
-                # un número corto puede ser casualidad: el nombre del cliente tiene que coincidir
-                if len(x) == 9 or pal & palabras(r[0]["cliente"] or ""):
-                    return "despachos", r
-        return None
+            for k in por_num.get(int(x), []):
+                # un número suelto puede ser casualidad: el nombre del cliente tiene que coincidir
+                if pal & palabras(por_sec[k][1][0]["cliente"] or ""):
+                    return [k]
+        return []
 
-    def cotejar(self, carpeta, dias=45):
-        desde, archivos = time.time() - dias * 86400, []
+    def cotejar(self, carpeta, dias=0):
+        """dias=0: busca solo las facturas SIN guía, en toda la carpeta. Con días: revisa todo lo reciente."""
+        desde, archivos = (time.time() - dias * 86400 if dias else 0), []
         for d, _, fs in os.walk(carpeta):
             for a in fs:
                 if a.lower().endswith(".pdf"):
                     with contextlib.suppress(OSError):
                         s = os.stat(os.path.join(d, a))
-                        if max(s.st_mtime, s.st_ctime if os.name == "nt" else 0) >= desde:
+                        if s.st_mtime >= desde:
                             archivos.append((os.path.join(d, a), s.st_mtime, s.st_size))
-        self.estado["total"] = len(archivos)
         por_sec, por_num = {}, {}
         for r in self.base.reporte():
-            por_sec.setdefault(r["secuencial"], []).append(r)
-        for s, l in por_sec.items():
-            if s[-9:].isdigit():
-                por_num.setdefault(int(s[-9:]), []).append(l)
-        online = {}
+            if k := llave(r["secuencial"]):
+                por_sec.setdefault(k, ("despachos", []))[1].append(r)
         for r in self.base.q("SELECT id, serie AS secuencial, cliente, guia, fecha, peso, bultos FROM online"):
-            online.setdefault(reglas.clave(r["secuencial"]), []).append(r)
-        x = {k: [] for k in ("poner", "distintas", "ilegibles", "sin_factura", "sin_pdf")} | {"coinciden": 0, "egresos": 0, "pdf": len(archivos), "dias": dias}
-        con_pdf, vistas, nuevas = set(), set(), {}
-        for n, (ruta, mt, tam) in enumerate(sorted(archivos, key=lambda a: -a[1]), 1):
-            self.estado["hechas"] = n
+            if (k := llave(r["secuencial"])) and por_sec.get(k, ("online",))[0] == "online":
+                por_sec.setdefault(k, ("online", []))[1].append(r)
+        for k in por_sec:
+            por_num.setdefault(k[2], []).append(k)
+        vacia = lambda t, r: r["sin_guia"] if t == "despachos" else not r["guia"]
+        faltan = {k for k, (t, l) in por_sec.items() if any(vacia(t, r) for r in l)}
+        x = {k: [] for k in ("poner", "distintas", "ilegibles", "sin_factura", "sin_pdf", "no_hay", "pesos")} | {"coinciden": 0, "egresos": 0, "dias": dias, "archivos": len(archivos)}
+        trabajo = []
+        for ruta, mt, tam in sorted(archivos, key=lambda a: -a[1]):
             nombre = os.path.basename(ruta)
-            item = {"archivo": nombre}
-            if nombre.upper().startswith("EGR"):
+            ks = self._facturas(nombre, por_sec, por_num)
+            if not ks and "EGR" in nombre.upper() and "FAC" not in nombre.upper():
                 x["egresos"] += 1
-                continue
-            f = self._factura(nombre, por_sec, por_num, online)
-            sello = [mt, tam]
+            elif dias or faltan & set(ks):      # los PDF de facturas completas ni se abren: OneDrive no los baja
+                trabajo.append((ruta, mt, tam, ks))
+        self.estado["total"] = x["pdf"] = len(trabajo)
+        con_pdf, vistas, usadas, nuevas = set(), set(), set(), {}
+        for n, (ruta, mt, tam, ks) in enumerate(trabajo, 1):
+            self.estado["hechas"] = n
+            nombre, sello = os.path.basename(ruta), [mt, tam]
             v = self.leidas.get(ruta)
             if not v or v[0] != sello:
                 try:
@@ -133,54 +165,68 @@ class Guias:
             if v:
                 nuevas[ruta] = v
             g_ = v[1] if v else {}
-            dentro = [s for s in g_.get("facturas", []) if s in por_sec or s in online]
-            if not f and len(dentro) == 1:           # el nombre no ayuda, pero LAAR escribe la factura dentro
-                f = ("despachos", por_sec[dentro[0]]) if dentro[0] in por_sec else ("online", online[dentro[0]])
-            if not f:
-                x["sin_factura"].append(item)
+            dentro = [k for s in g_.get("facturas", []) if (k := llave(s)) in por_sec]
+            if not ks and len(dentro) == 1:          # el nombre no ayuda, pero LAAR escribe la factura dentro
+                ks = dentro
+            if not ks:
+                x["sin_factura"].append({"archivo": nombre})
                 continue
-            tabla, filas = f
-            con_pdf.add(filas[0]["secuencial"])
-            # ¿el PDF es de verdad de este cliente? Un archivo mal nombrado pondría la guía en otra factura
-            suyas = palabras(filas[0]["cliente"] or "")
-            if dentro and filas[0]["secuencial"] not in dentro:
-                item["ojo"] = f"Adentro dice {dentro[0]}"
-            elif not dentro and suyas and g_.get("palabras") and not suyas & set(g_["palabras"]):
-                item["ojo"] = "El destinatario tiene otro nombre"
-            item |= {"peso": g_.get("peso"), "bultos": g_.get("bultos")}
             guias = g_.get("guias") or GUIA.findall(nombre.upper())
-            item |= {"tabla": tabla, "secuencial": filas[0]["secuencial"], "cliente": filas[0]["cliente"]}
-            tiene = {(r["guia"] or "").upper(): r for r in filas}
-            ya = next((g for g in guias if g in tiene), None)
-            if ya:
-                x["coinciden"] += 1
-                r = tiene[ya]
-                falta = {k: item[k] for k in ("peso", "bultos") if item[k] and r[k] in (None, "")}
-                if falta and (r["id"], tabla) not in vistas:
-                    vistas.add((r["id"], tabla))
-                    x["poner"].append({k: v_ for k, v_ in item.items() if k not in ("peso", "bultos")} | falta | {"guia": ya, "id": r["id"], "fecha": r["fecha_guia"] if tabla == "despachos" else r["fecha"], "completa": True})
+            con_pdf |= set(ks)
+            for k in ks:
+                tabla, filas = por_sec[k]
+                if not dias and k not in faltan:
+                    continue
+                item = {"archivo": nombre, "tabla": tabla, "secuencial": filas[0]["secuencial"], "cliente": filas[0]["cliente"]}
+                # ¿el PDF es de verdad de este cliente? Un archivo mal nombrado pondría la guía en otra factura
+                suyas = palabras(filas[0]["cliente"] or "")
+                if dentro and not set(dentro) & set(ks):
+                    item["ojo"] = "Adentro dice " + por_sec[dentro[0]][1][0]["secuencial"]
+                elif not dentro and suyas and g_.get("palabras") and not suyas & set(g_["palabras"]):
+                    item["ojo"] = "El destinatario tiene otro nombre"
+                if len(ks) > 1:
+                    item["juntas"] = len(ks)
+                item |= {"peso": g_.get("peso"), "bultos": g_.get("bultos")}
+                tiene = {(r["guia"] or "").upper(): r for r in filas}
+                ya = next((g for g in guias if g in tiene), None)
+                if ya:
+                    x["coinciden"] += 1
+                    r = tiene[ya]
+                    if item["peso"] and r["peso"] and abs(item["peso"] - r["peso"]) > 1.01:
+                        x["pesos"].append(item | {"id": r["id"], "guia": ya, "tuyo": r["peso"]})
+                    falta = {c: item[c] for c in ("peso", "bultos") if item[c] and r[c] in (None, "")}
+                    if falta and (r["id"], tabla) not in vistas:
+                        vistas.add((r["id"], tabla))
+                        x["poner"].append({c: v_ for c, v_ in item.items() if c not in ("peso", "bultos")} | falta | {"guia": ya, "id": r["id"], "fecha": r["fecha_guia"] if tabla == "despachos" else r["fecha"], "completa": True})
+                    continue
+                if len(guias) != 1:
+                    x["ilegibles"].append(item | {"guias": guias, "otro": g_.get("otro", ""), "tiene": [g for g in tiene if g]})
+                    continue
+                g = guias[0]
+                if (k, g) in vistas:
+                    continue
+                vistas.add((k, g))
+                # la fecha de la guía: la del documento si es cercana a la del archivo; si no, la del archivo
+                dia = dt.date.fromtimestamp(mt)
+                fs = g_.get("fechas") or []
+                item |= {"guia": g, "fecha": min(fs, key=lambda q: abs((dt.date.fromisoformat(q) - dia).days)) if fs else dia.isoformat()}
+                libre = next((r for r in filas if vacia(tabla, r) and (tabla, r["id"]) not in usadas), None)
+                if libre:
+                    usadas.add((tabla, libre["id"]))
+                    x["poner"].append(item | {"id": libre["id"]})
+                else:
+                    x["distintas"].append(item | {"id": filas[0]["id"], "tiene": [q for q in tiene if q] or [filas[0].get("guia_f") or "otra guía por poner"]})
+        limite = dt.date.fromtimestamp(desde).isoformat() if dias else ""
+        for k, (tabla, l) in por_sec.items():
+            if tabla != "despachos" or k in con_pdf:
                 continue
-            if len(guias) != 1:
-                x["ilegibles"].append(item | {"guias": guias, "tiene": [g for g in tiene if g]})
-                continue
-            g = guias[0]
-            if (filas[0]["secuencial"], g) in vistas:
-                continue
-            vistas.add((filas[0]["secuencial"], g))
-            # la fecha de la guía: la del documento si es cercana a la del archivo; si no, la del archivo
-            dia = dt.date.fromtimestamp(mt)
-            cerca = [q for q in g_["fechas"] if abs((dt.date.fromisoformat(q) - dia).days) <= 10] if v else []
-            item |= {"guia": g, "fecha": cerca[-1] if cerca else dia.isoformat()}
-            libre = next((r for r in filas if not r["guia"] and not r.get("guia_f") and not r.get("anulada")), None)
-            if libre and not any(p.get("id") == libre["id"] and p["tabla"] == tabla for p in x["poner"]):
-                x["poner"].append(item | {"id": libre["id"]})
-            else:
-                x["distintas"].append(item | {"id": filas[0]["id"], "tiene": [q for q in tiene if q] or [filas[0].get("guia_f") or "otra guía por poner"]})
-        limite = dt.date.fromtimestamp(desde).isoformat()
-        for s, l in por_sec.items():
             for r in l:
-                if s not in con_pdf and (r["fecha_guia"] or "") >= limite and GUIA.fullmatch((r["guia"] or "").upper()):
-                    x["sin_pdf"].append({"secuencial": s, "cliente": r["cliente"], "guia": r["guia"], "id": r["id"]})
+                i = {"secuencial": r["secuencial"], "cliente": r["cliente"], "guia": r["guia"], "id": r["id"], "fecha": r["fecha"], "nota": (r["observaciones"] or "")[:200]}
+                if dias and (r["fecha_guia"] or "") >= limite and GUIA.fullmatch((r["guia"] or "").upper()):
+                    x["sin_pdf"].append(i)
+                elif not dias and r["sin_guia"]:
+                    x["no_hay"].append(i)
+        x["no_hay"].sort(key=lambda i: i["secuencial"], reverse=True)
         self.leidas = {k: v for k, v in self.leidas.items() if os.path.exists(k)} | nuevas
         with open(self.archivo + ".tmp", "w", encoding="utf-8") as f:
             json.dump(self.leidas, f, ensure_ascii=False)
@@ -192,7 +238,7 @@ class Guias:
         hechas, saltadas = 0, []
         for i in items:
             t = i["tabla"]
-            if t not in ("despachos", "online") or not GUIA.fullmatch(str(i["guia"])):
+            if t not in ("despachos", "online") or not (GUIA.fullmatch(str(i["guia"])) or GRM.fullmatch(str(i["guia"]))):
                 raise Invalido("Esa guía no es válida")
             campo = "fecha_guia" if t == "despachos" else "fecha"
             with self.base.candado:
@@ -222,5 +268,8 @@ def buscar_carpetas(raices, segundos=4):
                 sub.clear()
             for s in list(sub):
                 if re.search(r"\bguias?\b", reglas.busca(s)):
-                    r.append(os.path.join(d, s)); sub.remove(s)
+                    g = os.path.join(d, s)
+                    with contextlib.suppress(OSError):      # primero la carpeta de este año, si existe
+                        r += [os.path.join(g, h) for h in sorted(os.listdir(g), reverse=True) if str(dt.date.today().year) in h and os.path.isdir(os.path.join(g, h))]
+                    r.append(g); sub.remove(s)
     return r[:10]

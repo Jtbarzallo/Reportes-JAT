@@ -30,6 +30,12 @@ Lluvia de ideas (guías): escribirlas solas sin preguntar (descartado por ahora:
 - [x] Lista "Facturación" de OneView (ListaFacturas.do): trae el No. de identificación; completa el RUC de los clientes
 - [x] Facturas PDF (botón Ride): RUC, dirección de la factura y correo. La dirección de envío no se pisa
 
+## v1.3.0 (16 dic 2026)
+- [x] Cotejar solo las facturas SIN guía contra toda la carpeta del año (pedido de Jorge), sin abrir los demás PDF
+- [x] Botón "Buscar guías en OneDrive" en el Reporte
+- [x] Una guía para varias facturas; guía de remisión GRM; etiqueta antigua de Servientrega; secuenciales escritos de varias formas; los EGR no se confunden con facturas
+- [x] Lista de las que no tienen guía ni PDF, y aviso cuando el peso del PDF es muy distinto
+
 ## Siguiente: sacar las facturas de OneView solo (pedido de Jorge, 15 dic 2026)
 - [ ] Cada cierto tiempo, con su sesión iniciada en la PC, leer la lista y traer las facturas nuevas
 - [ ] Abrir cada factura nueva por Imprimir y guardar los datos del cliente (RUC, dirección, teléfono, correo). NO quiere productos ni PDF

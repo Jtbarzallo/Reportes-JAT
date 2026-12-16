@@ -352,7 +352,7 @@ class Pedido(BaseHTTPRequestHandler):
                 raise Invalido("El PDF no llegó completo")
             return self._enviar(200, oneview.guardar_ride(b, quien, x))
         if ruta == "guias/cotejar":
-            app.guias.empezar(min(max(int(d.get("dias", 45)), 1), 800)); return self._enviar(200, {"ok": 1})
+            app.guias.empezar(min(max(int(d.get("dias", 0)), 0), 800)); return self._enviar(200, {"ok": 1})
         if ruta == "guias/poner":
             return self._enviar(200, app.guias.poner(quien, list(d["guias"])))
         if ruta == "serie/poner":

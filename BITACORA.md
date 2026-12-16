@@ -33,3 +33,7 @@
 - En el Ride el teléfono sale cortado: solo se guarda si está completo.
 - Un Excel en línea conectado con una versión anterior recibe solo las columnas nuevas.
 - Falta: extracción automática. Hay que ver OneView con sesión iniciada (menú, Ride, cambio de página).
+
+## 16 dic 2026: v1.3.0
+- Jorge ya abrió el programa en su PC. Pidió cotejar las que no tienen guía con la carpeta GUIAS SERVIENTREGA / AÑO 2026 de su OneDrive.
+- Se probó con 2000 nombres reales y 42 PDF reales (solo lectura): número, peso y bultos iguales a su Excel en todos los LAAR comparados; Servientrega igual salvo redondeo y 3 donde el Excel dice 1 kg.

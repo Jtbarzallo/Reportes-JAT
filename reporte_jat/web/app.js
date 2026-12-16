@@ -99,7 +99,7 @@ async function pintarReporte() {
     h("div.fila", {}, h("input.campo.buscar", {type: "search", value: f.texto, placeholder: "Buscar factura, cliente, guía, ciudad, serie…", "aria-label": "Buscar", oninput: poner("texto")}),
       h("select.campo", {"aria-label": "Transporte", onchange: poner("transporte")}, h("option", {value: ""}, "Todos los transportes"), E.info.transportes.map(t => h("option", {value: t, selected: t === f.transporte}, t))),
       h("label", {}, "Desde ", h("input.campo", {type: "date", value: f.de, onchange: poner("de")})), h("label", {}, "Hasta ", h("input.campo", {type: "date", value: f.a, onchange: poner("a")}))),
-    h("div.fila", {}, h("div.chips", {id: "chips"}), h("button.b", {style: "margin-left:auto", onclick: ocupado(imprimirReporte)}, "Imprimir")), h("div.caja", {id: "caja"}), h("div.pie", {id: "pie"}));
+    h("div.fila", {}, h("div.chips", {id: "chips"}), !E.yo.solo_ver && h("button.b.oro", {style: "margin-left:auto", onclick: () => { E.cotejar = 1; ir("guias"); }}, "Buscar guías en OneDrive"), h("button.b", {style: E.yo.solo_ver ? "margin-left:auto" : null, onclick: ocupado(imprimirReporte)}, "Imprimir")), h("div.caja", {id: "caja"}), h("div.pie", {id: "pie"}));
   await cargarReporte();
 }
 const FILTROS = {todas: "Todas", sin_guia: "Sin guía", alertas: "Sin guía y con alerta", hoy: "Enviadas hoy", revisar: "Guía de otro transporte"};
@@ -292,13 +292,13 @@ async function pintarHistorial() {
 }
 
 // -------------------------------------------------------------- guías PDF
-const DIAS = {15: "Últimos 15 días", 45: "Últimos 45 días", 180: "Últimos 6 meses", 400: "Último año"};
+const DIAS = {0: "Solo las facturas sin guía", 15: "Revisar todo: últimos 15 días", 45: "Revisar todo: últimos 45 días", 180: "Revisar todo: 6 meses", 400: "Revisar todo: un año"};
 async function pintarGuias(cotejarYa) {
   if (E.cotejar) { cotejarYa = true; E.cotejar = 0; }        // recién llegaron facturas de OneView
   const d = await pedir("guias"), m = $("main");
   if (E.vista !== "guias") return;
   if (!d.carpeta) return elegirCarpeta(m);
-  const dias = h("select.campo", {"aria-label": "Cuánto revisar"}, Object.entries(DIAS).map(([k, t]) => h("option", {value: k, selected: +k === (d.resultado?.dias || 45)}, t)));
+  const dias = h("select.campo", {"aria-label": "Cuánto revisar"}, Object.entries(DIAS).map(([k, t]) => h("option", {value: k, selected: +k === (d.resultado?.dias ?? 0)}, t)));
   const cotejar = async () => { await pedir("guias/cotejar", {dias: +dias.value}); await seguirGuias(); };
   const x = d.resultado;
   llenar(m, h("h2", {}, "Cotejar con las guías PDF"), h("div.fila", {}, dias, !E.yo.solo_ver && h("button.b.oro", {onclick: ocupado(cotejar)}, "Cotejar ahora"), E.yo.jefe && h("button.b.chico", {onclick: () => elegirCarpeta(m)}, "Cambiar carpeta")),
@@ -322,23 +322,25 @@ function resultadoGuias(x) {
   const tabla = (cab, filas) => h("div.caja", {style: "min-height:0;max-height:420px"}, h("table", {}, h("thead", {}, h("tr", {}, cab.map(c => h("th", {}, c)))), h("tbody", {}, filas)));
   const ver = i => i.tabla === "online" ? "" : h("button.b.chico", {onclick: () => abrirLinea(i.id)}, "Abrir factura");
   const parte = (t, ayuda, l, cuerpo) => l.length > 0 && [h("h3", {}, `${t}: ${l.length}`), h("div", {style: "margin-bottom:8px"}, ayuda), cuerpo()];
-  return [h("div.datos", {style: "margin:16px 0;max-width:900px"}, [["PDF revisados", x.pdf], ["Ya coinciden", x.coinciden], ["Listas para poner", x.poner.length], ["Guía distinta", x.distintas.length], ["No se pudo leer el número", x.ilegibles.length], ["Guía sin PDF", x.sin_pdf.length]].map(([a, b]) => h("div", {}, h("span", {}, a), h("b", {}, b)))),
-    !x.poner.length && !x.distintas.length && !x.ilegibles.length && !x.sin_pdf.length && !x.sin_factura.length && h("div.aviso-caja.verde", {}, "Todo coincide."),
-    parte("Listas para poner", "Hay un PDF con lo que les falta: guía, peso o bultos. Lo que ya escribiste no se cambia. Desmarca la que no quieras.", x.poner, () => [tabla(["", "Factura", "Guía", "Peso", "Bultos", "Fecha", "Archivo"], x.poner.map(i => h("tr", {}, h("td", {}, h("input", {type: "checkbox", checked: !i.ojo, disabled: !puede, style: "width:24px;height:24px", "aria-label": "Poner " + i.guia, onchange: e => marcas.set(i, e.target.checked)})), h("td", {}, factura(i), i.ojo && h("span.avi", {}, "Revisa: " + i.ojo)), h("td", {style: "white-space:nowrap"}, h("b", {}, i.guia)), h("td", {style: "white-space:nowrap"}, i.peso ? num(i.peso) + " kg" : ""), h("td", {}, i.bultos || ""), h("td", {style: "white-space:nowrap"}, fecha(i.fecha)), h("td", {}, i.archivo)))),
+  return [h("div.datos", {style: "margin:16px 0;max-width:900px"}, [["PDF en la carpeta", x.archivos], ["PDF leídos", x.pdf], ["Listas para poner", x.poner.length], ["No se pudo leer el número", x.ilegibles.length], ...(x.dias ? [["Ya coinciden", x.coinciden], ["Guía distinta", x.distintas.length]] : [["Sin guía y sin PDF", x.no_hay.length]])].map(([a, b]) => h("div", {}, h("span", {}, a), h("b", {}, b)))),
+    !x.poner.length && !x.distintas.length && !x.ilegibles.length && !x.sin_pdf.length && !x.sin_factura.length && !x.no_hay.length && !x.pesos.length && h("div.aviso-caja.verde", {}, "Todo coincide."),
+    parte("Listas para poner", "Hay un PDF con lo que les falta: guía, peso o bultos. Lo que ya escribiste no se cambia. Desmarca la que no quieras.", x.poner, () => [tabla(["", "Factura", "Guía", "Peso", "Bultos", "Fecha", "Archivo"], x.poner.map(i => h("tr", {}, h("td", {}, h("input", {type: "checkbox", checked: !i.ojo, disabled: !puede, style: "width:24px;height:24px", "aria-label": "Poner " + i.guia, onchange: e => marcas.set(i, e.target.checked)})), h("td", {}, factura(i), i.juntas && h("span", {style: "display:block;font-weight:700"}, `Una guía para ${i.juntas} facturas`), i.ojo && h("span.avi", {}, "Revisa: " + i.ojo)), h("td", {style: "white-space:nowrap"}, h("b", {}, i.guia)), h("td", {style: "white-space:nowrap"}, i.peso ? num(i.peso) + " kg" : ""), h("td", {}, i.bultos || ""), h("td", {style: "white-space:nowrap"}, fecha(i.fecha)), h("td", {}, i.archivo)))),
       puede && h("p", {}, h("button.b.oro", {onclick: ocupado(async () => {
         const l = x.poner.filter(i => marcas.get(i)); if (!l.length) throw Object.assign(new Error("No hay ninguna marcada"), {codigo: 400});
         const r = await pedir("guias/poner", {guias: l}); avisar(`${r.hechas} facturas completadas` + (r.saltadas.length ? `. ${r.saltadas.length} ya tenían otra guía y no se tocaron` : ""), "bien"); await pintarGuias(true);
       })}, "Poner las marcadas"))]),
     parte("La guía del PDF es distinta", "El programa tiene otro número. Abre la factura para corregirla o agregar otra guía.", x.distintas, () => tabla(["Factura", "En el programa", "En el PDF", "Archivo", ""], x.distintas.map(i => h("tr", {}, h("td", {}, factura(i)), h("td", {}, h("b", {}, i.tiene.join(", "))), h("td", {style: "white-space:nowrap"}, h("b", {}, i.guia)), h("td", {}, i.archivo), h("td", {}, ver(i)))))),
-    parte("No se pudo leer el número", "El PDF es una foto o trae varios números. Escríbelo a mano.", x.ilegibles, () => tabla(["Factura", "Archivo", "Números vistos", ""], x.ilegibles.map(i => h("tr", {}, h("td", {}, factura(i)), h("td", {}, i.archivo), h("td", {}, i.guias.join(", ") || "Ninguno"), h("td", {}, i.tabla === "online" ? "" : h("button.b.chico", {onclick: () => { E.rep = {filtro: "todas", texto: i.secuencial, transporte: "", de: "", a: ""}; ir("reporte"); }}, "Buscar factura")))))),
+    parte("No se pudo leer el número", "Abre el PDF y escribe la guía a mano.", x.ilegibles, () => tabla(["Factura", "Archivo", "Qué pasó", ""], x.ilegibles.map(i => h("tr", {}, h("td", {}, factura(i)), h("td", {}, i.archivo), h("td", {}, i.otro || i.guias.join(", ") || "Ninguno"), h("td", {}, i.tabla === "online" ? "" : h("button.b.chico", {onclick: () => { E.rep = {filtro: "todas", texto: i.secuencial, transporte: "", de: "", a: ""}; ir("reporte"); }}, "Buscar factura")))))),
     parte("Guía sin PDF en la carpeta", "El programa tiene la guía, pero no encontré su PDF.", x.sin_pdf, () => tabla(["Factura", "Guía", ""], x.sin_pdf.map(i => h("tr", {}, h("td", {}, factura(i)), h("td", {style: "white-space:nowrap"}, h("b", {}, i.guia)), h("td", {}, ver(i)))))),
+    parte("Peso muy distinto", "Tu peso no se cambió. Revisa cuál es el correcto.", x.pesos, () => tabla(["Factura", "Guía", "Tú escribiste", "El PDF dice", ""], x.pesos.map(i => h("tr", {}, h("td", {}, factura(i)), h("td", {}, i.guia), h("td", {}, h("b", {}, num(i.tuyo) + " kg")), h("td", {}, h("b", {}, num(i.peso) + " kg")), h("td", {}, ver(i)))))),
+    parte("Sin guía y sin PDF en la carpeta", "No hay ningún archivo con el número de estas facturas. Puede que se entregaran sin guía, que el PDF esté en la carpeta de otro año o que tenga otro nombre.", x.no_hay, () => tabla(["Factura", "Fecha", "Observaciones", ""], x.no_hay.slice(0, 300).map(i => h("tr", {}, h("td", {}, factura(i)), h("td", {style: "white-space:nowrap"}, fecha(i.fecha)), h("td", {}, i.nota), h("td", {}, ver(i)))))),
     parte("PDF sin factura", "No encontré a qué factura pertenecen por el nombre del archivo.", x.sin_factura, () => tabla(["Archivo"], x.sin_factura.map(i => h("tr", {}, h("td", {}, i.archivo))))),
     x.egresos > 0 && h("p", {}, `${x.egresos} archivos empiezan con EGR y no se revisaron.`)];
 }
 function elegirCarpeta(m) {
   if (!E.yo.jefe) return llenar(m, h("div.vacio", {}, "La carpeta de las guías se elige en la computadora principal."));
   const usar = c => ocupado(async () => { await pedir("guias/carpeta", {carpeta: c()}); await pintarGuias(true); }), l = h("div", {}, "Buscando en tu OneDrive…"), i = h("input.campo", {style: "flex:1 1 420px", "aria-label": "Carpeta"});
-  llenar(m, h("div.paso", {}, h("h2", {}, "¿En qué carpeta están las guías PDF?"), h("p", {}, "Elige la carpeta principal; también se revisan las que tenga adentro, como 2026."), l, h("details", {}, h("summary", {style: "font-weight:700;padding:8px 0"}, "Está en otro lugar"), h("div.fila", {}, i, h("button.b", {onclick: usar(() => i.value)}, "Usar")))));
+  llenar(m, h("div.paso", {}, h("h2", {}, "¿En qué carpeta están las guías PDF?"), h("p", {}, "Elige la carpeta principal; también se revisan las que tenga adentro."), l, h("details", {}, h("summary", {style: "font-weight:700;padding:8px 0"}, "Está en otro lugar"), h("div.fila", {}, i, h("button.b", {onclick: usar(() => i.value)}, "Usar")))));
   pedir("guias/buscar").then(d => llenar(l, d.carpetas.length ? d.carpetas.map(c => h("div.lugar", {}, h("div", {}, c), h("button.b.chico.oro", {onclick: usar(() => c)}, "Usar esta"))) : "No la encontré sola. Escribe abajo dónde está.")).catch(fallo);
 }
 

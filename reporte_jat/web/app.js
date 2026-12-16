@@ -73,6 +73,7 @@ async function sacarExcel() {
 const ir = v => { if (location.hash === "#" + v) mostrar(); else location.hash = v; };
 async function mostrar() {
   if (!E.yo) return;
+  if (location.hash === "#guia" && window.opener) return puenteLaar();
   cerrarFicha(true);
   const v = location.hash.slice(1) || "reporte";
   E.vista = VISTAS()[v] ? v : "reporte"; E.alFin = false; E.desde = v === "reporte" || v === "series" || !VISTAS()[v] ? "fin" : 0;
@@ -127,7 +128,7 @@ const COL_REPORTE = [
   {id: "direccion", t: "DIRECCIÓN", w: 290, e: 1, largo: 1, c: "verdoso", ver: r => r.direccion_f || ""},
   {id: "ciudad", t: "CIUDAD", w: 150, e: 1, c: "verdoso", ver: r => h("b", {}, r.ciudad_f || "")},
   {id: "transporte", t: "TRANSPORTE", w: 160, e: 1, ver: r => h("b", {}, r.transporte_f || ""), cl: r => "tr " + ({"LAAR COURIER": "x-laar", SERVIENTREGA: "x-servi", "TECNODIGI CIA LTDA": "x-tecno", "SOLO DOCUMENTO": "x-solo"}[r.transporte_f] || (r.transporte_f ? "x-otro" : ""))},
-  {id: "guia", t: "GUÍA", w: 270, e: 1, ver: r => h("b", {}, r.guia_f || "")},
+  {id: "guia", t: "GUÍA", w: 270, e: 1, ver: r => r.guia_f ? h("b", {}, r.guia_f) : r.evento !== "ANULADO" && !E.yo.solo_ver && h("button.b.chico.crear", {tabIndex: -1, onclick: () => fichaGuia(r.id)}, "Crear guía")},
   {id: "peso", t: "PESO", w: 82, e: 1, n: 1, c: "azulado", ver: r => h("b", {}, num(r.peso_f))},
   {id: "kg", t: "KG", w: 46, c: "azulado", ver: () => "KG"},
   {id: "bultos", t: "BULTOS", w: 130, e: 1, ver: r => h("b", {}, r.bultos_f || "")},
@@ -350,7 +351,7 @@ const abrirLinea = hacer(async id => {
   abrir(cabeza(r.cliente || "SIN NOMBRE", r.secuencial + (r.guias > 1 ? ` · ${r.guias} guías` : "")),
     r.avisos.length > 0 && h("div.aviso-caja", {}, r.avisos.join("\n")),
     r.no_coincide && h("div.aviso-caja.rojo", {}, `La guía ${r.guia} parece de ${r.no_coincide}, pero dice ${r.transporte_f}.`, puede && h("div", {style: "margin-top:8px"}, h("button.b.chico", {onclick: ocupado(async () => { await pedir("cambiar", {tabla: "despachos", id, campo: "transporte", valor: r.no_coincide, antes: r.transporte}); await luego(); })}, "Cambiar a " + r.no_coincide))),
-    h("h3", {}, "Envío"),
+    h("h3", {}, "Envío"), puede && !r.guia_f && h("button.b.oro", {style: "margin-bottom:12px", onclick: () => fichaGuia(id)}, "Crear guía"),
     h("div.dos", {}, k("guia"), k("fecha_guia", {ayuda: "Se pone sola al escribir la guía"}), k("peso"), k("bultos"),
       k("transporte", {auto: r.transporte_auto, lista: "transportes", ayuda: r.transporte ? "Escrito a mano. Bórralo para que se calcule solo" : "Se calcula solo según el peso y la guía"}),
       k("ciudad", {auto: r.ciudad_f}), k("direccion", {auto: r.direccion_f, ayuda: r.direccion ? "Escrita a mano. Bórrala para usar la del cliente" : "Es la del cliente. Escribe aquí solo si esta factura va a otra"}),
@@ -370,6 +371,179 @@ const abrirLinea = hacer(async id => {
       r.guias > 1 && h("button.b.rojo", {onclick: ocupado(async () => { if (confirm("¿Borrar esta línea? Se puede recuperar en Historial.")) { await pedir("borrar", {tabla: "despachos", id}); cerrarFicha(); } })}, "Borrar esta línea")),
     h("h3", {}, "Cambios"), hi.filas.length ? hi.filas.map(x => lineaHistorial(x, luego)) : h("div", {}, "Todavía no hay cambios."));
 });
+
+// ------------------------------------------------------- crear guía en LAAR
+const LAAR_WEB = "https://fenix.laarcourier.com", LIMITE = 10.4;
+const fichaGuia = hacer(async id => {
+  const d = await pedir("guia/datos?id=" + id);
+  if (d.guia) { avisar("Esta factura ya tiene la guía " + d.guia); return abrirLinea(id); }
+  const i = {}, falta = {nombre: 1, ciudad: 1, calle: 1, secundaria: 1, telefono: 1, celular: 1, contenido: 1, peso: 1, bultos: 1};
+  let auto = true;
+  const pone = (k, t, at = {}) => { i[k] = h("input.campo", {value: d[k] ?? "", "aria-label": t, autocomplete: "off", ...at, oninput: () => { marcar(); if (k === "peso") medir(); if (k === "bultos") tam(); }}); return h("label" + (at.ancho ? ".ancho" : ""), {}, t + (falta[k] ? " *" : ""), i[k]); };
+  const marcar = () => Object.keys(falta).forEach(k => i[k]?.classList.toggle("falta", !i[k].value.trim()));
+  const tr = h("div", {id: "guia-tr", style: "font-size:1.3rem;font-weight:700;border-radius:8px;padding:10px 14px;margin:12px 0"}), pie = h("div", {});
+  const cual = h("select.campo", {"aria-label": "Transporte", onchange: () => { auto = !cual.value; medir(); }}, [["", "Según el peso"], ["LAAR COURIER", "LAAR"], ["SERVIENTREGA", "Servientrega"]].map(([v, t]) => h("option", {value: v, selected: v === d.transporte}, t)));
+  const peso = () => parseFloat(i.peso.value.replace(",", "."));
+  function medir() {
+    const p = peso(), t = cual.value || (d.laar_siempre ? "LAAR COURIER" : !(p > 0) ? "" : p > LIMITE ? "LAAR COURIER" : "SERVIENTREGA");
+    tr.textContent = !t ? "Escribe el peso para saber el transporte" : (t === "SERVIENTREGA" ? "Va por SERVIENTREGA" : "Va por LAAR") + (cual.value ? "" : d.laar_siempre ? " (siempre para este cliente)" : p > LIMITE ? " (más de 10.4 kg)" : " (hasta 10.4 kg)");
+    tr.style.cssText += t === "SERVIENTREGA" ? ";background:#00803C;color:#fff" : t ? ";background:#FFD400;color:#000" : ";background:#EEF2F7;color:#000";
+    llenar(pie, t === "SERVIENTREGA" ? h("div.aviso-caja", {}, "La página de Servientrega todavía no se llena sola. Puedes copiar los datos y pegarlos.", h("div", {style: "margin-top:8px"}, h("button.b", {type: "button", onclick: copiar}, "Copiar datos del cliente")))
+      : h("button.b.oro", {style: "font-size:1.2rem;padding:14px 24px"}, "Crear guía en LAAR"));
+  }
+  const copiar = hacer(async () => { const v = k => i[k].value.trim(); await navigator.clipboard.writeText([v("nombre"), v("ruc"), [v("calle"), v("numero"), v("secundaria") && "Y " + v("secundaria")].filter(Boolean).join(" "), v("ciudad"), v("celular"), v("correo"), v("comentario")].filter(Boolean).join("\n")); avisar("Datos copiados", "bien"); });
+  let tocado = false;
+  const radios = ["Grande", "Mediano", "Pequeño", "Mixto"].map(t => h("label", {style: "display:inline-flex;gap:8px;align-items:center;font-size:1.1rem;font-weight:700;margin-right:20px"}, h("input", {type: "radio", name: "tam", value: t, style: "width:22px;height:22px", onchange: () => { tocado = true; }}), t));
+  const tam = () => { if (!tocado && +i.bultos.value > 1) radios[3].firstChild.checked = true; else if (!tocado) radios[3].firstChild.checked = false; };
+  const lista = h("div", {}), poner = c => { for (const k of ["nombre", "ruc", "ciudad", "calle", "numero", "secundaria", "referencia", "telefono", "celular", "correo"]) i[k].value = c[k] || ""; llenar(lista); marcar(); };
+  const otro = h("input.campo", {placeholder: "Otro destinatario: escribe nombre o cédula", "aria-label": "Buscar destinatario", style: "width:100%;margin-bottom:10px", autocomplete: "off", oninput: () => { clearTimeout(E.tg); E.tg = setTimeout(hacer(async () => {
+    const q = otro.value.trim(), f = q.length > 2 ? (await pedir("guia/clientes?" + new URLSearchParams({texto: q}))).filas : [];
+    llenar(lista, f.map(c => h("div.lugar", {}, h("div", {}, h("b", {}, c.nombre), `\n${c.entera} · ${c.ciudad}`), h("button.b.chico", {type: "button", onclick: () => { otro.value = ""; poner(c); }}, "Usar")))); }), 200); }, onkeydown: e => { if (e.key === "Enter") e.preventDefault(); }});
+  const mandar = hacer(async e => {
+    e.preventDefault(); marcar();
+    const x = {id, transporte: cual.value || "LAAR COURIER", tamano: radios.find(l => l.firstChild.checked)?.firstChild.value || ""};
+    for (const k in i) x[k] = i[k].value;
+    await pedir("guia/preparar", x); pasosLaar(id, x.nombre);
+  });
+  abrir(cabeza(d.nombre || "SIN NOMBRE", "Crear guía · " + d.secuencial), d.avisos.length > 0 && h("div.aviso-caja", {}, d.avisos.join("\n")), d.observaciones && h("div.aviso-caja", {}, d.observaciones),
+    h("form", {onsubmit: mandar}, h("div.dos", {}, pone("peso", "Peso total en kg", {inputMode: "decimal", style: "font-size:1.35rem;font-weight:700"}), pone("bultos", "Bultos", {inputMode: "numeric", style: "font-size:1.35rem;font-weight:700"})), tr,
+      h("h3", {}, "Tamaño"), h("div", {}, radios), h("div.dos", {style: "margin-top:12px"}, pone("contenido", "Contenido"), h("label", {}, "Transporte", cual)), h("div", {style: "margin:16px 0"}, pie),
+      h("h3", {}, "Destinatario"), otro, lista, h("div.dos", {}, pone("nombre", "Nombre", {ancho: 1}), pone("ruc", "Cédula o RUC"), pone("ciudad", "Ciudad"), pone("calle", "Calle principal", {maxLength: 100}), pone("numero", "Número de calle", {maxLength: 20}), pone("secundaria", "Calle secundaria", {maxLength: 100}), pone("referencia", "Referencia", {maxLength: 100}),
+        pone("telefono", "Teléfono"), pone("celular", "Celular"), pone("correo", "Correo"), pone("comentario", "Comentario", {maxLength: 100}))));
+  marcar(); medir(); tam(); (i.peso.value ? i.bultos.value ? i.contenido : i.bultos : i.peso).focus();
+});
+function pasosLaar(id, nombre) {
+  const n = h("input.campo", {placeholder: "LC56885952", "aria-label": "Número de guía", style: "flex:1"});
+  abrir(cabeza(nombre, "Guía preparada"), h("div.aviso-caja.verde", {}, "El peso y los bultos ya están guardados en el Reporte."),
+    h("h3", {}, "1. Abre LAAR"), h("button.b.oro", {onclick: () => window.open(LAAR_WEB + "/Operaciones/View/Guias/Crear_Guias.aspx", "_blank")}, "Abrir Crear Guías de LAAR"),
+    h("h3", {}, "2. Toca el favorito JAT Guía"), h("div", {}, "Se llenan las casillas. Revisa y toca GUIA tú mismo."),
+    h("h3", {}, "3. Cuando salga la etiqueta"), h("div", {}, "Toca Guardar en el Reporte, en la barra amarilla de arriba. Después imprime la etiqueta como siempre."),
+    h("div.aviso-caja", {style: "margin-top:22px"}, "Solo la primera vez: arrastra este botón a los favoritos del navegador donde usas LAAR.", h("div", {style: "margin-top:10px"}, h("a.b.oro", {href: favoritoGuia(), onclick: e => { e.preventDefault(); avisar("Arrástralo a la barra de favoritos, no lo toques aquí"); }}, "JAT Guía"))),
+    h("h3", {}, "¿No se guardó sola? Escribe el número"), h("form.fila", {onsubmit: hacer(async e => { e.preventDefault(); const r = await pedir("cambiar", {tabla: "despachos", id, campo: "guia", valor: n.value, antes: null}); avisar("Guía guardada: " + r.fila.guia, "bien"); cerrarFicha(); })}, n, h("button.b", {}, "Guardar")));
+  // al llegar el número desde LAAR, este panel se cierra solo
+  clearInterval(E.espera); E.espera = setInterval(async () => {
+    if (!n.isConnected) return clearInterval(E.espera);
+    try { const r = await pedir("linea?id=" + id); if (r.guia && n.isConnected) { clearInterval(E.espera); avisar("Guía guardada: " + r.guia, "bien"); cerrarFicha(); } } catch { }
+  }, 3000);
+}
+function favoritoGuia() {
+  const codigo = async function (O) {
+    var esp = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    var lim = function (t) { return (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim(); };
+    var docs = function () { var s = []; (function ver(d) { s.push(d); d.querySelectorAll("iframe,frame").forEach(function (f) { try { if (f.contentDocument) { ver(f.contentDocument); } } catch (e) { } }); })(document); return s; };
+    var barra = function (t, mal, b, f) {
+      var v = document.getElementById("jat-barra"); if (v) { v.remove(); }
+      v = document.createElement("div"); v.id = "jat-barra";
+      v.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:2147483647;padding:14px 20px;font:700 20px Arial;white-space:pre-line;box-shadow:0 3px 14px #0008;color:" + (mal ? "#fff;background:#B3121D" : "#000;background:#FFD400");
+      v.textContent = t;
+      var bot = function (x, g) { var k = document.createElement("button"); k.type = "button"; k.textContent = x; k.style.cssText = "margin-left:18px;font:700 19px Arial;padding:9px 18px;background:#0B2545;color:#fff;border:0;border-radius:8px;cursor:pointer"; k.onclick = g; v.appendChild(k); };
+      if (b) { bot(b, f); } bot("Cerrar", function () { v.remove(); });
+      document.body.appendChild(v);
+    };
+    var puente = function (m) {
+      return new Promise(function (si, no) {
+        var w = window.open(O + "/#guia", "jatpuente" + Date.now(), "width=460,height=260");
+        if (!w) { no(Error("El navegador bloqueó la ventana. Permite las ventanas emergentes de LAAR y vuelve a tocar JAT Guía.")); return; }
+        var t = setTimeout(function () { removeEventListener("message", oye); no(Error("Reporte JAT no contestó. Revisa que esté abierto en esta computadora.")); }, 20000);
+        function oye(e) {
+          if (e.source !== w || e.origin !== O) { return; }
+          if (e.data === "jat-listo") { w.postMessage({jatPide: m}, O); return; }
+          if (e.data && e.data.jatDa) { clearTimeout(t); removeEventListener("message", oye); if (e.data.jatDa.error) { no(Error(e.data.jatDa.error)); } else { si(e.data.jatDa); } }
+        }
+        addEventListener("message", oye);
+      });
+    };
+    var etiqueta = function () {
+      var r = null;
+      docs().forEach(function (d) { var m = /\b(LC\d{7,9})\b[\s\S]{0,400}?DESTINO\s*:?\s*([^\n]+)/i.exec(d.body ? d.body.innerText : ""); if (m && !r) { r = {guia: m[1].toUpperCase(), destino: m[2].trim()}; } });
+      return r;
+    };
+    var guardar = async function (x) {
+      try { var r = await puente(x); window.__jatHecha = x.guia; barra("Guía " + r.guia + " guardada en el Reporte: " + r.secuencial + ". Ahora imprime la etiqueta."); }
+      catch (e) { barra(e.message, 1, "Intentar otra vez", function () { guardar(x); }); }
+    };
+    var vigilar = function () {
+      clearInterval(window.__jatMira);
+      window.__jatMira = setInterval(function () { var x = etiqueta(); if (x && x.guia !== window.__jatHecha) { clearInterval(window.__jatMira); barra("Salió la guía " + x.guia, 0, "Guardar en el Reporte", function () { guardar(x); }); } }, 1000);
+    };
+    var ya = etiqueta();
+    if (ya && ya.guia !== window.__jatHecha) { await guardar(ya); return; }
+    var sirve = function (c) { return !/^(hidden|radio|checkbox|button|submit|image|file)$/.test(c.type) && !/select2-search/.test(c.className); };
+    var casilla = function (t) {
+      var hay = null, k = lim(t);
+      docs().forEach(function (d) {
+        if (hay || !d.body) { return; }
+        var l = [].filter.call(d.body.querySelectorAll("label,span,div,td,th,p,b,strong,h5,h6"), function (x) { return x.textContent.length < 60 && lim(x.textContent) === k && !x.querySelector("input,select,textarea") && x.getClientRects().length && !x.closest("#jat-barra,.select2,.modal:not(.in):not(.show)"); });
+        if (!l.length) { return; }
+        var x = l[l.length - 1];
+        hay = [].find.call(d.body.querySelectorAll("input,select,textarea"), function (c) { return sirve(c) && (x.compareDocumentPosition(c) & 4); }) || null;
+      });
+      return hay;
+    };
+    var escribe = function (c, v) {
+      var w = c.ownerDocument.defaultView, p = c.tagName === "SELECT" ? w.HTMLSelectElement : c.tagName === "TEXTAREA" ? w.HTMLTextAreaElement : w.HTMLInputElement;
+      Object.getOwnPropertyDescriptor(p.prototype, "value").set.call(c, v);
+      ["input", "change"].forEach(function (n) { c.dispatchEvent(new w.Event(n, {bubbles: true})); });
+    };
+    var parecida = function (lista, v) {
+      var k = lim(v), f = lista.map(function (o) { var p = (o.text || "").split(/\s+[-–]\s+/); return {o: o, c: lim(p[0]), t: lim(o.text)}; }).filter(function (x) { return x.c; });
+      var r = f.filter(function (x) { return x.t === k; });
+      if (!r.length) { r = f.filter(function (x) { return x.c === k; }); }
+      if (!r.length) { r = f.filter(function (x) { return (k + " ").indexOf(x.c + " ") === 0; }).sort(function (a, b) { return b.c.length - a.c.length; }); r = r.filter(function (x) { return x.c === r[0].c; }); }
+      return r.length === 1 ? r[0].o : null;
+    };
+    var elegir = async function (t, v) {
+      var c = casilla(t); if (!c) { return false; }
+      if (c.tagName !== "SELECT") { escribe(c, v); return true; }
+      var o = parecida([].slice.call(c.options), v);
+      if (o) { if (c.value !== o.value) { escribe(c, o.value); } return true; }
+      var caja = c.parentNode.querySelector(".select2-selection"), d = c.ownerDocument, w = d.defaultView;
+      if (!caja) { return false; }
+      caja.dispatchEvent(new w.MouseEvent("mousedown", {bubbles: true})); await esp(250);
+      var q = [].slice.call(d.querySelectorAll(".select2-container--open .select2-search__field")).pop(); if (!q) { return false; }
+      escribe(q, v.split(/\s+[-–]\s+/)[0]); q.dispatchEvent(new w.KeyboardEvent("keyup", {bubbles: true}));
+      for (var n = 0; n < 16; n++) {
+        await esp(300);
+        var r = [].slice.call(d.querySelectorAll(".select2-container--open .select2-results__option")).filter(function (x) { return !/loading|message/.test(x.className); }).map(function (x) { return {e: x, text: x.textContent}; });
+        var p = parecida(r, v);
+        if (p) { p.e.dispatchEvent(new w.MouseEvent("mouseup", {bubbles: true})); await esp(200); return true; }
+      }
+      return false;
+    };
+    var espera = async function (t, s) { for (var n = 0; n < s * 5; n++) { if (casilla(t)) { return true; } await esp(200); } return false; };
+    if (!casilla("Calle Principal")) { alert("JAT: abre primero Crear Guías en LAAR y vuelve a tocar JAT Guía."); return; }
+    try {
+      var D = await puente({datos: 1}), mal = [];
+      barra("Llenando la guía de " + D.nombre + "…");
+      if (!casilla("Cantidad")) { if (!(await elegir("Tipo de Servicio", D.servicio)) || !(await espera("Cantidad", 10))) { mal.push("Tipo de Servicio"); } }
+      var campos = [["Nombre", D.nombre], ["Cédula o Ruc", D.ruc], ["Calle Principal", D.calle], ["Número de Calle", D.numero], ["Calle Secundaria", D.secundaria], ["Teléfono", D.telefono], ["Celular", D.celular], ["Correo", D.correo], ["Referencia", D.referencia], ["Comentario", D.comentario], ["Cantidad", String(D.bultos)], ["Peso Kg", D.peso], ["Contenido", D.contenido]];
+      var pasar = async function () { for (var n = 0; n < campos.length; n++) { var c = casilla(campos[n][0]); if (c && campos[n][1] && c.value !== campos[n][1]) { escribe(c, campos[n][1]); await esp(60); } } };
+      if (!(await elegir("Ciudad", D.ciudad))) { mal.push("Ciudad (" + D.ciudad + ")"); }
+      await pasar();
+      var h = casilla("Entrega con restricción de horario"); if (h && h.tagName === "SELECT" && !lim((h.options[h.selectedIndex] || {}).text)) { await elegir("Entrega con restricción de horario", "NO"); }
+      var puesto = false;
+      docs().forEach(function (d) { d.querySelectorAll("input[type=radio]").forEach(function (x) { var l = x.labels && x.labels[0], t = lim(l ? l.textContent : "") || lim(x.nextSibling && x.nextSibling.textContent) || lim(x.nextElementSibling && x.nextElementSibling.textContent) || lim(x.parentNode.textContent); if (!puesto && t === lim(D.tamano)) { x.click(); puesto = true; } }); });
+      if (!puesto) { mal.push("Tamaño"); }
+      await esp(1200); await pasar(); await esp(300);
+      campos.forEach(function (x) { var c = casilla(x[0]); if (x[1] && (!c || (lim(c.value) !== lim(x[1]) && parseFloat(c.value) !== parseFloat(x[1])))) { mal.push(x[0]); } });
+      barra(mal.length ? "Revisa o llena a mano: " + mal.join(", ") + ".\nLo demás está puesto. Después toca GUIA." : "Todo lleno para " + D.nombre + ": " + D.bultos + " bultos, " + D.peso + " kg.\nRevisa y toca GUIA.", mal.length > 0);
+      vigilar();
+    } catch (e) { barra(e.message, 1); }
+  };
+  return "javascript:" + encodeURIComponent("void (" + codigo.toString().replace(/\s*\n\s*/g, "") + ")(" + JSON.stringify(location.origin) + ")");
+}
+// Ventanita que une LAAR con el programa: solo contesta a la página de LAAR.
+async function puenteLaar() {
+  llenar($("#app"), h("div.vacio", {}, h("h2", {}, "Reporte JAT"), "Pasando los datos…"));
+  const da = x => window.opener.postMessage({jatDa: x}, LAAR_WEB); let hecho = false;
+  addEventListener("message", async e => {
+    if (e.source !== window.opener || e.origin !== LAAR_WEB || !e.data?.jatPide || hecho) return;
+    hecho = true; const m = e.data.jatPide;
+    try { da(m.guia ? await pedir("guia/creada", {guia: m.guia, destino: m.destino}) : await pedir("guia/pendiente")); } catch (x) { da({error: x.message}); }
+    setTimeout(() => window.close(), 300);
+  });
+  window.opener.postMessage("jat-listo", LAAR_WEB);
+}
 
 // ------------------------------------------------------ series de teclados
 // Panel para poner series a una factura: basta lo que se anota en el papel (YHGL04032) o escanear.

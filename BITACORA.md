@@ -52,3 +52,7 @@
 ## 16 dic 2026: v1.5.0
 - "No puedo registrar las series de teclados". En la factura de papel anota la serie sin el 21 (YHGL04032) y el programa exigía la serie completa; además la casilla del Reporte no dejaba escribir.
 - Probado con una factura real de 7 teclados: las 7 series existen en su Excel, estaban libres y entran escribiéndolas como en el papel.
+
+## 16 dic 2026: v1.6.0
+- Crear guía: peso, bultos, contenido y tamaño en el programa; se llena LAAR y vuelve el número. LAAR divide el peso: en "Peso Kg" va el total.
+- Se buscan las casillas por su título, no por su nombre interno, porque no se pudo ver la página por dentro (pide iniciar sesión). Probado en una copia con las mismas casillas.

@@ -111,3 +111,5 @@ select.campo{max-width:270px}.dos select.campo{max-width:none}
 .punto{display:block;margin-bottom:4px}.punto i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 main:has(.hoja){padding-bottom:8px}.hoja .lazo.sec{overflow:visible}
 .hoja td.fijo{vertical-align:top;padding-top:8px}
+.campo.falta{border-color:var(--rojo);background:#FDECEC}.hoja .crear{display:block;margin:0 auto}
+@media(min-width:761px){body:has(#ficha:not([hidden])) #avisos{left:24%;width:42vw}}

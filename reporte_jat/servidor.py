@@ -4,7 +4,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import excel, oneview, reglas, sistema
+from . import crear_guia, excel, oneview, reglas, sistema
 from .datos import Base, Conflicto, Invalido
 from .guias import Guias, buscar_carpetas
 from .sinc import Sincronizador, buscar_excel
@@ -26,6 +26,7 @@ class App:
         self.base = Base(os.path.join(self.datos, "reporte.db"), os.path.join(self.docs, "Respaldos"))
         self.tarea = {"estado": "nada"}
         self.fallos, self.excel_hecho = {}, 0
+        self.por_crear = {}                    # guía preparada por cada persona, hasta que el transporte da el número
         self.candado_tarea = threading.Lock()
         self.vivo = True
         self.guias = Guias(self.base, self.datos)
@@ -378,6 +379,14 @@ class Pedido(BaseHTTPRequestHandler):
                 hoja, n = p.get("orden") == "excel", p.get("desde", "0")
                 t, f = b.lista(p["tabla"], p.get("texto", ""), -1 if n == "fin" else int(n), 100, p.get("filtro", ""), hoja)
                 return self._enviar(200, {"total": t, "desde": max(0, t - 100) if n == "fin" else int(n), "filas": f, "version": b.version})
+            if ruta == "guia/datos":
+                return self._enviar(200, crear_guia.datos(b, int(p["id"])))
+            if ruta == "guia/clientes":
+                return self._enviar(200, {"filas": crear_guia.buscar_clientes(b, p.get("texto", ""))})
+            if ruta == "guia/pendiente":
+                if quien not in app.por_crear:
+                    raise Invalido("No hay una guía preparada. En el Reporte toca Crear guía")
+                return self._enviar(200, app.por_crear[quien])
             if ruta == "serie/buscar":
                 return self._enviar(200, {"filas": app.buscar_serie(p.get("texto", ""))})
             if ruta == "historial":
@@ -479,6 +488,11 @@ class Pedido(BaseHTTPRequestHandler):
         if ruta == "serie/poner":
             x = app.poner_serie(quien, int(d["id"]), str(d.get("serie") or ""), int(d["serie_id"]) if d.get("serie_id") else None, bool(d.get("mover")), str(d.get("teclado") or "").strip())
             return self._enviar(200, x | {"fila": app.publica(b.linea(int(d["id"])))})
+        if ruta == "guia/preparar":
+            app.por_crear[quien] = crear_guia.preparar(b, quien, d)
+            return self._enviar(200, {"ok": 1})
+        if ruta == "guia/creada":
+            return self._enviar(200, crear_guia.creada(b, quien, app.por_crear.get(quien), d["guia"], str(d["destino"])))
         if ruta == "serie/crear":
             return self._enviar(200, app.crear_series(quien, list(d["filas"])))
         if ruta == "serie/quitar":

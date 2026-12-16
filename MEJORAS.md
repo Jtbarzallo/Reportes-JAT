@@ -30,6 +30,14 @@ Lluvia de ideas (guías): escribirlas solas sin preguntar (descartado por ahora:
 - [x] Lista "Facturación" de OneView (ListaFacturas.do): trae el No. de identificación; completa el RUC de los clientes
 - [x] Facturas PDF (botón Ride): RUC, dirección de la factura y correo. La dirección de envío no se pisa
 
+## v1.6.0 (16 dic 2026): crear guía en LAAR (pedido de Jorge)
+- [x] Botón Crear guía en la casilla GUÍA: con el peso dice el transporte; los datos del cliente salen solos (también por nombre o cédula)
+- [x] Favorito "JAT Guía": llena Crear Guías de LAAR. Nunca toca GUIA: eso lo hace la persona
+- [x] Al salir la etiqueta, el número LC pasa al Reporte, solo si la etiqueta es del mismo cliente
+- [x] Lo que faltaba del cliente queda guardado para la próxima
+- [ ] Confirmar con la página real de LAAR (se programó con capturas)
+- [ ] Lo mismo para Servientrega: faltan capturas de su página
+
 ## v1.5.0 (16 dic 2026): series de teclados
 - [x] La serie se encuentra como se anota en la factura (YHGL04032), sin el 21 inicial; también con cero tachado u O por 0
 - [x] En el Reporte, escribir o escanear en la casilla SERIES YAMAHA abre el panel de la factura; una tras otra con Enter

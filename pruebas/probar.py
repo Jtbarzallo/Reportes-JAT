@@ -255,6 +255,23 @@ with app.base.cambio() as con: con.execute("INSERT INTO facturas(secuencial,clie
 z = C_(libre, "31628")[1]["fila"]; ok("número corto en la hoja de series", (z["factura"], z["cliente"]) == ("FAC-000-001-101-000031628", "DE LA FOTO"), z); z = C_(libre, "")[1]["fila"]; ok("vaciar la factura la deja libre", not (z["factura"] or z["cliente"] or z["envio"]))
 ok("hoja en orden con lo nuevo abajo", ped("/api/lista?tabla=series&orden=excel&desde=fin")[1]["filas"][-1]["serie"] == "21YXXX00001"); ok("solo ver no pone series", R("Leo", "/api/serie/crear", {"filas": []})[0] == 403)
 with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE cliente='DE LA FOTO'"); con.execute("DELETE FROM series WHERE id>=?", (cr["ids"][0],)); app.base._reporte = None
+# crear guía: datos para LAAR y número de regreso
+from reporte_jat import crear_guia as cg
+for t, e in {"AV ESMERALDAS SN y RIO YASUNI": ("AV ESMERALDAS", "SN", "RIO YASUNI", ""), "CALLE 24 DE MAYO Y JUAN MONTALVO": ("CALLE 24 DE MAYO", "", "JUAN MONTALVO", ""), "GOMEZ RENDON 20-21 ENTRE TULCAN Y RIOS": ("GOMEZ RENDON", "20-21", "TULCAN Y RIOS", ""), "OFICINA DE LAAR": ("OFICINA DE LAAR", "", "", ""), "": ("", "", "", "")}.items(): ok("dirección " + t, cg.partir_direccion(t) == e, cg.partir_direccion(t))
+ok("teléfonos", (cg.telefonos("072-891-409 • 95-880-1947"), cg.telefonos("593991757044"), cg.telefonos(None)) == (("072891409", "0958801947"), ("0991757044",) * 2, ("", "")))
+ok("RUC sin cero", (cg.ruc_completo("703436337001"), cg.ruc_completo("703436337"), cg.ruc_completo("5")) == ("0703436337001", "0703436337", ""))
+ped("/api/oneview/guardar", {"filas": [["1", "FAC-000-001-101-000000090", "16/12/2026", "GUIA NUEVA", "A", "CR", "", "1", "0", "1", "0", "1", "0", "1"]]})
+gi = next(x["id"] for x in app.base.reporte() if x["cliente"] == "GUIA NUEVA"); gx = {"id": gi, "nombre": "GUIA NUEVA", "ruc": "0102030405", "ciudad": "QUITO", "calle": "AV UNO", "numero": "1-2", "secundaria": "DOS", "telefono": "022345678", "celular": "0991112223", "correo": "a@b.ec", "contenido": "INSTRUMENTOS MUSICALES", "tamano": "Mixto", "comentario": "FAC", "peso": "55,6", "bultos": "5"}
+ok("sin guía preparada avisa", ped("/api/guia/pendiente")[0] == 400); ok("falta algo, no guarda nada", all(ped("/api/guia/preparar", gx | x)[0] == 400 for x in ({"peso": ""}, {"bultos": "x"}, {"celular": ""}, {"tamano": ""}, {"peso": "8"})) and app.base.linea(gi)["peso"] is None)
+ok("prepara", ped("/api/guia/preparar", gx)[0] == 200); pe = ped("/api/guia/pendiente")[1]; gl = app.base.linea(gi)
+ok("peso, bultos y transporte al reporte", (gl["peso"], gl["bultos"], gl["transporte_f"], pe["peso"], pe["bultos"], pe["servicio"]) == (55.6, "5/5", "LAAR COURIER", "55.60", 5, "CARGA"), pe)
+cn = app.base.q("SELECT * FROM clientes WHERE razon='GUIA NUEVA'"); ok("cliente nuevo queda guardado", len(cn) == 1 and (cn[0]["direccion"], cn[0]["correo"]) == ("AV UNO 1-2 Y DOS", "a@b.ec"), cn)
+gd = ped(f"/api/guia/datos?id={gi}")[1]; ok("la próxima vez se llena solo", [gd[k] for k in ("ruc", "ciudad", "calle", "numero", "secundaria", "telefono", "celular", "bultos")] == ["0102030405", "QUITO", "AV UNO", "1-2", "DOS", "022345678", "0991112223", 5], gd)
+ok("busca destinatario por cédula y nombre", all(ped("/api/guia/clientes?texto=" + t)[1]["filas"][0]["nombre"] == "GUIA NUEVA" for t in ("0102030405", "guia%20nue")))
+cr_ = lambda g, d: ped("/api/guia/creada", {"guia": g, "destino": d})[0]
+ok("etiqueta de otro no entra", (cr_("LC56885952", "OTRO"), cr_("56885952", "GUIA NUEVA"), cr_("LC56885952", "")) == (400, 400, 400)); ok("etiqueta suya entra", cr_("LC56885952", "GUIA NUEVA") == 200 and app.base.linea(gi)["guia"] == "LC56885952" and cr_("LC56885952", "GUIA NUEVA") == 200)
+ok("no cambia una guía ya puesta", cr_("LC56885953", "GUIA NUEVA") == 400 and ped("/api/guia/preparar", gx)[0] == 400); ok("solo ver no crea guía", R("Leo", "/api/guia/preparar", gx)[0] == 403)
+with app.base.cambio() as con: con.execute("DELETE FROM despachos WHERE id=?", (gi,)); con.execute("DELETE FROM facturas WHERE cliente='GUIA NUEVA'"); con.execute("DELETE FROM clientes WHERE razon='GUIA NUEVA'"); app.base._reporte = None
 # trabajar como en Excel: pegar en tabla facturas, ver saltos, deshacer
 P0 = "FAC-000-001-101-000000"; linea = lambda n, c: ["9", f"{P0}{n:03d}", "16/12/2026", c, "AG A.", "CR", "", "10.00", "0.00", "10.00", "1.50", "11.50", "0.00", "11.50", "Detalles"]
 g = ped("/api/oneview/guardar", {"filas": [linea(20, "SALTO UNO"), linea(22, "SALTO DOS")]})[1]; t = ped("/api/facturas")[1]

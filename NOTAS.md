@@ -1,6 +1,6 @@
-Series de teclados.
+Crear guía en LAAR.
 
-- En el Reporte, toca SERIES YAMAHA y escribe la serie como la anotas en la factura (YHGL04032), o escanéala. Enter y sigue con la otra.
-- Si ya salió en otra factura o no está registrada, te avisa y te pregunta.
-- Series Yamaha ahora es una hoja como la del Excel: en la última fila escribes el teclado y escaneas una tras otra, o pegas las filas.
-- En FACTURA basta el número corto (31628): llena el cliente y la fecha de envío.
+- En el Reporte, toca Crear guía: pones peso, bultos y tamaño. Según el peso te dice el transporte.
+- Los datos del cliente salen solos. También puedes buscar por nombre o cédula.
+- En LAAR, el favorito JAT Guía llena las casillas. Tú revisas y tocas GUIA.
+- Cuando sale la etiqueta, el número se guarda en el Reporte. Después la imprimes.

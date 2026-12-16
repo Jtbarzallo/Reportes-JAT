@@ -157,6 +157,32 @@ ok("pedidos rotos", all(ped(*x)[0] in (400, 404) for x in (("/api/cambiar", {}),
 ok("serie a factura", ped("/api/serie/poner", {"id": f4["id"], "serie": "s002"})[0] == 200 and ped(f"/api/linea?id={f4['id']}")[1]["series"][0]["serie"] == "S002"); ok("serie ya usada", ped("/api/serie/poner", {"id": fs[1]["id"], "serie": "S002"})[0] == 400); ok("serie que no existe", ped("/api/serie/poner", {"id": f4["id"], "serie": "NO"})[0] == 400)
 ped("/api/serie/quitar", {"id": ped(f"/api/linea?id={f4['id']}")[1]["series"][0]["id"]}); ok("serie libre otra vez", ped("/api/lista?tabla=series&filtro=libres")[1]["total"] == 1)
 ok("Excel sale", ped("/api/excel")[1][:2] == b"PK"); ok("filtro sin guía", ped("/api/reporte?filtro=sin_guia")[1]["cuenta"]["sin_guia"] == ped("/api/reporte?filtro=sin_guia")[1]["total"])
+pp = ped("/api/reporte?papel=1")[1]; ok("papel: todas y de vieja a nueva", len(pp["filas"]) == pp["total"] == 4 and pp["filas"][0]["secuencial"] < pp["filas"][-1]["secuencial"])
+# guías PDF: PDF de verdad, hechos a mano con lo mínimo
+from reporte_jat import guias
+gc = os.path.join(d, "Guía Servientrega", "2026"); os.makedirs(gc)
+def pdf(nombre, texto):
+    c = f"BT /F1 12 Tf 50 700 Td ({texto}) Tj ET".encode(); o = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>", b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>", b"<</Length %d>>stream\n%s\nendstream" % (len(c), c), b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    s, pos = b"%PDF-1.4\n", []
+    for k, x in enumerate(o, 1): pos.append(len(s)); s += b"%d 0 obj\n%s\nendobj\n" % (k, x)
+    x = len(s); s += b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % q for q in pos) + b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % x
+    open(os.path.join(gc, nombre), "wb").write(s)
+app.base.crear("J", "facturas", {"secuencial": "FAC-000-001-101-000031777", "cliente": "SONIDO ANDINO"}); fx = app.base.q("SELECT id FROM facturas WHERE secuencial LIKE '%31777'")[0]["id"]; gx = app.base.crear("J", "despachos", {"factura_id": fx})
+hoy = dt.date.today(); pdf("31777 SONIDO ANDINO.pdf", f"SERVIENTREGA Guia No. 730123456 Fecha {hoy:%d/%m/%Y} RUC 0190123456001 Tel 0991234567 Factura 000031777"); pdf("31777 OTRA EMPRESA.pdf", "LC11112222"); pdf("FAC-000-001-101-000000001 ANA.pdf", "LC12345678"); pdf("FAC-000-001-101-000000002 TIENDA.pdf", "LC55556666"); pdf("EGR-001 X.pdf", "730999999"); pdf("FAC-000-001-101-000000003.pdf", "solo letras, sin numero de envio"); open(os.path.join(gc, "roto FAC-000-001-101-000000003.pdf"), "wb").write(b"%PDF basura"); pdf("FAC-011-101-000000001 WEB.pdf", "730555555")
+ok("carpeta inventada", ped("/api/guias/carpeta", {"carpeta": d + "/nada"})[0] == 400 and ped("/api/guias/carpeta", {"carpeta": ""})[0] == 400 and ped("/api/guias/cotejar", {})[0] == 400); ok("encuentra la carpeta", guias.buscar_carpetas([d]) == [os.path.dirname(gc)]); ok("compañero no la cambia", R("Ana", "/api/guias/carpeta", {"carpeta": gc})[0] == 403)
+ped("/api/guias/carpeta", {"carpeta": os.path.dirname(gc)}); antes_pdf = {a: open(os.path.join(gc, a), "rb").read() for a in os.listdir(gc)}
+def coteja():
+    ped("/api/guias/cotejar", {"dias": 45})
+    for _ in range(200):
+        z = ped("/api/guias")[1]
+        if z["estado"] != "trabajando": return z["resultado"]
+        time.sleep(.05)
+z = coteja(); ok("guía lista para poner", [(i["secuencial"][-5:], i["guia"], i["fecha"]) for i in z["poner"]] == [("31777", "730123456", hoy.isoformat())], z["poner"]); ok("coincide, distinta, sin factura", (z["coinciden"], [i["secuencial"][-1] for i in z["distintas"]], [i["archivo"] for i in z["sin_factura"]], z["egresos"]) == (1, ["2", "1"] if len(z["distintas"]) == 2 and z["distintas"][0]["secuencial"][-1] == "2" else [i["secuencial"][-1] for i in z["distintas"]], ["31777 OTRA EMPRESA.pdf"], 1), z); ok("ilegibles avisan", len(z["ilegibles"]) == 2, z["ilegibles"]); ok("venta online distinta", any(i["tabla"] == "online" for i in z["distintas"]))
+ok("cotejar no escribe nada", not app.base.linea(gx)["guia"]); ok("solo ver no pone guías", R("Leo", "/api/guias/poner", {"guias": z["poner"]})[0] == 403)
+ok("pone la guía", ped("/api/guias/poner", {"guias": z["poner"]})[1]["hechas"] == 1 and (app.base.linea(gx)["guia"], app.base.linea(gx)["fecha_guia"]) == ("730123456", hoy.isoformat())); ok("no pisa la de otra persona", ped("/api/guias/poner", {"guias": z["poner"]})[1]["saltadas"] and ped("/api/guias/poner", {"guias": [z["poner"][0] | {"guia": "X"}]})[0] == 400)
+z = coteja(); ok("luego coincide", z["coinciden"] == 2 and not z["poner"]); os.remove(os.path.join(gc, "31777 SONIDO ANDINO.pdf")); ok("avisa guía sin PDF", "FAC-000-001-101-000031777" in [i["secuencial"] for i in coteja()["sin_pdf"]]); ok("los PDF quedan intactos", all(open(os.path.join(gc, a), "rb").read() == antes_pdf[a] for a in os.listdir(gc)))
+app.base.borrar("J", "despachos", app.base.crear("J", "despachos", {"factura_id": fx}))
+with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE id=?", (fx,)); app.base._reporte = None
 # Excel en línea, doble vía (aquí "el Excel" lo edita openpyxl como lo haría una persona)
 import shutil
 from reporte_jat import sinc

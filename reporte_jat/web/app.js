@@ -47,7 +47,7 @@ const hacer = f => async (...a) => { try { return await f(...a); } catch (e) { f
 const ocupado = (f) => hacer(async ev => { const b = ev.currentTarget; b.disabled = true; try { await f(ev); } finally { b.disabled = false; } });
 
 // ------------------------------------------------------------------ marco
-const VISTAS = () => ({reporte: "Reporte", ...Object.fromEntries(Object.entries(E.info.secciones).map(([k, s]) => [k, s.titulo])), historial: "Historial",
+const VISTAS = () => ({reporte: "Reporte", guias: "Guías PDF", ...Object.fromEntries(Object.entries(E.info.secciones).map(([k, s]) => [k, s.titulo])), historial: "Historial",
   ...(E.yo.jefe ? {ajustes: "Ajustes"} : {}), oneview: "Traer de OneView"});
 
 function olas() {
@@ -77,7 +77,7 @@ async function mostrar() {
   E.vista = VISTAS()[v] ? v : "reporte"; E.desde = 0;
   marco();
   if (E.info.vacio && E.vista === "reporte") return pintarVacio();
-  await ({reporte: pintarReporte, historial: pintarHistorial, ajustes: pintarAjustes, oneview: pintarOneView}[E.vista] || pintarSeccion)();
+  await ({reporte: pintarReporte, guias: pintarGuias, historial: pintarHistorial, ajustes: pintarAjustes, oneview: pintarOneView}[E.vista] || pintarSeccion)();
 }
 addEventListener("hashchange", hacer(mostrar));
 
@@ -99,7 +99,7 @@ async function pintarReporte() {
     h("div.fila", {}, h("input.campo.buscar", {type: "search", value: f.texto, placeholder: "Buscar factura, cliente, guía, ciudad, serie…", "aria-label": "Buscar", oninput: poner("texto")}),
       h("select.campo", {"aria-label": "Transporte", onchange: poner("transporte")}, h("option", {value: ""}, "Todos los transportes"), E.info.transportes.map(t => h("option", {value: t, selected: t === f.transporte}, t))),
       h("label", {}, "Desde ", h("input.campo", {type: "date", value: f.de, onchange: poner("de")})), h("label", {}, "Hasta ", h("input.campo", {type: "date", value: f.a, onchange: poner("a")}))),
-    h("div.fila.chips", {id: "chips"}), h("div.caja", {id: "caja"}), h("div.pie", {id: "pie"}));
+    h("div.fila", {}, h("div.chips", {id: "chips"}), h("button.b", {style: "margin-left:auto", onclick: ocupado(imprimirReporte)}, "Imprimir")), h("div.caja", {id: "caja"}), h("div.pie", {id: "pie"}));
   await cargarReporte();
 }
 const FILTROS = {todas: "Todas", sin_guia: "Sin guía", alertas: "Sin guía y con alerta", hoy: "Enviadas hoy", revisar: "Guía de otro transporte"};
@@ -115,6 +115,18 @@ async function cargarReporte() {
     h("tbody", {}, d.filas.map(filaReporte))) : h("div.vacio", {}, "No hay facturas con esa búsqueda"));
   caja.scrollTop = arriba;
   paginas(d.total, `${NUM.format(d.total)} facturas · ${NUM.format(d.kilos)} kg`, cargarReporte);
+}
+// Papel: letra fina y muchas líneas por hoja. El tamaño lo decide la impresora; el navegador muestra la vista previa.
+async function imprimirReporte() {
+  const f = E.rep, d = await pedir("reporte?" + new URLSearchParams({...f, filtro: f.filtro === "todas" ? "" : f.filtro, papel: 1}));
+  if (!d.filas.length) return avisar("No hay facturas para imprimir", "mal");
+  const que = [FILTROS[f.filtro], f.transporte, f.de && "desde " + fecha(f.de), f.a && "hasta " + fecha(f.a), f.texto && `búsqueda “${f.texto}”`].filter(Boolean).join(" · ");
+  const p = h("div", {id: "papel"}, h("h1", {}, "Reporte de facturación"), h("p", {}, `${que} · ${NUM.format(d.total)} facturas · ${NUM.format(d.kilos)} kg · impreso el ${new Date().toLocaleString("es-EC", {dateStyle: "short", timeStyle: "short"})}`),
+    h("table", {}, h("thead", {}, h("tr", {}, ["Guía del", "Factura", "Cliente", "Ciudad", "Transporte", "Guía", "Kg", "Bultos"].map(t => h("th", {}, t)))),
+      h("tbody", {}, d.filas.map(r => h("tr", {}, [fecha(r.fecha_guia), r.secuencial, r.cliente, r.ciudad_f, r.transporte_f, r.guia_f, num(r.peso_f), r.bultos_f].map(v => h("td", {}, v || "")))))));
+  $("#papel")?.remove(); document.body.append(p);
+  addEventListener("afterprint", () => p.remove(), {once: true});
+  print();
 }
 function paginas(total, texto, cargar) {
   const mover = n => hacer(async () => { E.desde += n; await cargar(); $("#caja").scrollTop = 0; });
@@ -279,6 +291,57 @@ async function pintarHistorial() {
     h("div.pie", {}, E.desde > 0 && h("button.b.chico", {onclick: ver(-100)}, "◀ Más nuevos"), d.filas.length === 100 && h("button.b.chico", {onclick: ver(100)}, "Más antiguos ▶")));
 }
 
+// -------------------------------------------------------------- guías PDF
+const DIAS = {15: "Últimos 15 días", 45: "Últimos 45 días", 180: "Últimos 6 meses", 400: "Último año"};
+async function pintarGuias(cotejarYa) {
+  if (E.cotejar) { cotejarYa = true; E.cotejar = 0; }        // recién llegaron facturas de OneView
+  const d = await pedir("guias"), m = $("main");
+  if (E.vista !== "guias") return;
+  if (!d.carpeta) return elegirCarpeta(m);
+  const dias = h("select.campo", {"aria-label": "Cuánto revisar"}, Object.entries(DIAS).map(([k, t]) => h("option", {value: k, selected: +k === (d.resultado?.dias || 45)}, t)));
+  const cotejar = async () => { await pedir("guias/cotejar", {dias: +dias.value}); await seguirGuias(); };
+  const x = d.resultado;
+  llenar(m, h("h2", {}, "Cotejar con las guías PDF"), h("div.fila", {}, dias, !E.yo.solo_ver && h("button.b.oro", {onclick: ocupado(cotejar)}, "Cotejar ahora"), E.yo.jefe && h("button.b.chico", {onclick: () => elegirCarpeta(m)}, "Cambiar carpeta")),
+    h("div", {}, "Carpeta: ", h("b", {style: "overflow-wrap:anywhere"}, d.carpeta)), d.estado === "error" && h("div.aviso-caja.rojo", {}, d.error), x && resultadoGuias(x));
+  if (d.estado === "trabajando") await seguirGuias();
+  else if (cotejarYa === true) await cotejar();
+}
+async function seguirGuias() {
+  const t = h("b", {}, "Leyendo las guías…"), p = h("i", {style: "width:2%"});
+  llenar($("main"), h("div.paso", {}, h("h2", {}, "Cotejando guías"), t, h("div.progreso", {}, p), h("div", {}, "La primera vez tarda más. Los PDF solo se leen, no se modifican.")));
+  while (E.vista === "guias") {
+    await new Promise(r => setTimeout(r, 500));
+    const d = await pedir("guias");
+    if (d.estado !== "trabajando") return pintarGuias();
+    if (d.total) { t.textContent = `Guía ${d.hechas} de ${d.total}`; p.style.width = 100 * d.hechas / d.total + "%"; }
+  }
+}
+function resultadoGuias(x) {
+  const puede = !E.yo.solo_ver, marcas = new Map(x.poner.map(i => [i, true]));
+  const factura = i => [h("span.sec", {}, i.secuencial), h("b.nom", {}, i.cliente || "")];
+  const tabla = (cab, filas) => h("div.caja", {style: "min-height:0;max-height:420px"}, h("table", {}, h("thead", {}, h("tr", {}, cab.map(c => h("th", {}, c)))), h("tbody", {}, filas)));
+  const ver = i => i.tabla === "online" ? "" : h("button.b.chico", {onclick: () => abrirLinea(i.id)}, "Abrir factura");
+  const parte = (t, ayuda, l, cuerpo) => l.length > 0 && [h("h3", {}, `${t}: ${l.length}`), h("div", {style: "margin-bottom:8px"}, ayuda), cuerpo()];
+  return [h("div.datos", {style: "margin:16px 0;max-width:900px"}, [["PDF revisados", x.pdf], ["Ya coinciden", x.coinciden], ["Listas para poner", x.poner.length], ["Guía distinta", x.distintas.length], ["No se pudo leer el número", x.ilegibles.length], ["Guía sin PDF", x.sin_pdf.length]].map(([a, b]) => h("div", {}, h("span", {}, a), h("b", {}, b)))),
+    !x.poner.length && !x.distintas.length && !x.ilegibles.length && !x.sin_pdf.length && !x.sin_factura.length && h("div.aviso-caja.verde", {}, "Todo coincide."),
+    parte("Listas para poner", "Estas facturas no tienen guía en el programa y hay un PDF con su número. Desmarca la que no quieras.", x.poner, () => [tabla(["", "Factura", "Guía del PDF", "Fecha", "Archivo"], x.poner.map(i => h("tr", {}, h("td", {}, h("input", {type: "checkbox", checked: true, disabled: !puede, style: "width:24px;height:24px", "aria-label": "Poner " + i.guia, onchange: e => marcas.set(i, e.target.checked)})), h("td", {}, factura(i)), h("td", {style: "white-space:nowrap"}, h("b", {}, i.guia)), h("td", {style: "white-space:nowrap"}, fecha(i.fecha)), h("td", {}, i.archivo)))),
+      puede && h("p", {}, h("button.b.oro", {onclick: ocupado(async () => {
+        const l = x.poner.filter(i => marcas.get(i)); if (!l.length) throw Object.assign(new Error("No hay ninguna marcada"), {codigo: 400});
+        const r = await pedir("guias/poner", {guias: l}); avisar(`${r.hechas} guías puestas` + (r.saltadas.length ? `. ${r.saltadas.length} ya tenían guía y no se tocaron` : ""), "bien"); await pintarGuias(true);
+      })}, "Poner las guías marcadas"))]),
+    parte("La guía del PDF es distinta", "El programa tiene otro número. Abre la factura para corregirla o agregar otra guía.", x.distintas, () => tabla(["Factura", "En el programa", "En el PDF", "Archivo", ""], x.distintas.map(i => h("tr", {}, h("td", {}, factura(i)), h("td", {}, h("b", {}, i.tiene.join(", "))), h("td", {style: "white-space:nowrap"}, h("b", {}, i.guia)), h("td", {}, i.archivo), h("td", {}, ver(i)))))),
+    parte("No se pudo leer el número", "El PDF es una foto o trae varios números. Escríbelo a mano.", x.ilegibles, () => tabla(["Factura", "Archivo", "Números vistos", ""], x.ilegibles.map(i => h("tr", {}, h("td", {}, factura(i)), h("td", {}, i.archivo), h("td", {}, i.guias.join(", ") || "Ninguno"), h("td", {}, i.tabla === "online" ? "" : h("button.b.chico", {onclick: () => { E.rep = {filtro: "todas", texto: i.secuencial, transporte: "", de: "", a: ""}; ir("reporte"); }}, "Buscar factura")))))),
+    parte("Guía sin PDF en la carpeta", "El programa tiene la guía, pero no encontré su PDF.", x.sin_pdf, () => tabla(["Factura", "Guía", ""], x.sin_pdf.map(i => h("tr", {}, h("td", {}, factura(i)), h("td", {style: "white-space:nowrap"}, h("b", {}, i.guia)), h("td", {}, ver(i)))))),
+    parte("PDF sin factura", "No encontré a qué factura pertenecen por el nombre del archivo.", x.sin_factura, () => tabla(["Archivo"], x.sin_factura.map(i => h("tr", {}, h("td", {}, i.archivo))))),
+    x.egresos > 0 && h("p", {}, `${x.egresos} archivos empiezan con EGR y no se revisaron.`)];
+}
+function elegirCarpeta(m) {
+  if (!E.yo.jefe) return llenar(m, h("div.vacio", {}, "La carpeta de las guías se elige en la computadora principal."));
+  const usar = c => ocupado(async () => { await pedir("guias/carpeta", {carpeta: c()}); await pintarGuias(true); }), l = h("div", {}, "Buscando en tu OneDrive…"), i = h("input.campo", {style: "flex:1 1 420px", "aria-label": "Carpeta"});
+  llenar(m, h("div.paso", {}, h("h2", {}, "¿En qué carpeta están las guías PDF?"), h("p", {}, "Elige la carpeta principal; también se revisan las que tenga adentro, como 2026."), l, h("details", {}, h("summary", {style: "font-weight:700;padding:8px 0"}, "Está en otro lugar"), h("div.fila", {}, i, h("button.b", {onclick: usar(() => i.value)}, "Usar")))));
+  pedir("guias/buscar").then(d => llenar(l, d.carpetas.length ? d.carpetas.map(c => h("div.lugar", {}, h("div", {}, c), h("button.b.chico.oro", {onclick: usar(() => c)}, "Usar esta"))) : "No la encontré sola. Escribe abajo dónde está.")).catch(fallo);
+}
+
 // --------------------------------------------------------------- OneView
 function favorito() {
   const codigo = function (O) {
@@ -321,7 +384,7 @@ async function revisarOneView(cuerpo) {
     tabla("Facturas nuevas", d.nuevas), tabla("Van a Ventas online", d.online),
     d.cambiadas.length > 0 && [h("h3", {}, "Cambiaron en OneView: " + d.cambiadas.length), d.cambiadas.slice(0, 100).map(c => h("div.his", {}, h("b", {}, c.secuencial + " · " + (c.cliente || "")), Object.entries(c.cambios).map(([k, [a, b]]) => h("div", {}, `${nombre[k]}: de `, h("b", {}, a ?? "vacío"), " a ", h("b", {}, b)))))],
     d.otras.length > 0 && h("p", {}, "No son facturas y no se guardan: " + d.otras.slice(0, 10).join(", ")),
-    h("div.fila", {style: "margin-top:20px"}, n > 0 && h("button.b.oro", {onclick: ocupado(async () => { const r = await pedir("oneview/guardar", cuerpo); avisar(`Guardado: ${r.nuevas.length} nuevas, ${r.online.length} en Ventas online, ${r.cambiadas.length} actualizadas`, "bien"); E.info.vacio = false; E.rep = {filtro: "sin_guia", texto: "", transporte: "", de: "", a: ""}; ir("reporte"); })}, "Guardar"),
+    h("div.fila", {style: "margin-top:20px"}, n > 0 && h("button.b.oro", {onclick: ocupado(async () => { const r = await pedir("oneview/guardar", cuerpo); avisar(`Guardado: ${r.nuevas.length} nuevas, ${r.online.length} en Ventas online, ${r.cambiadas.length} actualizadas`, "bien"); E.info.vacio = false; E.rep = {filtro: "sin_guia", texto: "", transporte: "", de: "", a: ""}; if ((await pedir("guias")).carpeta) { E.cotejar = 1; ir("guias"); } else ir("reporte"); })}, "Guardar"),
       h("button.b", {onclick: hacer(pintarOneView)}, n ? "No guardar" : "Volver")));
 }
 addEventListener("message", hacer(async e => {

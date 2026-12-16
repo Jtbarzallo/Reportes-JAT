@@ -21,3 +21,8 @@
 - Cada hoja lleva una columna escondida "ID JAT": no borrarla.
 - Falta confirmar con el OneDrive real: cómo ve el cambio alguien que tiene el Excel abierto en el navegador.
 - Publicado v1.0.0 en GitHub (repositorio Reportes-JAT). En Windows: 162 pruebas bien, el .exe abre, responde y no deja abrir dos.
+
+## 15 dic 2026: v1.1.0
+- Imprimir el reporte en papel. Jorge avisó que el .exe sigue bloqueado al descargar en su PC; falta ver el mensaje exacto.
+- Pidió que las facturas salgan solas de OneView usando su botón Imprimir, guardando los datos del cliente y lo de la lista.
+- Cotejo de guías PDF (`guias.py`, pypdf): la factura sale del nombre del archivo; el número de guía, del texto (LC… o 9 números que empiezan en 7). Solo lee, nunca modifica los PDF. Probado con PDF inventados; faltan los reales.

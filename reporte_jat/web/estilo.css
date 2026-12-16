@@ -86,3 +86,8 @@ footer b{font-size:1.08rem}footer i{color:var(--verde);font-style:normal}
 select.campo{max-width:270px}.dos select.campo{max-width:none}
 .obs{display:block;margin-top:5px;font-weight:600;white-space:pre-line;background:var(--crema);border-left:5px solid var(--dorado);padding:3px 8px}
 .celda[data-c=guia]{font-size:.95rem;padding:6px}
+#papel{display:none}
+@media print{@page{margin:9mm}body>*{display:none!important}body>#papel{display:block!important}
+#papel{font:400 8.5pt/1.18 "Segoe UI",Arial,sans-serif;color:#000}#papel h1{font-size:13pt;font-weight:600;margin:0}#papel p{margin:1mm 0 2mm}
+#papel th{position:static;background:none;color:#000;font-weight:600;font-size:8.5pt;padding:.6mm 1mm;border-bottom:1pt solid #000}#papel td{padding:.5mm 1mm;border-top:.3pt solid #000;font-weight:400}
+#papel td:nth-child(2),#papel td:nth-child(1){white-space:nowrap}#papel tr{break-inside:avoid}}

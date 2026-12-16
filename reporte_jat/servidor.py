@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import excel, oneview, reglas, sistema
 from .datos import Base, Conflicto, Invalido
+from .guias import Guias, buscar_carpetas
 from .sinc import Sincronizador, buscar_excel
 from .modulos import DESPACHO, FACTURA, SECCIONES, TABLAS
 
@@ -27,6 +28,7 @@ class App:
         self.fallos, self.excel_hecho = {}, 0
         self.candado_tarea = threading.Lock()
         self.vivo = True
+        self.guias = Guias(self.base, self.datos)
         self.sinc = Sincronizador(self.base, self.datos, self.docs)
 
     # ------------------------------------------------------------ respaldos
@@ -112,9 +114,14 @@ class App:
         if p.get("filtro") in prueba:
             filas = [r for r in filas if prueba[p["filtro"]](r)]
         filas.sort(key=lambda r: (r["secuencial"], -r["id"]), reverse=True)
-        n = int(p.get("desde", 0))
+        n, cuantas = int(p.get("desde", 0)), 100
+        if p.get("papel"):
+            if len(filas) > 2000:
+                raise Invalido(f"Son {len(filas)} facturas, demasiadas para imprimir. Elige fechas o un filtro primero")
+            n, cuantas = 0, 2000
+            filas.reverse()               # en papel, de la más antigua a la más nueva
         return {"total": len(filas), "cuenta": cuenta, "kilos": round(sum(r["peso_f"] or 0 for r in filas), 1),
-                "filas": [self.publica(r) for r in filas[n:n + 100]], "version": self.base.version}
+                "filas": [self.publica(r) for r in filas[n:n + cuantas]], "version": self.base.version}
 
     @staticmethod
     def publica(r):
@@ -286,6 +293,10 @@ class Pedido(BaseHTTPRequestHandler):
                     os.remove(tmp)
             if ruta == "tarea":
                 jefe(); return self._enviar(200, app.tarea)
+            if ruta == "guias":
+                return self._enviar(200, {"carpeta": b.ajuste("carpeta_guias"), **app.guias.estado, "resultado": app.guias.resultado})
+            if ruta == "guias/buscar":
+                jefe(); return self._enviar(200, {"carpetas": buscar_carpetas(sistema.carpetas_onedrive())})
             if ruta == "linea/buscar":
                 jefe(); return self._enviar(200, {"archivos": buscar_excel(sistema.carpetas_onedrive())})
             if ruta == "ajustes":
@@ -333,6 +344,10 @@ class Pedido(BaseHTTPRequestHandler):
             b.borrar(quien, d["tabla"], int(d["id"])); return self._enviar(200, {"ok": 1})
         if ruta == "deshacer":
             b.deshacer(quien, int(d["id"])); return self._enviar(200, {"ok": 1})
+        if ruta == "guias/cotejar":
+            app.guias.empezar(min(max(int(d.get("dias", 45)), 1), 800)); return self._enviar(200, {"ok": 1})
+        if ruta == "guias/poner":
+            return self._enviar(200, app.guias.poner(quien, list(d["guias"])))
         if ruta == "serie/poner":
             app.poner_serie(quien, int(d["id"]), d["serie"]); return self._enviar(200, {"ok": 1})
         if ruta == "serie/quitar":
@@ -349,6 +364,11 @@ class Pedido(BaseHTTPRequestHandler):
             with b.cambio() as con:
                 con.execute("DELETE FROM usuarios WHERE id=?", (int(d["id"]),))
             return self._enviar(200, {"ok": 1})
+        if ruta == "guias/carpeta":
+            c = os.path.abspath(str(d["carpeta"]).strip().strip('"'))
+            if not str(d["carpeta"]).strip() or not os.path.isdir(c):
+                raise Invalido("No encuentro esa carpeta")
+            b.poner_ajuste("carpeta_guias", c); return self._enviar(200, {"ok": 1})
         if ruta == "linea/conectar":
             x = os.path.abspath(str(d["ruta"]).strip().strip('"'))
             if not any(os.path.normcase(x).startswith(os.path.normcase(os.path.join(os.path.abspath(c), ""))) for c in sistema.carpetas_onedrive()):

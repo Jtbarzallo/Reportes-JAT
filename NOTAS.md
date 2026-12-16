@@ -1,4 +1,6 @@
-Primera versión de Reporte JAT.
+Reporte JAT.
+
+Nuevo: botón **Imprimir** en el reporte y **Guías PDF**, que coteja tu carpeta de guías con las facturas.
 
 1. Descarga `ReporteJAT.exe` y ábrelo.
 2. Toca **Elegir mi Excel** y escoge tu reporte de facturación.

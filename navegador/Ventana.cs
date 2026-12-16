@@ -28,7 +28,7 @@ namespace NavegadorJat
     {
         readonly Ajustes aj; CoreWebView2Environment motor;
         readonly List<Pestana> pestanas = new List<Pestana>(); Pestana actual, reporte;
-        readonly FlowLayoutPanel barra; readonly Panel centro; readonly Label direccion;
+        readonly FlowLayoutPanel barra; readonly Panel centro; readonly Label direccion; readonly Firma firma;
         readonly Button atras, adelante, recargar, jat, imprimir, menos, mas, menu;
         readonly Timer reloj = new Timer { Interval = 1500 }; bool probando, encendi;
         public bool Fallo;
@@ -61,7 +61,7 @@ namespace NavegadorJat
                 f.Controls.Add(todos[i], i, 0);
             }
             centro = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
-            var firma = new Firma { Dock = DockStyle.Bottom, Height = 26 * DeviceDpi / 96 };
+            firma = new Firma { Dock = DockStyle.Bottom, Height = 26 * DeviceDpi / 96 };
             Controls.Add(centro); Controls.Add(firma); Controls.Add(f); Controls.Add(barra);      // el último va más arriba
 
             ArmarFijas(); Pintar();
@@ -83,6 +83,8 @@ namespace NavegadorJat
         async Task Empezar()
         {
             var op = new CoreWebView2EnvironmentOptions { Language = "es" };
+            var extra = Environment.GetEnvironmentVariable("NAVEGADOR_JAT_PRUEBA");      // solo lo usan las pruebas automáticas
+            if (!string.IsNullOrEmpty(extra)) op.AdditionalBrowserArguments = extra;
             motor = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Ajustes.Carpeta, "perfil"), op);
             await Ir(reporte);
         }
@@ -331,6 +333,7 @@ namespace NavegadorJat
             var u = actual?.Dir; bool hay = actual?.Web != null && actual.Mensaje == null;
             atras.Enabled = hay && actual.Web.CanGoBack; adelante.Enabled = hay && actual.Web.CanGoForward; imprimir.Enabled = menos.Enabled = mas.Enabled = hay; recargar.Enabled = actual?.Web != null;
             direccion.Text = !hay || u == null || u.Scheme == "about" ? "" : "  " + u.Host + (u.IsDefaultPort ? "" : ":" + u.Port) + u.AbsolutePath;
+            firma.Visible = !(hay && actual.Reporte);                            // Reporte JAT ya muestra la firma
             bool f = hay && Ajustes.EsOneView(u), g = hay && Ajustes.EsTransporte(u);
             jat.Text = f ? "JAT Facturas: pasar al Reporte" : "JAT Guía: llenar la guía"; jat.Visible = f || g;
         }

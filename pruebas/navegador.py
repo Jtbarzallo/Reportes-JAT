@@ -6,7 +6,7 @@ if not os.environ.get("GITHUB_ACTIONS"): sys.exit("Solo en GitHub Actions")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 EXE = os.path.abspath(sys.argv[1]); T = tempfile.mkdtemp()
 os.environ.update(REPORTE_JAT_DATOS=T + r"\r", REPORTE_JAT_DOCS=T + r"\rd", NAVEGADOR_JAT_DATOS=T + r"\n", NAVEGADOR_JAT_DOCS=T + r"\nd",
-                  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9333 --ignore-certificate-errors")
+                  NAVEGADOR_JAT_PRUEBA="--remote-debugging-port=9333 --ignore-certificate-errors")
 from playwright.sync_api import sync_playwright
 from pywinauto import Desktop
 from reporte_jat import servidor
@@ -22,7 +22,7 @@ def espera(f, s=20):
         try:
             x = f()
             if x: return x
-        except Exception: pass
+        except Exception as e: espera.ultimo = repr(e)
         time.sleep(.3)
     return None
 def foto(n):
@@ -70,6 +70,7 @@ t0 = time.time(); nav = subprocess.Popen([EXE])
 with sync_playwright() as pw:
     cdp = espera(lambda: pw.chromium.connect_over_cdp("http://127.0.0.1:9333"), 60); ok("abre", cdp)
     if not cdp:
+        print(espera.ultimo)
         foto(0); print(open(T + r"\n\errores.log").read() if os.path.exists(T + r"\n\errores.log") else "sin errores.log", nav.poll()); sys.exit(1)
     cx = cdp.contexts[0]
     pag = lambda x: next((p for p in cx.pages if x in p.url), None)

@@ -1,6 +1,7 @@
 """Pruebas duras con datos inventados. No abre internet ni usa datos reales."""
 import contextlib, datetime as dt, http.client, json, os, sqlite3, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ["REPORTE_JAT_DATOS"] = tempfile.mkdtemp()      # los errores provocados no ensucian la carpeta real
 import openpyxl
 from reporte_jat import excel, oneview, reglas, servidor
 from reporte_jat.datos import Base, Conflicto, Invalido

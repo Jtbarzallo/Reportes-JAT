@@ -45,6 +45,16 @@ jobs:
           if (Test-Path "$env:LOCALAPPDATA\ReporteJAT\errores.log") { Get-Content "$env:LOCALAPPDATA\ReporteJAT\errores.log"; Write-Error "Anotó errores"; exit 1 }
           Get-Process ReporteJAT | Stop-Process
           Write-Host "OK"
+      - name: Imagen de la ventana en Windows (sin datos)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Start-Process dist/ReporteJAT.exe
+          Start-Sleep 12
+          Get-Process msedge, chrome -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 3
+          python -c "from PIL import ImageGrab; import io,base64; b=io.BytesIO(); ImageGrab.grab().convert('RGB').save(b,'JPEG',quality=70); print('IMG:'+base64.b64encode(b.getvalue()).decode())"
+          Get-Process ReporteJAT | Stop-Process
       - name: Publicar versión
         shell: pwsh
         env:

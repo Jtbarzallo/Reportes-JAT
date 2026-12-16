@@ -20,3 +20,4 @@
 - Al conectar se guarda el Excel original en Documentos\Reporte JAT\Excel original. El Excel compartido queda con valores, sin fórmulas, y sin las hojas de apoyo (Soporte Series, Alertas Clientes, DICCIONARIO FÓRMULAS).
 - Cada hoja lleva una columna escondida "ID JAT": no borrarla.
 - Falta confirmar con el OneDrive real: cómo ve el cambio alguien que tiene el Excel abierto en el navegador.
+- Publicado v1.0.0 en GitHub (repositorio Reportes-JAT). En Windows: 162 pruebas bien, el .exe abre, responde y no deja abrir dos.

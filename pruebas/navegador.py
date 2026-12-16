@@ -1,6 +1,6 @@
 """Pruebas duras del Navegador JAT en Windows, con páginas y datos inventados.
 Solo para GitHub Actions: cambia el archivo hosts de la máquina de prueba para imitar OneView, LAAR y otra página ajena."""
-import base64, io, json, os, ssl, subprocess, sys, tempfile, threading, time
+import base64, io, json, os, ssl, subprocess, sys, tempfile, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 if not os.environ.get("GITHUB_ACTIONS"): sys.exit("Solo en GitHub Actions")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -66,59 +66,67 @@ def boton(t, **k): return ventana().child_window(title=t, control_type="Button",
 def toca(t): espera(lambda: boton(t).exists() and boton(t).is_enabled()); boton(t).invoke()
 def texto(t): return espera(lambda: ventana().child_window(title=t, control_type="Text").exists(), 10)
 
-t0 = time.time(); nav = subprocess.Popen([EXE])
-with sync_playwright() as pw:
-    import urllib.request
-    lista = lambda: urllib.request.urlopen("http://127.0.0.1:9333/json/list", timeout=3).read().decode()
-    espera(lambda: "127.0.0.1:8770" in lista(), 60); print(f"Reporte visible en {time.time() - t0:.1f} s"); print(lista()[:800])
-    cdp = espera(lambda: pw.chromium.connect_over_cdp("http://127.0.0.1:9333"), 30); ok("abre", cdp)
-    if cdp: print([[p.url for p in c.pages] for c in cdp.contexts])
-    if not cdp:
-        print(espera.ultimo)
-        foto(0); print(open(T + r"\n\errores.log").read() if os.path.exists(T + r"\n\errores.log") else "sin errores.log", nav.poll()); sys.exit(1)
-    cx = cdp.contexts[0]
-    pag = lambda x: next((p for p in cx.pages if x in p.url), None)
-    rep = espera(lambda: pag("127.0.0.1:8770")); espera(lambda: rep.locator("main").count())
-    ok("Reporte sabe que está en el Navegador", "NavegadorJAT/" in rep.evaluate("navigator.userAgent"))
-    rep.evaluate("location.hash='#oneview'"); ok("no pide arrastrar favoritos", espera(lambda: "botón amarillo" in rep.inner_text("main")) and "arrastra" not in rep.inner_text("main"))
-    ok("solo carga lo que se usa", len(cx.pages) == 1, [p.url for p in cx.pages])
-    rep.click("text=Abrir OneView"); one = espera(lambda: pag("oneview")); ok("Abrir OneView va a su pestaña", one and len(cx.pages) == 2)
-    one.wait_for_selector("#p"); ok("la otra página no ve la marca", "NavegadorJAT" not in one.evaluate("navigator.userAgent")); time.sleep(1); foto(1)
-    toca("JAT Facturas: pasar al Reporte")
-    ok("JAT Facturas registra", espera(lambda: len(app.base.q("SELECT 1 FROM facturas")) == 3), app.base.q("SELECT secuencial, cliente FROM facturas"))
-    ok("nombres raros llegan iguales", [f["cliente"] for f in app.base.q("SELECT cliente FROM facturas ORDER BY secuencial")][-1] == 'CLIENTE "TRES" & \'HIJOS\' ÑANDÚ')
-    ok("muestra lo registrado en la misma pestaña", espera(lambda: "Se registraron 3" in rep.inner_text("main")) and len(cx.pages) == 2); ok("avisa el salto", "99622" in rep.inner_text("main")); time.sleep(1); foto(2)
-    toca("OneView"); toca("JAT Facturas: pasar al Reporte"); ok("repetir no duplica", espera(lambda: "No había facturas nuevas" in rep.inner_text("main")) and len(app.base.q("SELECT 1 FROM facturas")) == 3)
-    # ventana de impresión de OneView
-    toca("OneView"); one.click("#p"); rec = espera(lambda: next((p for p in cx.pages if p.title() == "Recibo"), None)); ok("la ventana de Imprimir se abre y se llena", rec and "RECIBO 1" in rec.inner_text("body"))
-    ok("con su botón para cerrar", espera(lambda: boton("Cerrar Ventana").exists())); rec.evaluate("window.close()"); ok("y se cierra sola", espera(lambda: len(cx.pages) == 2)); ok("vuelve a OneView", espera(lambda: boton("JAT Facturas: pasar al Reporte").exists()))
-    # páginas ajenas
-    for q, n in (("#m", "enlace"), ("#s", "redirección"), ("#v", "ventana")):
-        one.evaluate(f"document.querySelector('{q}').click()"); ok(f"bloquea página ajena por {n}", texto("Esta página no es de Reporte JAT") and not pag("malo.test"), [p.url for p in cx.pages])
-        if q == "#m": foto(3)
-        toca("Volver"); ok("y OneView sigue ahí", espera(lambda: "oneview" in one.url and one.locator("#p").count()))
-    # guía en LAAR, de principio a fin
-    d = app.base.q("SELECT d.id FROM despachos d JOIN facturas f ON f.id=d.factura_id WHERE f.cliente='CLIENTE UNO'")[0]["id"]
-    datos = dict(id=d, tabla="despachos", nombre="CLIENTE UNO", ruc="0100000001", ciudad="CUENCA", calle="CALLE UNO", numero="1-23", secundaria="CALLE DOS", telefono="072000000", celular="0990000000", correo="a@b.c", contenido="INSTRUMENTOS MUSICALES", tamano="Mixto", comentario=P + "620", peso="32.5", bultos="3", transporte="LAAR COURIER")
-    rep.evaluate("async d => { const p = await pedir('guia/preparar', d); pasosGuia(p.id, 'despachos', d.nombre, d.transporte, p.pdf); }", datos)
-    toca("Reporte JAT"); ok("los pasos dicen botón amarillo", "botón amarillo JAT Guía" in rep.inner_text("#ficha") and "arrastra" not in rep.inner_text("#ficha"))
-    rep.click("text=Abrir LAAR"); la = espera(lambda: pag("laarcourier")); la.wait_for_selector("#g"); ok("LAAR en su pestaña", len(cx.pages) == 3)
-    toca("JAT Guía: llenar la guía"); lleno = espera(lambda: la.locator("#jat-barra").count() and "Todo lleno" in la.inner_text("#jat-barra"), 40)
-    ok("JAT Guía llena LAAR", lleno, la.inner_text("body")[-300:]); ok("con los datos correctos", la.evaluate("[...document.querySelectorAll('p input')].map(x=>x.value)")[10:13] == ["3", "32.50", "INSTRUMENTOS MUSICALES"], la.evaluate("[...document.querySelectorAll('p input')].map(x=>x.value)"))
-    ok("el puente se cerró solo", espera(lambda: len(cx.pages) == 3, 35), [p.url for p in cx.pages]); foto(4)
-    ok("nunca tocó GUIA", "LC56" not in la.inner_text("body")); la.click("#g"); la.click("text=Guardar en el Reporte", timeout=15000)
-    ok("el número pasa al Reporte", espera(lambda: app.base.linea(d)["guia_f"] == "LC56000777"))
-    # el Reporte no se deja mandar por una página cualquiera
-    ok("OneView no puede escribir en Reporte", one.evaluate("fetch('http://127.0.0.1:8770/api/crear',{method:'POST',headers:{'X-JAT':'1'},body:'{}'}).then(()=>1,()=>0)") == 0)
-    # letra grande, y se recuerda
-    toca("LAAR"); toca("Letra más grande"); toca("Letra más grande"); a = espera(lambda: json.load(open(T + r"\n\ajustes.json", encoding="utf-8"))["zoom"].get("LAAR") == 120); ok("recuerda el tamaño de letra", a)
-    ok("ajustes con respaldo", os.path.exists(T + r"\nd\Navegador JAT (respaldo).json"))
-    # abrirlo otra vez no hace otro
-    t = time.time(); ok("segunda copia se cierra y trae la primera", subprocess.run([EXE], timeout=20).returncode == 0 and nav.poll() is None); ok("queda en Reporte JAT", espera(lambda: not boton("JAT Guía: llenar la guía").exists()))
-    # Reporte apagado y encendido
-    srv.shutdown(); srv.server_close(); toca("Recargar"); ok("dice que está apagado", texto("Reporte JAT está apagado")); foto(5)
-    srv = servidor.crear(app); threading.Thread(target=srv.serve_forever, daemon=True).start(); ok("al encenderse vuelve solo", espera(lambda: not ventana().child_window(title="Reporte JAT está apagado", control_type="Text").exists() and rep.locator("main").count(), 25))
-    ventana().close(); ok("se cierra bien", espera(lambda: nav.poll() == 0, 20), nav.poll())
+def todo():
+    global srv, nav
+    t0 = time.time(); nav = subprocess.Popen([EXE])
+    with sync_playwright() as pw:
+        lista = lambda: urllib.request.urlopen("http://127.0.0.1:9333/json/list", timeout=3).read().decode()
+        espera(lambda: "127.0.0.1:8770" in lista(), 60); print(f"Reporte visible en {time.time() - t0:.1f} s"); print(lista()[:800])
+        cdp = espera(lambda: pw.chromium.connect_over_cdp("http://127.0.0.1:9333"), 30); ok("abre", cdp)
+        if cdp: print([[p.url for p in c.pages] for c in cdp.contexts])
+        if not cdp:
+            print(espera.ultimo)
+            foto(0); print(open(T + r"\n\errores.log").read() if os.path.exists(T + r"\n\errores.log") else "sin errores.log", nav.poll()); sys.exit(1)
+        cx = cdp.contexts[0]; todo.cx = cx
+        pag = lambda x: next((p for p in cx.pages if x in p.url), None)
+        rep = espera(lambda: pag("127.0.0.1:8770")); espera(lambda: rep.locator("main").count())
+        ok("Reporte sabe que está en el Navegador", "NavegadorJAT/" in rep.evaluate("navigator.userAgent"))
+        rep.evaluate("location.hash='#oneview'"); ok("no pide arrastrar favoritos", espera(lambda: "botón amarillo" in rep.inner_text("main")) and "arrastra" not in rep.inner_text("main"))
+        ok("solo carga lo que se usa", len(cx.pages) == 1, [p.url for p in cx.pages])
+        rep.click("text=Abrir OneView"); one = espera(lambda: pag("oneview")); ok("Abrir OneView va a su pestaña", one and espera(lambda: len(cx.pages) == 2), [p.url for p in cx.pages])
+        one.wait_for_selector("#p"); ok("la otra página no ve la marca", "NavegadorJAT" not in one.evaluate("navigator.userAgent")); time.sleep(1); foto(1)
+        toca("JAT Facturas: pasar al Reporte")
+        ok("JAT Facturas registra", espera(lambda: len(app.base.q("SELECT 1 FROM facturas")) == 3), app.base.q("SELECT secuencial, cliente FROM facturas"))
+        ok("nombres raros llegan iguales", [f["cliente"] for f in app.base.q("SELECT cliente FROM facturas ORDER BY secuencial")][-1] == 'CLIENTE "TRES" & \'HIJOS\' ÑANDÚ')
+        ok("muestra lo registrado en la misma pestaña", espera(lambda: "Se registraron 3" in rep.inner_text("main")) and len(cx.pages) == 2); ok("avisa el salto", "99622" in rep.inner_text("main")); time.sleep(1); foto(2)
+        toca("OneView"); toca("JAT Facturas: pasar al Reporte"); ok("repetir no duplica", espera(lambda: "No había facturas nuevas" in rep.inner_text("main")) and len(app.base.q("SELECT 1 FROM facturas")) == 3)
+        # ventana de impresión de OneView
+        toca("OneView"); one.click("#p"); rec = espera(lambda: next((p for p in cx.pages if p.title() == "Recibo"), None)); ok("la ventana de Imprimir se abre y se llena", rec and "RECIBO 1" in rec.inner_text("body"))
+        ok("con su botón para cerrar", espera(lambda: boton("Cerrar Ventana").exists())); rec.evaluate("window.close()"); ok("y se cierra sola", espera(lambda: len(cx.pages) == 2)); ok("vuelve a OneView", espera(lambda: boton("JAT Facturas: pasar al Reporte").exists()))
+        # páginas ajenas
+        for q, n in (("#m", "enlace"), ("#s", "redirección"), ("#v", "ventana")):
+            one.evaluate(f"document.querySelector('{q}').click()"); ok(f"bloquea página ajena por {n}", texto("Esta página no es de Reporte JAT") and not pag("malo.test"), [p.url for p in cx.pages])
+            if q == "#m": foto(3)
+            toca("Volver"); ok("y OneView sigue ahí", espera(lambda: "oneview" in one.url and one.locator("#p").count()))
+        # guía en LAAR, de principio a fin
+        d = app.base.q("SELECT d.id FROM despachos d JOIN facturas f ON f.id=d.factura_id WHERE f.cliente='CLIENTE UNO'")[0]["id"]
+        datos = dict(id=d, tabla="despachos", nombre="CLIENTE UNO", ruc="0100000001", ciudad="CUENCA", calle="CALLE UNO", numero="1-23", secundaria="CALLE DOS", telefono="072000000", celular="0990000000", correo="a@b.c", contenido="INSTRUMENTOS MUSICALES", tamano="Mixto", comentario=P + "620", peso="32.5", bultos="3", transporte="LAAR COURIER")
+        rep.evaluate("async d => { const p = await pedir('guia/preparar', d); pasosGuia(p.id, 'despachos', d.nombre, d.transporte, p.pdf); }", datos)
+        toca("Reporte JAT"); ok("los pasos dicen botón amarillo", "botón amarillo JAT Guía" in rep.inner_text("#ficha") and "arrastra" not in rep.inner_text("#ficha"))
+        rep.click("text=Abrir LAAR"); la = espera(lambda: pag("laarcourier")); la.wait_for_selector("#g"); ok("LAAR en su pestaña", len(cx.pages) == 3)
+        toca("JAT Guía: llenar la guía"); lleno = espera(lambda: la.locator("#jat-barra").count() and "Todo lleno" in la.inner_text("#jat-barra"), 40)
+        ok("JAT Guía llena LAAR", lleno, la.inner_text("body")[-300:]); ok("con los datos correctos", la.evaluate("[...document.querySelectorAll('p input')].map(x=>x.value)")[10:13] == ["3", "32.50", "INSTRUMENTOS MUSICALES"], la.evaluate("[...document.querySelectorAll('p input')].map(x=>x.value)"))
+        ok("el puente se cerró solo", espera(lambda: len(cx.pages) == 3, 35), [p.url for p in cx.pages]); foto(4)
+        ok("nunca tocó GUIA", "LC56" not in la.inner_text("body")); la.click("#g"); la.click("text=Guardar en el Reporte", timeout=15000)
+        ok("el número pasa al Reporte", espera(lambda: app.base.linea(d)["guia_f"] == "LC56000777"))
+        # el Reporte no se deja mandar por una página cualquiera
+        ok("OneView no puede escribir en Reporte", one.evaluate("fetch('http://127.0.0.1:8770/api/crear',{method:'POST',headers:{'X-JAT':'1'},body:'{}'}).then(()=>1,()=>0)") == 0)
+        # letra grande, y se recuerda
+        toca("LAAR"); toca("Letra más grande"); toca("Letra más grande"); a = espera(lambda: json.load(open(T + r"\n\ajustes.json", encoding="utf-8"))["zoom"].get("LAAR") == 120); ok("recuerda el tamaño de letra", a)
+        ok("ajustes con respaldo", os.path.exists(T + r"\nd\Navegador JAT (respaldo).json"))
+        # abrirlo otra vez no hace otro
+        t = time.time(); ok("segunda copia se cierra y trae la primera", subprocess.run([EXE], timeout=20).returncode == 0 and nav.poll() is None); ok("queda en Reporte JAT", espera(lambda: not boton("JAT Guía: llenar la guía").exists()))
+        # Reporte apagado y encendido
+        srv.shutdown(); srv.server_close(); toca("Recargar"); ok("dice que está apagado", texto("Reporte JAT está apagado")); foto(5)
+        srv = servidor.crear(app); threading.Thread(target=srv.serve_forever, daemon=True).start(); ok("al encenderse vuelve solo", espera(lambda: not ventana().child_window(title="Reporte JAT está apagado", control_type="Text").exists() and rep.locator("main").count(), 25))
+        ventana().close(); ok("se cierra bien", espera(lambda: nav.poll() == 0, 20), nav.poll())
+try: todo()
+except Exception:
+    import traceback
+    ok("sin cortes", False, traceback.format_exc()); foto(9)
+    try: print(urllib.request.urlopen("http://127.0.0.1:9333/json/list", timeout=3).read().decode()[:1500])
+    except Exception as e: print(e)
+    if nav.poll() is None: nav.kill()
 e = T + r"\n\errores.log"; ok("sin errores anotados", not os.path.exists(e), open(e, encoding="utf-8").read()[:3000] if os.path.exists(e) else "")
 # si no puede arrancar, avisa con su código para que Reporte JAT abra el navegador de siempre
 open(T + r"\f", "w").close(); ok("si falla, lo dice", subprocess.run([EXE], env=os.environ | {"NAVEGADOR_JAT_DATOS": T + r"\f\x"}, timeout=40).returncode != 0)

@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec
+icono.ico
+# nunca subir datos de clientes
+*.xlsx
+*.db
+*.db-*
+*.log

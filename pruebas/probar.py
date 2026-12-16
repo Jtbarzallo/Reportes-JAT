@@ -1,0 +1,245 @@
+"""Pruebas duras con datos inventados. No abre internet ni usa datos reales."""
+import contextlib, datetime as dt, http.client, json, os, sqlite3, sys, tempfile, threading, time
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import openpyxl
+from reporte_jat import excel, oneview, reglas, servidor
+from reporte_jat.datos import Base, Conflicto, Invalido
+
+bien = mal = 0
+def ok(n, c, extra=""):
+    global bien, mal
+    if c: bien += 1
+    else: mal += 1; print("FALLA:", n, extra)
+def falla(n, tipo, f):
+    try: f()
+    except tipo as e: ok(n, True); return e
+    except Exception as e: ok(n, False, repr(e)); return
+    ok(n, False, "no avisó")
+
+# ------------------------------------------------------------------ reglas
+for a, b in {"1,407.06": 1407.06, "12,5": 12.5, "1.234,50": 1234.5, "$ 30": 30, "7 kg": 7, "": None, ",": None, "abc": None, 5: 5.0, "0,450": 0.45, "1,500": 1500, "-3.2": -3.2, "\xa0": None, "nan": None}.items():
+    ok(f"número {a!r}", reglas.numero(a) == b, reglas.numero(a))
+for a, b in {"15/12/2026": "2026-12-15", "7/24/2026  5:00:00 AM": "2026-07-24", "7/4/2026 5:00:00 AM": "2026-07-04", "jueves, 17 de septiembre de 2026": "2026-09-17", "5-1-25": "2025-01-05", "31/02/2026": None, "K": None, "2026-01-02 00:00:00": "2026-01-02", dt.datetime(1900, 1, 14): None}.items():
+    ok(f"fecha {a!r}", reglas.fecha(a) == b, reglas.fecha(a))
+T = reglas.transporte; reglas.SIEMPRE_LAAR[:] = ["TIENDA GRANDE"]
+ok("peso 10.4 es Servientrega", T("", "", "X", 10.4) == "SERVIENTREGA")
+ok("peso 10.41 es LAAR", T("", "", "X", 10.41) == "LAAR COURIER")
+ok("sin peso queda vacío", T("", "", "X", None) == "")
+ok("GRM es Tecnodigi aunque pese", T("", "GRM-000-1", "TIENDA GRANDE", 50) == "TECNODIGI CIA LTDA")
+ok("cliente siempre LAAR", T("", "", "Tienda Grande e Hijos", 1) == "LAAR COURIER" == T("", "", "TIENDA GRANDE", None))
+ok("solo factura", T("solo fac, despacha gye", "GRM-1", "X", 3) == "SOLO DOCUMENTO")
+
+# ------------------------------------------------------------------- Excel
+d = tempfile.mkdtemp(); ruta = os.path.join(d, "a.xlsx")
+def armar(ruta):
+    w = openpyxl.Workbook(); f = w.active; f.title = "tabla facturas"; P = "FAC-000-001-101-00000000"
+    f.append(["No.", "Secuencial", "Fecha de comprobante", "Razón social", "Agente", "Evento", "Secuencial recibo", "Base imponible", "Descuento", "Subtotal", "Impuesto", "Total", "Cancelado", "Saldo"])
+    f.append([1, P + "1", dt.datetime(2026, 1, 5), "ANA PÉREZ", "AG A.", "CR", None, "1,000.00", "0.00", "1,000.00", "150.00", "1,150.00", "0", "1,150.00"])
+    f.append([2, P + "2", "7/24/2026  5:00:00 AM", "TIENDA GRANDE SA", "AG A.", "CR", None, 10, 0, 10, 1.5, 11.5, 0, 11.5])
+    f.append([3, P + "3", dt.datetime(2026, 1, 6), "LUIS  MORA", "AG B.", "CR", None, 10, 0, 10, 1.5, 11.5, 0, 11.5])
+    f.append([3, P + "3", dt.datetime(2026, 1, 6), "REPETIDA"]); f.append([None] * 14)
+    f.append([4, P + "4", dt.datetime(2026, 1, 7), "=1+1 SA", "AG B.", "CR", None, 10, 0, 10, 1.5, 11.5, 0, 11.5])
+    r = w.create_sheet("reporte de facturacion")
+    r.append(["Fecha de comprobante", "Secuencial", "Razón social", "SERIES YAMAHA", "ALERTAS", "OBSERVACIONES", "DIRECCIONES MULTIPLES", "DIRECCION", "CIUDAD", "TRANSPORTE", "GUIA", "PESO", "KG", "BULTOS", "Saldo", "VENDIDO"])
+    r.append([dt.datetime(2026, 1, 6), P + "1", "ANA PÉREZ", None, None, "OJO FRÁGIL", None, "=1", "=1", "LAAR", "LC12345678\n", "10.2", "KG", 1])
+    r.append([None, P + "2", "TIENDA", None, None, None, None, "OTRA CALLE", None, '=IF(LEFT(K3,4)="GRM-","TECNODIGI CIA LTDA",IF(ISNUMBER(SEARCH("TIENDA GRANDE",C3)),"LAAR COURIER",""))', 730000001, 2, "KG", "1/1"])
+    r.append(["jueves, 17 de septiembre de 2026", P + "3", "LUIS", None, None, "SOLO FAC, DESPACHA X", None, None, None, None, None, None, "KG"])
+    r.append([None, P + "9", "NO EXISTE"]); r.append([None, None, None])
+    c = w.create_sheet("CLIENTES UNIFICADOS"); c.append(["RUC", "Razon Social", "Nombre", "Apellido", "Direccion", "Telefono", "Ciudad", "Correo", "Notas", "Notas_Correccion", "ALERTA RUC"])
+    c.append(["0100000001001", "ANA PÉREZ", None, None, None, None, None]); c.append(["0100000001001", "ANA PÉREZ", None, None, "CALLE 1", None, "CUENCA"])
+    c.append(["0100000001001", "ANA PÉREZ LOCAL 2", None, None, "CALLE 2", None, "QUITO"]); c.append([None, "LUIS MORA", None, None, "AV 3", None, "LOJA"])
+    s = w.create_sheet("SERIES YAMAHA"); s.append(["JUAN ELJURI FACTURA No", "FECHA INGRESO", "TECLADO", "SERIE ALFABETICA", "SERIE NUMERICA", "FECHA DE ENVIO", "FAC-001-101-00000", "NUMERO SERIE FACTURA", "NOMBRE CLIENTE", "BODEGA QUE TRANSFIERE"])
+    s.append(["001", dt.datetime(2026, 1, 1), "PSR-E583", "S001", 1, None, P + "1"]); s.append(["001", "001-001-000196289", "PSR-E383", "S002", 2])
+    o = w.create_sheet("VENTAS ONLINE"); o.append(["FECHA", "SERIE", "CLIENTE", "CEDULA", "DIRECCION", "telefono", "CORREO", "CIUDAD", "TRANSPORTE", "GUIA", "PESO EN KILOS", "KG", "BULTOS", "VALOR FACTURA", "VENDIDO HASTA LA FECHA", "ALERTAS", "OBSERVACIONES", "CIUDAD", "SEGMENTO"])
+    o.append([None, "FAC-011-101-000000001", "WEB UNO", None, "X", None, None, "QUITO", "Servientrega", 7, 2, "KG", 1]); o.append([None] * 11 + ["KG"])
+    t = w.create_sheet("SERVICIO TECNICO"); t.append(["FECHA", "TRANSPORTE", "GUIA NUMERO", "GUIA TECNODIGI", "REMITENTE", "CODIGO DE BARRA", "DESCRIPCION", "UNIDAD", "CANTIDAD"])
+    t.append(["9 de enero de 2017", "SERVIENTREGA", 5, 6, "YO", None, "PARLANTE"]); t.append(["      K", "\xa0"])
+    w.save(ruta)
+armar(ruta)
+b = Base(os.path.join(d, "x", "r.db"), os.path.join(d, "Respaldos"))
+datos, raros = excel.leer(ruta); r = excel.guardar(b, "Jorge", datos, raros)
+ok("cuentas", r["cuenta"] == {"facturas": 4, "clientes": 4, "series": 2, "online": 1, "servicio": 1}, r["cuenta"])
+ok("avisa lo raro", any("repetida" in x for x in raros) and any("00000009" in x for x in raros), raros)
+L = lambda n: next(x for x in b.reporte() if x["secuencial"].endswith(str(n)))
+a = L(1)
+ok("texto a número", a["saldo"] == 1150 and a["peso"] == 10.2)
+ok("guía sin saltos", a["guia"] == "LC12345678"); ok("LAAR normalizado", a["transporte_f"] == "LAAR COURIER")
+ok("nombre repetido sin dirección usa la que sí tiene", a["direccion_f"] == "CALLE 1" and a["ciudad_f"] == "CUENCA")
+ok("alerta de RUC", reglas.ALERTA_RUC in a["avisos"] and len(a["lugares"]) == 2)
+ok("serie enlazada", reglas.series_excel(a) == "🔵 PSR-E583: S001"); ok("alertas del Excel", reglas.alertas_excel(a).startswith("● OJO FRÁGIL\n● "))
+ok("dirección a mano manda", L(2)["direccion_f"] == "OTRA CALLE" and L(2)["guia"] == "730000001")
+ok("guía 7… con LAAR se marca", L(2)["no_coincide"] == "SERVIENTREGA")
+ok("aprende la regla del Excel", b.ajuste("siempre_laar") == ["TIENDA GRANDE"] and L(2)["transporte_f"] == "LAAR COURIER")
+ok("solo documento", (L(3)["guia_f"], L(3)["peso_f"], L(3)["transporte_f"], L(3)["sin_guia"]) == ("SOLO DOCUMENTO", 0, "SOLO DOCUMENTO", False))
+ok("nombre con doble espacio", L(3)["direccion_f"] == "AV 3"); ok("fecha escrita", L(3)["fecha_guia"] == "2026-09-17")
+ok("factura sin línea recibe una", L(4)["sin_guia"])
+ok("nada se pierde", "001-001-000196289" in b.q("SELECT otros FROM series WHERE serie='S002'")[0]["otros"])
+falla("no es Excel", Invalido, lambda: excel.leer(__file__))
+w = openpyxl.Workbook(); w.save(os.path.join(d, "v.xlsx")); falla("otro Excel", Invalido, lambda: excel.leer(os.path.join(d, "v.xlsx")))
+foto = lambda: json.dumps([b.q(f"SELECT * FROM {t} ORDER BY id") for t in ("facturas", "despachos", "clientes", "series", "online", "servicio")], sort_keys=True)
+antes = foto(); falla("Excel a medias no daña nada", KeyError, lambda: excel.guardar(b, "J", {**datos, "despachos": [{"secuencial": "NO"}]}, [])); ok("quedó igual", foto() == antes)
+# ida y vuelta
+b.cambiar("J", "facturas", L(4)["factura_id"], "cliente", "=1+1 SA")
+sal = os.path.join(d, "s.xlsx"); excel.exportar(b, sal); d2, r2 = excel.leer(sal)
+b2 = Base(os.path.join(d, "y", "r.db"), os.path.join(d, "R2")); excel.guardar(b2, "J", d2, r2)
+cl = ("secuencial", "fecha_guia", "cliente", "direccion_f", "ciudad_f", "transporte_f", "guia_f", "peso_f", "bultos_f", "saldo", "observaciones")
+ok("sacar y volver a traer da lo mismo", [[x[k] for k in cl] for x in b.reporte()] == [[x[k] for k in cl] for x in b2.reporte()], ([[x[k] for k in cl] for x in b.reporte()], [[x[k] for k in cl] for x in b2.reporte()]))
+ok("texto con = no es fórmula", openpyxl.load_workbook(sal)["tabla facturas"]["D5"].data_type == "s"); b2.cerrar()
+
+# ----------------------------------------------------------------- cambios
+i = L(4)["id"]
+b.cambiar("Jorge", "despachos", i, "peso", "12,5", antes=None); ok("peso con coma y transporte solo", L(4)["transporte_f"] == "LAAR COURIER")
+b.cambiar("Jorge", "despachos", i, "guia", "LC99999999"); ok("la fecha se pone sola", L(4)["fecha_guia"] == dt.date.today().isoformat())
+falla("peso con letras", Invalido, lambda: b.cambiar("J", "despachos", i, "peso", "doce")); falla("peso imposible", Invalido, lambda: b.cambiar("J", "despachos", i, "peso", "99999999"))
+ok("dos personas a la vez", falla("conflicto", Conflicto, lambda: b.cambiar("Ana", "despachos", i, "guia", "OTRA", antes="")).actual == "LC99999999")
+falla("columna inventada", Invalido, lambda: b.cambiar("J", "despachos", i, 'guia"=1;--', "x"))
+h0 = b.q("SELECT id FROM historial WHERE campo='peso' ORDER BY id DESC")[0]["id"]; b.deshacer("J", h0); ok("deshacer", L(4)["peso"] is None); falla("deshacer dos veces", Invalido, lambda: b.deshacer("J", h0))
+cid = b.q("SELECT id FROM clientes WHERE razon='LUIS MORA'")[0]["id"]; b.cambiar("J", "clientes", cid, "ciudad", "ZAMORA"); ok("cambiar cliente cambia el reporte", L(3)["ciudad_f"] == "ZAMORA")
+b.borrar("J", "clientes", cid); ok("cliente borrado", L(3)["ciudad_f"] == ""); b.deshacer("J", b.q("SELECT MAX(id) m FROM historial")[0]["m"]); ok("cliente recuperado", L(3)["ciudad_f"] == "ZAMORA")
+falla("no borra la única línea", Invalido, lambda: b.borrar("J", "despachos", i)); falla("serie repetida", Invalido, lambda: b.crear("J", "series", {"teclado": "X", "serie": "s001"})); falla("cliente sin nombre", Invalido, lambda: b.crear("J", "clientes", {"ciudad": "X"}))
+j = b.crear("J", "despachos", {"factura_id": L(1)["factura_id"]}); ok("segunda guía", sum(x["secuencial"].endswith("1") for x in b.reporte()) == 2); b.borrar("J", "despachos", j); ok("y se borra", len(b.reporte()) == 4)
+ok("buscar sin tildes", b.lista("clientes", "perez cuenca")[0] == 1); ok("buscar símbolos", b.lista("clientes", "%_'\"")[0] == 0)
+
+# ----------------------------------------------------------------- OneView
+P = "FAC-000-001-101-00000000"
+cab = ["", "No.", "Secuencial", "Fecha de comprobante", "Razón social", "Agente", "Evento", "Secuencial recibo", "Base imponible", "Descuento", "Subtotal", "Impuesto", "Total", "Cancelado", "Saldo", "Detalles"]
+fi = lambda s, c, saldo="11.50", f="15/12/2026": ["", "9", s, f, c, "AG A.", "CR", "", "10.00", "0.00", "10.00", "1.50", "11.50", "0.00", saldo, "Detalles"]
+pag = [["menú", "x", "y", "z"], cab, fi(P + "1", "ANA PÉREZ", "500.00"), fi(P + "3", "LUIS MORA"), fi(P + "8", "NUEVO <b>UNO</b>"), fi(P + "8", "NUEVO"), fi("FAC-011-101-000000001", "WEB UNO"), fi("FAC-011-101-000000077", "WEB DOS"), fi("NCR-001-101-000000077", "NOTA"), fi(P + "7", "", f="")]
+x = oneview.comparar(b, pag)
+ok("OneView separa", ([f["secuencial"][-1] for f in x["nuevas"]], len(x["online"]), x["iguales"], x["otras"], x["incompletas"]) == (["8"], 1, 2, ["NCR-001-101-000000077"], 1), x)
+ok("OneView saldo", x["cambiadas"][0]["cambios"] == {"saldo": [1150.0, 500.0], "cancelado": [0.0, 0.0]} or x["cambiadas"][0]["cambios"].get("saldo") == [1150.0, 500.0], x["cambiadas"]); ok("avisa las saltadas", [s[-1] for s in x["faltan"]] == ["5", "6", "7"], x["faltan"])
+g = L(1)["guia"]; oneview.guardar(b, "J", pag); ok("OneView guarda", L(8)["cliente"] == "NUEVO <b>UNO</b>" and L(8)["total"] == 11.5 and L(1)["saldo"] == 500 and L(1)["guia"] == g)
+n = len(b.reporte()); x = oneview.guardar(b, "J", pag); ok("OneView no duplica", len(b.reporte()) == n and not x["nuevas"] and not x["online"] and not x["cambiadas"], x)
+ok("sin la casilla de más", oneview.entender([cab[1:], fi(P + "6", "Z")])[0][0]["cliente"] == "Z"); ok("sin títulos", oneview.entender([fi(P + "6", "Z")[1:]])[0][0]["total"] == 11.5)
+otro = [["Fecha", "Cliente", "Secuencial", "Total"], ["15/12/2026", "Q", P + "6", "3"]]; ok("otro orden de columnas", (oneview.entender(otro)[0][0]["cliente"], oneview.entender(otro)[0][0]["total"]) == ("Q", 3))
+ok("pegado", oneview.entender(oneview.filas_de_texto("\r\n".join("\t".join(f) for f in pag)))[0][0]["saldo"] == 500); falla("basura", Invalido, lambda: oneview.entender("hola")); ok("basura 2", oneview.entender([None, 3, [None], []]) == ([], 0))
+
+# --------------------------------------------------------------- respaldos
+foto1 = foto(); nombre = os.path.basename(b.respaldar(obligar=True)); b.cambiar("J", "despachos", i, "bultos", "9"); os.rename(os.path.join(d, "Respaldos", nombre), os.path.join(d, "Respaldos", "respaldo_2020-01-01.db"))
+b.restaurar("respaldo_2020-01-01.db"); ok("volver a un respaldo viejo", foto() == foto1); ok("guardó lo actual antes", any("antes-de-restaurar" in x["nombre"] for x in b.lista_respaldos())); falla("respaldo inventado", Invalido, lambda: b.restaurar("../../x.db"))
+b.respaldar(obligar=True); b.cerrar()
+with open(os.path.join(d, "x", "r.db"), "wb") as f: f.write(b"basura" * 9000)
+b = Base(os.path.join(d, "x", "r.db"), os.path.join(d, "Respaldos")); ok("base dañada se recupera sola", bool(b.recuperada) and foto() == foto1); b.cerrar()
+for e in ("", "-wal", "-shm"):
+    with contextlib.suppress(OSError): os.remove(os.path.join(d, "x", "r.db" + e))
+b = Base(os.path.join(d, "x", "r.db"), os.path.join(d, "Respaldos")); ok("base borrada se recupera sola", foto() == foto1)
+c = sqlite3.connect(b.ruta); c.execute("ALTER TABLE online DROP COLUMN segmento"); c.commit(); c.close(); b.cerrar()
+b = Base(b.ruta, os.path.join(d, "Respaldos")); ok("columna nueva no pierde datos", b.q("SELECT segmento, cliente FROM online")[0]["cliente"] == "WEB UNO"); b.cerrar()
+
+# ---------------------------------------------------------------- servidor
+app = servidor.App(os.path.join(d, "srv"), os.path.join(d, "docs")); s = servidor.crear(app, 0, "127.0.0.1"); threading.Thread(target=s.serve_forever, daemon=True).start(); puerto = s.server_address[1]
+def ped(ruta, cuerpo=None, host="127.0.0.1", jat=True, galleta="", crudo=None):
+    c = http.client.HTTPConnection("127.0.0.1", puerto, timeout=60); e = {"Host": f"{host}:{puerto}"} | ({"X-JAT": "1"} if jat else {}) | ({"Cookie": galleta} if galleta else {})
+    c.request("POST" if cuerpo is not None or crudo else "GET", ruta, crudo or (json.dumps(cuerpo) if cuerpo is not None else None), e); r = c.getresponse(); t = r.read(); c.close()
+    try: t = json.loads(t)
+    except ValueError: pass
+    return r.status, t, r.getheader("Set-Cookie")
+ok("pantallas", all(ped(x, jat=False)[0] == 200 for x in ("/", "/app.js", "/estilo.css"))); ok("no sale de la carpeta", ped("/../datos.py", jat=False)[0] == 404)
+ok("sin encabezado no entra", ped("/api/yo", jat=False)[0] == 404); ok("otra dirección pide clave", ped("/api/yo", host="192.168.1.9")[0] == 401 and ped("/api/yo", host="malo.com")[0] == 401)
+with open(ruta, "rb") as f: ok("recibe el Excel", ped("/api/excel/importar", crudo=f.read())[0] == 200)
+for _ in range(200):
+    t = ped("/api/tarea")[1]
+    if t["estado"] != "trabajando": break
+    time.sleep(.1)
+ok("lo trae", t["estado"] == "listo" and t["resultado"]["cuenta"]["facturas"] == 4, t); ok("deja respaldo y Excel", os.path.exists(os.path.join(app.docs, servidor.EXCEL_RESPALDO)) and app.base.lista_respaldos())
+ped("/api/usuario", {"nombre": "Ana", "clave": "1234", "solo_ver": False}); ped("/api/usuario", {"nombre": "Leo", "clave": "5678", "solo_ver": True}); ok("clave corta", ped("/api/usuario", {"nombre": "Z", "clave": "1"})[0] == 400)
+G = {}
+for u, k in (("Ana", "1234"), ("Leo", "5678")): G[u] = ped("/api/entrar", {"nombre": u, "clave": k}, host="192.168.1.9")[2].split(";")[0]
+R = lambda u, r, c=None: ped(r, c, host="192.168.1.9", galleta=G[u])
+fs = R("Ana", "/api/reporte")[1]["filas"]; ok("compañero ve", len(fs) == 4); f4 = fs[0]
+ok("compañero llena", R("Ana", "/api/cambiar", {"tabla": "despachos", "id": f4["id"], "campo": "guia", "valor": "LC1", "antes": None})[1]["fila"]["guia"] == "LC1"); ok("queda quién fue", R("Ana", "/api/historial")[1]["filas"][0]["quien"] == "Ana")
+ok("conflicto avisa", ped("/api/cambiar", {"tabla": "despachos", "id": f4["id"], "campo": "guia", "valor": "LC2", "antes": None})[0] == 409)
+ok("solo ver no cambia", R("Leo", "/api/cambiar", {"tabla": "despachos", "id": f4["id"], "campo": "guia", "valor": "X"})[0] == 403 and R("Leo", "/api/borrar", {"tabla": "clientes", "id": 1})[0] == 403 and R("Leo", "/api/reporte")[0] == 200)
+ok("compañero no entra a ajustes", all(R("Ana", r, c)[0] == 403 for r, c in (("/api/ajustes", None), ("/api/usuario", {"nombre": "x", "clave": "9999"}), ("/api/restaurar", {"nombre": "x"}), ("/api/usuario/quitar", {"id": 1}), ("/api/excel/importar", {"a": 1}))))
+ok("no cambia el total", ped("/api/cambiar", {"tabla": "facturas", "id": 1, "campo": "total", "valor": "1"})[0] == 400); ok("tabla inventada", ped("/api/cambiar", {"tabla": "usuarios", "id": 1, "campo": "nombre", "valor": "x"})[0] == 400 and ped("/api/lista?tabla=usuarios")[0] == 404)
+ok("pedidos rotos", all(ped(*x)[0] in (400, 404) for x in (("/api/cambiar", {}), ("/api/linea?id=z",), ("/api/linea?id=999",), ("/api/nada",), ("/api/reporte?desde=x",), ("/api/oneview/comparar", {})))); ok("cuerpo roto", ped("/api/cambiar", crudo=b"{{{")[0] == 400)
+ok("serie a factura", ped("/api/serie/poner", {"id": f4["id"], "serie": "s002"})[0] == 200 and ped(f"/api/linea?id={f4['id']}")[1]["series"][0]["serie"] == "S002"); ok("serie ya usada", ped("/api/serie/poner", {"id": fs[1]["id"], "serie": "S002"})[0] == 400); ok("serie que no existe", ped("/api/serie/poner", {"id": f4["id"], "serie": "NO"})[0] == 400)
+ped("/api/serie/quitar", {"id": ped(f"/api/linea?id={f4['id']}")[1]["series"][0]["id"]}); ok("serie libre otra vez", ped("/api/lista?tabla=series&filtro=libres")[1]["total"] == 1)
+ok("Excel sale", ped("/api/excel")[1][:2] == b"PK"); ok("filtro sin guía", ped("/api/reporte?filtro=sin_guia")[1]["cuenta"]["sin_guia"] == ped("/api/reporte?filtro=sin_guia")[1]["total"])
+# Excel en línea, doble vía (aquí "el Excel" lo edita openpyxl como lo haría una persona)
+import shutil
+from reporte_jat import sinc
+od = os.path.join(d, "OneDrive"); os.makedirs(os.path.join(od, "BODEGA")); os.environ["OneDrive"] = od; vr = os.path.join(od, "BODEGA", "REPORTE_DE_FACTURACION.xlsx"); shutil.copyfile(ruta, vr); original = open(vr, "rb").read()
+ok("lo encuentra solo", ped("/api/linea/buscar")[1]["archivos"] == [vr]); ok("solo dentro de OneDrive", all(ped("/api/linea/conectar", {"ruta": x})[0] == 400 for x in (ruta, od, os.path.join(od, "..", "a.xlsx"), vr + "z")))
+ok("compañero no conecta", R("Ana", "/api/linea/conectar", {"ruta": vr})[0] == 403); ino = os.stat(vr).st_ino
+ok("conecta", ped("/api/linea/conectar", {"ruta": vr})[0] == 200)
+for _ in range(200):
+    if ped("/api/tarea")[1]["estado"] != "trabajando": break
+    time.sleep(.1)
+S, B = app.sinc, app.base; orig = os.path.join(app.docs, "Excel original"); ok("conectado y original guardado", S.ruta == vr and len(os.listdir(orig)) == 1 and open(os.path.join(orig, os.listdir(orig)[0]), "rb").read() == original, ped("/api/tarea"))
+ok("mismo archivo, mismo enlace", os.stat(vr).st_ino == ino); ok("nada que hacer", not S.ciclo(ya=True))
+X = lambda n: next(x for x in B.reporte() if x["secuencial"].endswith(str(n)))
+CO = {"cli": 3, "obs": 6, "dir": 8, "tra": 10, "gui": 11, "pes": 12, "bul": 14}
+def excel_edita(f, donde=None):
+    w = openpyxl.load_workbook(vr); f(w); w.save(donde or vr); time.sleep(.02)
+def fila(w, n, h="reporte de facturacion"): return next(r for r in range(2, w[h].max_row + 1) if str(w[h].cell(r, 2).value).endswith(str(n)))
+def pon(n, **k):
+    def f(w):
+        for a, v in k.items(): w["reporte de facturacion"].cell(fila(w, n), CO[a]).value = v
+    return f
+def ve(n, c): w = openpyxl.load_workbook(vr); return w["reporte de facturacion"].cell(fila(w, n), CO[c]).value
+C = lambda n, campo, v: B.cambiar("Jorge", "despachos", X(n)["id"], campo, v)
+H = lambda a="choque": len(B.q("SELECT 1 FROM historial WHERE accion=?", a))
+C(4, "bultos", "3/3"); ok("espera si alguien puede estar escribiendo", not S.ciclo() and S.espera); ok("programa → Excel", S.ciclo(ya=True) and ve(4, "bul") == "3/3")
+excel_edita(pon(4, gui="LC55", pes="8,5")); S.ciclo(ya=True); ok("Excel → programa", (X(4)["guia"], X(4)["peso"], X(4)["transporte_f"]) == ("LC55", 8.5, "SERVIENTREGA")); ok("y el Excel se recalcula", ve(4, "tra") == "SERVIENTREGA" and X(4)["fecha_guia"])
+ok("queda quién fue", B.q("SELECT quien FROM historial WHERE campo='guia' ORDER BY id DESC")[0]["quien"] == "Excel en línea")
+excel_edita(pon(4, obs="OJO")); C(4, "peso", 20); S.ciclo(ya=True); ok("los dos a la vez en casillas distintas", X(4)["observaciones"] == "OJO" and ve(4, "pes") == 20 and ve(4, "obs") == "OJO")
+h = H(); excel_edita(pon(4, bul="DEL EXCEL")); C(4, "bultos", "DEL PROGRAMA"); S.ciclo(ya=True); ok("misma casilla: queda el programa y se anota", X(4)["bultos"] == ve(4, "bul") == "DEL PROGRAMA" and H() == h + 1 and "DEL EXCEL" in B.q("SELECT antes FROM historial WHERE accion='choque' ORDER BY id DESC")[0]["antes"])
+h = H(); excel_edita(pon(4, pes="doce")); S.ciclo(ya=True); ok("peso con letras no borra el bueno", X(4)["peso"] == ve(4, "pes") == 20 and H() == h + 1)
+excel_edita(pon(4, obs=None)); S.ciclo(ya=True); ok("borrar una casilla sí pasa", X(4)["observaciones"] is None)
+excel_edita(pon(1, dir="OTRA 99")); S.ciclo(ya=True); ok("dirección a mano desde Excel", X(1)["direccion"] == "OTRA 99"); excel_edita(pon(1, dir=None)); S.ciclo(ya=True); ok("al borrarla vuelve la del cliente", ve(1, "dir") == X(1)["direccion_f"] == "CALLE 1")
+n = len(B.reporte()); excel_edita(lambda w: w["reporte de facturacion"].delete_rows(fila(w, 2))); S.ciclo(ya=True); ok("borrar fila en Excel no borra en el programa y vuelve", len(B.reporte()) == n and ve(2, "gui") == 730000001, n)
+def nuevas(w):
+    w["VENTAS ONLINE"].append([None, "FAC-011-101-000000055", "WEB NUEVA"]); w["SERVICIO TECNICO"].append(["ayer", "X", "G9"])
+    w["reporte de facturacion"].append([None, P + "1", "ANA PÉREZ", None, None, None, None, None, None, None, "LC777", 3]); w["reporte de facturacion"].append([None, P + "6", "CLIENTE SEIS", None, None, None, None, "AQUÍ", "LOJA", None, 799999999, 2]); w["reporte de facturacion"].append([None, None, "SIN NUMERO"])
+h = H(); excel_edita(nuevas); S.ciclo(ya=True); ok("filas nuevas entran", B.q("SELECT cliente FROM online WHERE serie LIKE '%55'")[0]["cliente"] == "WEB NUEVA" and sum(x["secuencial"].endswith("1") for x in B.reporte()) == 2 and (X(6)["cliente"], X(6)["direccion"], X(6)["guia"]) == ("CLIENTE SEIS", "AQUÍ", "799999999"))
+ok("fecha rara no se pierde", "ayer" in B.q("SELECT otros FROM servicio WHERE guia='G9'")[0]["otros"]); ok("fila sin número queda anotada", H() == h + 1 and "SIN NUMERO" in B.q("SELECT antes FROM historial WHERE accion='choque' ORDER BY id DESC")[0]["antes"])
+cuenta = lambda: [B.q(f"SELECT COUNT(*) n FROM {t}")[0]["n"] for t in sinc.HOJAS]
+n = cuenta(); S.ciclo(ya=True); excel_edita(pon(6, bul=1)); S.ciclo(ya=True); ok("no se duplican", cuenta() == n, (n, cuenta()))
+# el Excel no se deja escribir: los datos entran una sola vez
+esc, S._escribir = S._escribir, lambda *a: (_ for _ in ()).throw(PermissionError()); excel_edita(lambda w: w["VENTAS ONLINE"].append([None, "FAC-011-101-000000066", "UNA VEZ"])); S.ciclo(ya=True); S.ciclo(ya=True); ok("abierto en la PC: avisa", "abierto" in S.error); S._escribir = esc; S.ciclo(ya=True); ok("entra una sola vez", B.q("SELECT COUNT(*) n FROM online WHERE cliente='UNA VEZ'")[0]["n"] == 1 and not S.error)
+# alguien ordena la hoja
+def ordena(w):
+    k = w["reporte de facturacion"]; f = sorted(([c.value for c in r] for r in k.iter_rows(min_row=2)), key=lambda r: str(r[2]), reverse=True)
+    for a, r in enumerate(f, 2):
+        for c, v in enumerate(r, 1): k.cell(a, c).value = v
+a = foto2 = json.dumps([x["guia_f"] for x in B.reporte()]); excel_edita(ordena); S.ciclo(ya=True); ok("ordenar la hoja no mezcla datos", json.dumps([x["guia_f"] for x in B.reporte()]) == a)
+excel_edita(lambda w: (w["reporte de facturacion"].insert_cols(3), w["reporte de facturacion"].cell(1, 3, "MI COLUMNA"))); C(4, "bultos", "8/8"); S.ciclo(ya=True); ok("columna insertada no corre los datos", X(4)["guia"] == "LC55" and ve(4, "bul") == "8/8")
+# versión atrasada que pisa lo último
+viejo = open(vr, "rb").read(); C(4, "bultos", "9/9"); S.ciclo(ya=True); open(vr, "wb").write(viejo); time.sleep(.02); S.ciclo(ya=True); ok("versión atrasada no regresa los datos", X(4)["bultos"] == ve(4, "bul") == "9/9")
+# copia en conflicto de OneDrive
+copia = vr[:-5] + "-PC-VENTAS.xlsx"; excel_edita(pon(4, obs="DESDE LA COPIA"), copia); C(1, "bultos", "5/5"); S.ciclo(ya=True); t0 = time.time() - 60; S.e["conectado"] = t0 - 60; os.utime(copia, (t0, t0)); n = cuenta(); S.ciclo(ya=True)
+ok("copia en conflicto también entra", X(4)["observaciones"] == ve(4, "obs") == "DESDE LA COPIA" and X(1)["bultos"] == "5/5" and cuenta() == n, (X(4)["observaciones"], cuenta(), n)); ok("y una sola vez", not S.ciclo(ya=True)); os.remove(copia)
+# desastres
+def falla_excel(nombre, f, dice):
+    buen, antes = open(vr, "rb").read(), [x["guia_f"] for x in B.reporte()]; f(); S.ciclo(ya=True); ok(nombre, dice in S.error and [x["guia_f"] for x in B.reporte()] == antes, S.error); open(vr, "wb").write(buen); time.sleep(.02); S.ciclo(ya=True); ok(nombre + ", se recupera", not S.error, S.error)
+falla_excel("hoja borrada", lambda: excel_edita(lambda w: w.remove(w["SERIES YAMAHA"])), "falta la hoja"); falla_excel("columna borrada", lambda: excel_edita(lambda w: w["reporte de facturacion"].delete_cols(11)), "falta la columna"); falla_excel("archivo a medio bajar", lambda: open(vr, "wb").write(b"PK basura"), "No pude leer"); falla_excel("archivo movido", lambda: os.remove(vr), "No encuentro")
+for k in range(120): B.crear("J", "servicio", {"fecha": "1/2/2026", "descripcion": f"M{k}"})
+S.ciclo(ya=True); n = cuenta(); excel_edita(lambda w: w["SERVICIO TECNICO"].delete_rows(2, 110)); S.ciclo(ya=True); ok("si falta mucho, se detiene", bool(S.e.get("alto")) and cuenta() == n and not S.ciclo()); ped("/api/linea/resolver", {"usar_excel": False}); ok("queda lo del programa", not S.e.get("alto") and openpyxl.load_workbook(vr)["SERVICIO TECNICO"].max_row >= 121)
+def vacia(w):
+    for r in range(2, 120): w["SERVICIO TECNICO"].cell(r, 7).value = None
+excel_edita(vacia); S.ciclo(ya=True); ok("borrado masivo se detiene", "datos borrados" in S.e.get("alto", "")); ped("/api/linea/resolver", {"usar_excel": True}); ok("se acepta a propósito", not S.e.get("alto") and B.q("SELECT COUNT(*) n FROM servicio WHERE descripcion IS NULL")[0]["n"] >= 110, (S.e.get("alto"), S.error))
+# apagón a media escritura, y pérdida de la foto
+S.e["escribiendo"] = True; S._guardar(); open(vr, "wb").write(b"a medias"); S2 = sinc.Sincronizador(B, app.datos, app.docs); ok("apagón a media escritura", S2.ciclo(ya=True) and ve(4, "gui") == "LC55"); app.sinc = S = S2
+os.remove(S.archivo); S = app.sinc = sinc.Sincronizador(B, app.datos, app.docs); a = [x["guia_f"] for x in B.reporte()]; S.ciclo(ya=True); ok("sin foto no se daña nada", [x["guia_f"] for x in B.reporte()] == a and not S.error and S.e.get("foto"), S.error)
+# azar: 25 rondas con los dos lados cambiando; al final deben quedar iguales
+import random; random.seed(7); esperado = {}
+for k in range(25):
+    ns = [1, 2, 3, 4, 6, 8]; ns = [x for x in ns if any(y["secuencial"].endswith(str(x)) for y in B.reporte())]; p1, e1 = random.sample(ns, 2); c1, c2 = random.choice(["gui", "obs", "bul"]), random.choice(["gui", "obs", "bul"]); v1, v2 = f"P{k}", f"E{k}"
+    NOM = {"gui": "guia", "obs": "observaciones", "bul": "bultos"}; C(p1, NOM[c1], v1); excel_edita(pon(e1, **{c2: v2})); S.ciclo(ya=True); esperado[p1, c1], esperado[e1, c2] = v1, v2
+ok("25 rondas al azar quedan iguales", all(X(q)[NOM[c]] == v == ve(q, c) for (q, c), v in esperado.items()), [(q, c, v, X(q)[NOM[c]], ve(q, c)) for (q, c), v in esperado.items() if not X(q)[NOM[c]] == v == ve(q, c)])
+ped("/api/linea/desconectar", {}); C(4, "bultos", "ZZ"); ok("desconectado no escribe", not S.ciclo(ya=True) and ve(4, "bul") != "ZZ" and os.path.exists(vr))
+sn = ped("/api/lista?tabla=servicio")[1]["total"]
+# diez personas escribiendo al mismo tiempo
+er = []
+def mucho(k):
+    for n in range(15):
+        e = ped("/api/crear", {"tabla": "servicio", "datos": {"fecha": "1/2/2026", "descripcion": f"P{k}-{n}"}})[0]; f = ped("/api/reporte")[0]
+        if (e, f) != (200, 200): er.append((e, f))
+hs = [threading.Thread(target=mucho, args=(k,)) for k in range(10)]; [x.start() for x in hs]; [x.join() for x in hs]
+ok("10 a la vez sin perder nada", not er and ped("/api/lista?tabla=servicio")[1]["total"] == 150 + sn, er[:3])
+for _ in range(8): z = ped("/api/entrar", {"nombre": "Ana", "clave": "mala"})
+ok("clave mala", z[0] == 401); ok("frena a quien adivina", ped("/api/entrar", {"nombre": "Ana", "clave": "1234"})[0] == 403)
+ped("/api/usuario/quitar", {"id": next(u["id"] for u in ped("/api/ajustes")[1]["usuarios"] if u["nombre"] == "Ana")}); ok("quitado ya no entra", R("Ana", "/api/reporte")[0] == 401)
+s.shutdown(); app.base.cerrar()
+print(f"{bien} pruebas bien, {mal} mal"); sys.exit(bool(mal))

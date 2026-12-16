@@ -1,0 +1,22 @@
+# BITÁCORA: Reporte JAT
+
+## 15 dic 2026: v1.0.0
+- Pedido de Jorge: "un programa que haga lo mismo que este Excel" (reporte de facturación de bodega). Decidió: reemplaza al Excel; se usa en su PC de la oficina y sus compañeros también llenan; las facturas entran desde la página de OneView; incluye Clientes, Series Yamaha, Ventas online y Servicio técnico; y "tiene que seguir en expansión".
+- Python 3.12 + SQLite + navegador. `modulos.py` (mapa de secciones y columnas), `reglas.py` (fórmulas del Excel), `datos.py`, `excel.py`, `oneview.py`, `servidor.py`, `ventana.py`.
+- Regla del Excel conservada: lo escrito a mano manda; lo vacío se calcula. Orden del transporte: SOLO FAC/DOC → GRM- (Tecnodigi) → clientes que siempre van por LAAR (se leen de la fórmula del Excel para no publicar su nombre) → sin peso vacío → más de 10.4 kg LAAR, si no Servientrega.
+- Comparado con el Excel real, línea por línea (6004). Diferencias explicadas:
+  - Saldo vacío en 1171 líneas del Excel y uno guardado como fecha: el programa sí lo muestra.
+  - 3 facturas sin todas sus series en el Excel porque la fórmula no llegaba a las últimas filas.
+  - Transporte vacío en 1418 líneas viejas con peso: el programa lo calcula.
+  - "CLIENTE CON N DIRECCIONES" era una lista fija de 48 clientes; ahora se calcula con los clientes actuales.
+  - Nombres de transporte unificados: LAAR → LAAR COURIER, Servientrega → SERVIENTREGA.
+  - Datos en la columna equivocada (236) quedan en "Datos sin ubicar".
+- La fecha del reporte es la de la guía: se pone sola al escribir la guía.
+- Respaldo: base en %LOCALAPPDATA%\ReporteJAT; copias en Documentos\Reporte JAT\Respaldos (una por día, 60 días, y la última de cada mes) y un Excel completo. Si la base se daña o se borra, se recupera sola del último respaldo.
+- Error encontrado en las pruebas y corregido: al escribir rápido peso y bultos se perdía lo de la segunda casilla.
+- Seguridad: la PC principal entra directo; las demás con nombre y clave; opción "solo ver"; nadie más que la PC principal toca ajustes, respaldos ni trae el Excel.
+- Falta confirmar: el botón JAT Facturas con el OneView real (probado con una página imitada).
+- Agregado antes de publicar: Excel en línea en doble vía (`sinc.py`). Reglas: cambio en un solo lado pasa al otro; si los dos cambian la misma casilla queda el programa y lo del Excel se anota en Historial; borrar una fila en el Excel no la borra del programa; si falta mucho de golpe se detiene y pregunta. Espera 60 segundos sin movimiento y escribe dentro del mismo archivo. Lee las copias en conflicto que crea OneDrive.
+- Al conectar se guarda el Excel original en Documentos\Reporte JAT\Excel original. El Excel compartido queda con valores, sin fórmulas, y sin las hojas de apoyo (Soporte Series, Alertas Clientes, DICCIONARIO FÓRMULAS).
+- Cada hoja lleva una columna escondida "ID JAT": no borrarla.
+- Falta confirmar con el OneDrive real: cómo ve el cambio alguien que tiene el Excel abierto en el navegador.

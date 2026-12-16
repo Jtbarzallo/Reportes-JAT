@@ -1,0 +1,102 @@
+"""Ventana pequeña que muestra que el programa está encendido."""
+import http.client, sys, threading, traceback, webbrowser
+
+from . import sistema
+from .servidor import App, crear
+
+AZUL, DORADO, VERDE = "#0B2545", "#F2B705", "#0B7A3B"
+
+
+def ya_encendido():
+    try:
+        c = http.client.HTTPConnection("127.0.0.1", sistema.PUERTO, timeout=3)
+        c.request("GET", "/api/pulso", headers={"X-JAT": "1", "Host": f"127.0.0.1:{sistema.PUERTO}"})
+        r = c.getresponse(); r.read()
+        return r.getheader("Server", "").startswith("ReporteJAT")
+    except OSError:
+        return False
+
+
+def principal():
+    direccion = f"http://127.0.0.1:{sistema.PUERTO}/"
+    oculto = "--oculto" in sys.argv
+    if ya_encendido():
+        webbrowser.open(direccion)
+        return
+    import tkinter as tk
+    from tkinter import messagebox
+    v = tk.Tk(); v.withdraw(); v.title("Reporte JAT")
+    try:
+        app = App()
+        srv = crear(app)
+    except Exception:
+        sistema.anotar_error(traceback.format_exc())
+        messagebox.showerror("Reporte JAT", "No pudo encender. El detalle quedó en:\n" + sistema.carpeta_datos() + "\\errores.log")
+        raise SystemExit(1)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=app.vigilar, daemon=True).start()
+
+    v.configure(bg="white"); v.resizable(False, False)
+    f = "Segoe UI"
+    tk.Label(v, text="Reporte JAT", bg=AZUL, fg="white", font=(f, 24, "bold"), padx=28, pady=14, anchor="w").pack(fill="x")
+    c = tk.Frame(v, bg="white", padx=28, pady=18); c.pack(fill="both")
+    tk.Label(c, text="● Encendido", bg="white", fg=VERDE, font=(f, 18, "bold")).pack(anchor="w")
+    tk.Label(c, text="Déjalo abierto mientras tú o tus compañeros lo usen.", bg="white", fg="black", font=(f, 13)).pack(anchor="w", pady=(0, 14))
+    tk.Button(c, text="Abrir el reporte", bg=DORADO, fg=AZUL, font=(f, 17, "bold"), relief="flat", padx=20, pady=8,
+              cursor="hand2", command=lambda: webbrowser.open(direccion)).pack(fill="x")
+    tk.Label(c, text="Tus compañeros entran desde su navegador a:", bg="white", fg="black", font=(f, 13)).pack(anchor="w", pady=(18, 0))
+    dirs = tk.Entry(c, font=(f, 17, "bold"), fg=AZUL, relief="solid", bd=1, justify="center")
+    dirs.insert(0, sistema.mi_direccion()); dirs.configure(state="readonly", readonlybackground="white"); dirs.pack(fill="x", ipady=6)
+    if sistema.WIN:
+        con = tk.BooleanVar(value=sistema.abre_con_windows())
+        tk.Checkbutton(c, text="Encender junto con Windows", variable=con, bg="white", activebackground="white", font=(f, 13),
+                       command=lambda: sistema.poner_con_windows(con.get())).pack(anchor="w", pady=(14, 0))
+    nuevo = tk.Button(c, bg=VERDE, fg="white", font=(f, 14, "bold"), relief="flat", pady=6, cursor="hand2")
+
+    def cerrar(preguntar=True):
+        if preguntar and not messagebox.askokcancel("Cerrar Reporte JAT", "Se hará un respaldo y se apagará.\nTus compañeros no podrán entrar hasta que lo abras de nuevo.", parent=v):
+            return
+        v.withdraw(); v.update()
+        app.vivo = False
+        try:
+            app.respaldo_completo()
+            app.sinc.ciclo(ya=True)
+        except Exception:
+            sistema.anotar_error(traceback.format_exc())
+        app.base.cerrar()
+        v.destroy()
+
+    def actualizar(x):
+        nuevo.configure(state="disabled", text="Descargando…"); v.update()
+        try:
+            if sistema.instalar_version(x[1]):
+                return cerrar(False)
+        except Exception:
+            sistema.anotar_error(traceback.format_exc())
+        nuevo.configure(state="normal", text="No se pudo. Tocar para intentar otra vez")
+
+    hallada = []
+    threading.Thread(target=lambda: hallada.append(sistema.buscar_version()), daemon=True).start()
+
+    def mirar():
+        if not hallada:
+            return v.after(1000, mirar)
+        if hallada[0]:
+            nuevo.configure(text=f"Actualizar a la versión {hallada[0][0]}", command=lambda: actualizar(hallada[0]))
+            nuevo.pack(fill="x", pady=(14, 0))
+
+    mirar()
+    p = tk.Frame(v, bg="white", padx=28); p.pack(fill="x", pady=(0, 16))
+    o = tk.Canvas(p, width=58, height=24, bg="white", highlightthickness=0); o.pack(side="left")
+    for y in (8, 17):
+        o.create_line([z for i in range(8) for z in (3 + i * 7, y + (-4 if i % 2 else 4))], fill="#16A34A", width=3, smooth=True, capstyle="round")
+    tk.Label(p, text="Jan", bg="white", fg=VERDE, font=(f, 13, "bold"), padx=0).pack(side="left")
+    tk.Label(p, text="Oceans", bg="white", fg="black", font=(f, 13, "bold"), padx=0).pack(side="left")
+    tk.Label(p, text=f"JAT – Jorge Andrés Toledo · Cuenca, Ecuador\ndiciembre 2026 · versión {sistema.VERSION}", bg="white", fg="black", font=(f, 10), justify="left", padx=10).pack(side="left")
+    v.protocol("WM_DELETE_WINDOW", cerrar)
+    v.deiconify()
+    if oculto:
+        v.iconify()
+    else:
+        webbrowser.open(direccion)
+    v.mainloop()

@@ -1,0 +1,417 @@
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const E = {yo: null, info: null, vista: "reporte", desde: 0, version: 0, rep: {filtro: "todas", texto: "", transporte: "", de: "", a: ""}, sec: {}, filas: []};
+const DINERO = new Intl.NumberFormat("es-EC", {style: "currency", currency: "USD"});
+const NUM = new Intl.NumberFormat("es-EC", {maximumFractionDigits: 2});
+
+// Arma elementos con texto seguro: lo que viene de los datos nunca se interpreta como código.
+function h(et, at = {}, ...hijos) {
+  const [t, ...cl] = et.split("."), e = document.createElement(t);
+  if (cl.length) e.className = cl.join(" ");
+  for (const [k, v] of Object.entries(at || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k in e && k !== "list" && typeof v !== "string") e[k] = v;
+    else if (k === "value") e.value = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  e.append(...hijos.flat(9).filter(x => x != null && x !== false && x !== ""));
+  return e;
+}
+// Cambia el contenido de un lugar de la pantalla, saltando lo que no va.
+const llenar = (e, ...x) => e.replaceChildren(...x.flat(9).filter(y => y != null && y !== false && y !== ""));
+const fecha = f => /^\d{4}-\d\d-\d\d/.test(f || "") ? f.slice(8, 10) + "/" + f.slice(5, 7) + "/" + f.slice(0, 4) : (f || "");
+const dinero = v => v == null ? "—" : DINERO.format(v);
+const num = v => v == null ? "" : String(v).replace(/\.0+$/, "");
+const muestra = (c, v) => v == null || v === "" ? "" : c.tipo === "fecha" ? fecha(v) : c.tipo === "numero" ? NUM.format(v) : String(v);
+
+function avisar(t, tipo = "") {
+  const d = h("div", {}, t); if (tipo) d.className = tipo;
+  $("#avisos").append(d); setTimeout(() => d.remove(), tipo === "mal" ? 8000 : 3000);
+}
+
+async function pedir(ruta, cuerpo, crudo) {
+  let r;
+  try {
+    r = await fetch("/api/" + ruta, {method: cuerpo !== undefined ? "POST" : "GET", credentials: "same-origin",
+      headers: {"X-JAT": "1"}, body: cuerpo === undefined ? undefined : crudo ? cuerpo : JSON.stringify(cuerpo)});
+  } catch { throw Object.assign(new Error("No hay conexión con Reporte JAT. Revisa que esté encendido en la computadora principal"), {red: 1}); }
+  if (r.ok && !r.headers.get("Content-Type").includes("json")) return r.blob();
+  const d = await r.json();
+  if (r.status === 401 && ruta !== "entrar") { pintarEntrar(); throw Object.assign(new Error(d.error), {callado: 1}); }
+  if (!r.ok) throw Object.assign(new Error(d.error || "Algo falló"), {codigo: r.status, datos: d});
+  return d;
+}
+const fallo = e => { if (!e.callado) avisar(e.message, "mal"); if (!(e.codigo || e.red || e.callado)) console.error(e); };
+const hacer = f => async (...a) => { try { return await f(...a); } catch (e) { fallo(e); } };
+const ocupado = (f) => hacer(async ev => { const b = ev.currentTarget; b.disabled = true; try { await f(ev); } finally { b.disabled = false; } });
+
+// ------------------------------------------------------------------ marco
+const VISTAS = () => ({reporte: "Reporte", ...Object.fromEntries(Object.entries(E.info.secciones).map(([k, s]) => [k, s.titulo])), historial: "Historial",
+  ...(E.yo.jefe ? {ajustes: "Ajustes"} : {}), oneview: "Traer de OneView"});
+
+function olas() {
+  const d = h("span"); d.innerHTML = '<svg width="58" height="24" aria-hidden="true" fill="none" stroke="#16A34A" stroke-width="3" stroke-linecap="round"><path d="M3 8c4-6 10 6 14 0s10 6 14 0 10 6 14 0"/><path opacity=".55" d="M3 18c4-6 10 6 14 0s10 6 14 0 10 6 14 0"/></svg>';
+  return d;
+}
+const pie = () => h("footer", {}, olas(), h("b", {}, h("i", {}, "Jan"), "Oceans"), h("span", {}, "JAT – Jorge Andrés Toledo · Cuenca, Ecuador · diciembre 2026" + (E.info ? " · versión " + E.info.version : "")));
+
+function marco() {
+  const nav = h("nav", {}, Object.entries(VISTAS()).filter(([k]) => k !== "oneview").map(([k, t]) => h("a", {href: "#" + k, onclick: e => { e.preventDefault(); ir(k); }, class: E.vista === k ? "aqui" : null, "aria-current": E.vista === k ? "page" : null}, t)));
+  llenar($("#app"), h("header", {}, h("div.barra", {}, h("h1", {}, "Reporte JAT"),
+    !E.yo.solo_ver && h("button.b.oro", {onclick: () => ir("oneview")}, "Traer facturas de OneView"),
+    h("button.b", {onclick: ocupado(sacarExcel)}, "Sacar Excel"),
+    h("span.yo", {}, E.yo.nombre + (E.yo.solo_ver ? " (solo ver)" : "")),
+    !E.yo.jefe && h("button.b.chico", {onclick: hacer(async () => { await pedir("salir", {}); location.reload(); })}, "Salir")), nav), h("main"), pie());
+}
+async function sacarExcel() {
+  avisar("Preparando el Excel…");
+  const b = await pedir("excel"), a = h("a", {href: URL.createObjectURL(b), download: "REPORTE DE FACTURACION " + new Date().toLocaleDateString("sv") + ".xlsx"});
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); avisar("Excel listo en tu carpeta Descargas", "bien");
+}
+const ir = v => { if (location.hash === "#" + v) mostrar(); else location.hash = v; };
+async function mostrar() {
+  if (!E.yo) return;
+  cerrarFicha(true);
+  const v = location.hash.slice(1) || "reporte";
+  E.vista = VISTAS()[v] ? v : "reporte"; E.desde = 0;
+  marco();
+  if (E.info.vacio && E.vista === "reporte") return pintarVacio();
+  await ({reporte: pintarReporte, historial: pintarHistorial, ajustes: pintarAjustes, oneview: pintarOneView}[E.vista] || pintarSeccion)();
+}
+addEventListener("hashchange", hacer(mostrar));
+
+function pintarEntrar() {
+  E.yo = null; cerrarFicha(true);
+  const n = h("input.campo", {autocomplete: "username", required: true}), c = h("input.campo", {type: "password", autocomplete: "current-password", required: true});
+  llenar($("#app"), h("form.entrar", {onsubmit: hacer(async e => { e.preventDefault(); await pedir("entrar", {nombre: n.value, clave: c.value}); await arrancar(); })},
+    h("h1", {}, "Reporte JAT"), h("div", {}, "Entra con el nombre y la clave que te dio Jorge."), h("label", {}, "Nombre", n), h("label", {}, "Clave", c), h("button.b.oro", {}, "Entrar")), pie());
+  n.focus();
+}
+
+// --------------------------------------------------------------- reporte
+const sello = t => t ? h("span.sello." + (t === "LAAR COURIER" ? "t-laar" : t === "SERVIENTREGA" ? "t-servi" : t === "TECNODIGI CIA LTDA" ? "t-tecno" : t === "SOLO DOCUMENTO" ? "t-solo" : "t-otro"), {}, t) : "";
+
+async function pintarReporte() {
+  const f = E.rep, m = $("main"), espera = (g => (...a) => { clearTimeout(E.t); E.t = setTimeout(() => g(...a), 250); })(hacer(() => { E.desde = 0; return cargarReporte(); }));
+  const poner = k => e => { f[k] = e.target.value; espera(); };
+  llenar(m, 
+    h("div.fila", {}, h("input.campo.buscar", {type: "search", value: f.texto, placeholder: "Buscar factura, cliente, guía, ciudad, serie…", "aria-label": "Buscar", oninput: poner("texto")}),
+      h("select.campo", {"aria-label": "Transporte", onchange: poner("transporte")}, h("option", {value: ""}, "Todos los transportes"), E.info.transportes.map(t => h("option", {value: t, selected: t === f.transporte}, t))),
+      h("label", {}, "Desde ", h("input.campo", {type: "date", value: f.de, onchange: poner("de")})), h("label", {}, "Hasta ", h("input.campo", {type: "date", value: f.a, onchange: poner("a")}))),
+    h("div.fila.chips", {id: "chips"}), h("div.caja", {id: "caja"}), h("div.pie", {id: "pie"}));
+  await cargarReporte();
+}
+const FILTROS = {todas: "Todas", sin_guia: "Sin guía", alertas: "Sin guía y con alerta", hoy: "Enviadas hoy", revisar: "Guía de otro transporte"};
+
+async function cargarReporte() {
+  const f = E.rep, turno = E.turno = (E.turno || 0) + 1;
+  const d = await pedir("reporte?" + new URLSearchParams({...f, filtro: f.filtro === "todas" ? "" : f.filtro, desde: E.desde}));
+  if (turno !== E.turno || E.vista !== "reporte" || !$("#caja")) return;
+  E.version = d.version; E.filas = d.filas;
+  llenar($("#chips"), ...Object.entries(FILTROS).map(([k, t]) => h("button.chip" + (k === "revisar" && d.cuenta[k] ? ".ojo" : ""), {"aria-pressed": String(f.filtro === k), onclick: hacer(() => { f.filtro = k; E.desde = 0; return cargarReporte(); })}, `${t}: ${d.cuenta[k]}`)));
+  const caja = $("#caja"), arriba = caja.scrollTop;
+  llenar(caja, d.filas.length ? h("table", {}, h("thead", {}, h("tr", {}, ["Fecha de guía", "Factura y cliente", "Dirección", "Transporte", "Guía", "Peso kg", "Bultos"].map((t, i) => h("th", {style: i === 1 ? "width:25%" : i === 2 ? "width:20%" : i === 4 ? "min-width:290px" : i > 4 ? "min-width:88px" : null}, t)))),
+    h("tbody", {}, d.filas.map(filaReporte))) : h("div.vacio", {}, "No hay facturas con esa búsqueda"));
+  caja.scrollTop = arriba;
+  paginas(d.total, `${NUM.format(d.total)} facturas · ${NUM.format(d.kilos)} kg`, cargarReporte);
+}
+function paginas(total, texto, cargar) {
+  const mover = n => hacer(async () => { E.desde += n; await cargar(); $("#caja").scrollTop = 0; });
+  llenar($("#pie"), h("span", {}, texto), total > 100 && h("span", {}, `Viendo ${E.desde + 1} a ${Math.min(total, E.desde + 100)}`),
+    E.desde > 0 && h("button.b.chico", {onclick: mover(-100)}, "◀ Anteriores"), E.desde + 100 < total && h("button.b.chico", {onclick: mover(100)}, "Siguientes ▶"));
+}
+
+function filaReporte(r) {
+  const tr = h("tr" + (r.anulada ? ".anulada" : "") + ".clic", {"data-id": r.id, onclick: e => { if (!e.target.closest("input,button")) abrirLinea(r.id); }},
+    h("td", {}, h("b", {}, fecha(r.fecha_guia) || "—")),
+    h("td", {}, h("button.lazo", {style: "padding:0;text-decoration:none;color:inherit", "aria-label": "Abrir " + r.secuencial, onclick: () => abrirLinea(r.id)}, h("span.sec", {}, r.secuencial), h("b.nom", {}, r.cliente || "SIN NOMBRE")),
+      r.avisos.map(a => h("span.avi", {}, a)), r.series.map(s => h("span", {style: "display:block;font-weight:600"}, `${s.teclado || ""}: ${s.serie || ""}`)),
+      r.observaciones && h("span.obs", {}, r.observaciones)),
+    h("td", {}, r.direccion_f || "", r.ciudad_f && h("b", {style: "display:block"}, r.ciudad_f)),
+    h("td", {}, sello(r.transporte_f), r.no_coincide && h("span.avi", {}, "La guía parece de " + r.no_coincide)),
+    ["guia", "peso", "bultos"].map(c => h("td", {}, celda(r, c))));
+  return tr;
+}
+function celda(r, c) {
+  const auto = c === "peso" ? (r.peso == null ? r.peso_f : null) : (!r[c] ? r[c + "_f"] : null);
+  return h("input.celda" + (c === "peso" ? ".n" : ""), {value: num(r[c]), placeholder: auto == null ? "" : num(auto), disabled: !!E.yo.solo_ver, inputMode: c === "peso" ? "decimal" : "text",
+    "aria-label": {guia: "Guía", peso: "Peso", bultos: "Bultos"}[c] + " de " + r.secuencial, autocomplete: "off", "data-c": c,
+    onkeydown: e => {
+      const paso = {Enter: 1, ArrowDown: 1, ArrowUp: -1}[e.key];
+      if (paso) { e.preventDefault(); const l = [...document.querySelectorAll(`.celda[data-c=${c}]`)], s = l[l.indexOf(e.target) + paso]; if (s) { s.focus(); s.select(); } else e.target.blur(); }
+      if (e.key === "Escape") { e.target.value = num(r[c]); e.target.blur(); }
+    },
+    onchange: async e => {
+      const i = e.target;
+      try {
+        const d = await pedir("cambiar", {tabla: "despachos", id: r.id, campo: c, valor: i.value, antes: r[c]});
+        Object.assign(r, d.fila);
+        // Solo se refresca lo calculado: las casillas no se tocan, porque la persona ya puede estar escribiendo en la siguiente.
+        const tr = i.closest("tr"), n = filaReporte(r);
+        if (tr) {
+          tr.className = n.className;
+          [0, 1, 2, 3].forEach(k => tr.cells[k].replaceChildren(...n.cells[k].childNodes));
+          tr.querySelectorAll(".celda").forEach(x => { x.placeholder = n.querySelector(`[data-c=${x.dataset.c}]`).placeholder; });
+        }
+        if (i !== document.activeElement) i.value = num(r[c]);
+        i.classList.remove("mal"); i.classList.add("bien"); setTimeout(() => i.classList.remove("bien"), 1500);
+      } catch (er) {
+        i.classList.add("mal"); fallo(er);
+        if (er.codigo === 409) { avisar("Ahora dice: " + (er.datos.actual ?? "vacío") + ". Revisa y vuelve a escribir si hace falta", "mal"); r[c] = er.datos.actual; i.value = num(r[c]); }
+      }
+    }});
+}
+
+// ----------------------------------------------------------------- ficha
+function cerrarFicha(callado) {
+  const a = $("#ficha"); if (a.hidden) return;
+  if (a.contains(document.activeElement)) document.activeElement.blur();
+  a.hidden = $("#velo").hidden = true; a.replaceChildren();
+  if (!callado) setTimeout(hacer(recargar), 150);
+}
+$("#velo").onclick = () => cerrarFicha();
+addEventListener("keydown", e => { if (e.key === "Escape" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) cerrarFicha(); });
+const recargar = () => E.vista === "reporte" ? (E.info.vacio ? null : cargarReporte()) : E.info.secciones[E.vista] ? cargarSeccion() : null;
+function abrir(...x) { const a = $("#ficha"), y = a.hidden ? 0 : a.scrollTop; llenar(a, x); a.hidden = $("#velo").hidden = false; a.scrollTop = y; }
+const cabeza = (t, s) => h("div.cab", {}, h("div", {}, s && h("span.sec", {}, s), h("strong", {}, t)), h("button.b", {onclick: () => cerrarFicha()}, "Cerrar"));
+
+// Una casilla que se guarda sola al salir de ella.
+function casilla(tabla, f, c, at = {}) {
+  const largo = c.tipo === "largo";
+  const i = h(largo ? "textarea.campo" : "input.campo", {type: largo ? null : c.tipo === "fecha" ? "date" : "text", value: c.tipo === "numero" ? num(f[c.id]) : f[c.id] ?? "", disabled: !!E.yo.solo_ver, placeholder: at.auto || "", list: at.lista,
+    onkeydown: e => { if (e.key === "Enter" && !largo) e.target.blur(); },
+    onchange: async e => {
+      try {
+        const d = await pedir("cambiar", {tabla, id: at.id || f.id, campo: c.id, valor: e.target.value, antes: f[c.id]});
+        f[c.id] = d.fila[c.id]; avisar("Guardado", "bien"); if (at.luego) await at.luego(); else e.target.value = c.tipo === "numero" ? num(f[c.id]) : f[c.id] ?? "";
+      } catch (er) { fallo(er); if (er.codigo === 409) { f[c.id] = er.datos.actual; e.target.value = er.datos.actual ?? ""; } }
+    }});
+  return h("label" + (largo ? ".ancho" : ""), {}, at.titulo || c.titulo, i, at.ayuda && h("span.ayuda", {}, at.ayuda));
+}
+
+const abrirLinea = hacer(async id => {
+  const [r, hi] = await Promise.all([pedir("linea?id=" + id), pedir("historial?tabla=despachos&fila=" + id)]);
+  const D = Object.fromEntries(E.info.despacho.map(c => [c.id, c])), luego = () => abrirLinea(id), puede = !E.yo.solo_ver;
+  const k = (c, a = {}) => casilla("despachos", r, D[c], {luego, ...a});
+  const usar = hacer(async l => {
+    for (const [c, v] of [["direccion", l.direccion], ["ciudad", l.ciudad]]) await pedir("cambiar", {tabla: "despachos", id, campo: c, valor: v, antes: r[c]});
+    avisar("Dirección cambiada", "bien"); await luego();
+  });
+  const serie = h("input.campo", {placeholder: "Escribe o escanea la serie", style: "flex:1", "aria-label": "Serie"});
+  const C = {tipo: "texto", id: "cliente", titulo: "Nombre del cliente"};
+  abrir(cabeza(r.cliente || "SIN NOMBRE", r.secuencial + (r.guias > 1 ? ` · ${r.guias} guías` : "")),
+    r.avisos.length > 0 && h("div.aviso-caja", {}, r.avisos.join("\n")),
+    r.no_coincide && h("div.aviso-caja.rojo", {}, `La guía ${r.guia} parece de ${r.no_coincide}, pero dice ${r.transporte_f}.`, puede && h("div", {style: "margin-top:8px"}, h("button.b.chico", {onclick: ocupado(async () => { await pedir("cambiar", {tabla: "despachos", id, campo: "transporte", valor: r.no_coincide, antes: r.transporte}); await luego(); })}, "Cambiar a " + r.no_coincide))),
+    h("h3", {}, "Envío"),
+    h("div.dos", {}, k("guia"), k("fecha_guia", {ayuda: "Se pone sola al escribir la guía"}), k("peso"), k("bultos"),
+      k("transporte", {auto: r.transporte_auto, lista: "transportes", ayuda: r.transporte ? "Escrito a mano. Bórralo para que se calcule solo" : "Se calcula solo según el peso y la guía"}),
+      k("ciudad", {auto: r.ciudad_f}), k("direccion", {auto: r.direccion_f, ayuda: r.direccion ? "Escrita a mano. Bórrala para usar la del cliente" : "Es la del cliente. Escribe aquí solo si esta factura va a otra"}),
+      k("observaciones", {ayuda: "Si escribes SOLO FACTURA o SOLO DOCUMENTO, no pide guía"}), k("vendido")),
+    h("datalist", {id: "transportes"}, E.info.transportes.map(t => h("option", {value: t}))),
+    r.lugares.length > 1 && [h("h3", {}, "Direcciones de este cliente"), r.lugares.map(l => {
+      const usa = l.direccion === r.direccion_f && l.ciudad === r.ciudad_f;
+      return h("div.lugar" + (usa ? ".usa" : ""), {}, h("div", {}, l.direccion + "\n" + l.ciudad), usa ? h("b", {}, "En uso") : puede && h("button.b.chico", {onclick: () => usar(l)}, "Usar esta"));
+    })],
+    h("h3", {}, "Series Yamaha"),
+    r.series.map(s => h("div.lugar", {}, h("div", {}, `${s.teclado || ""}: ${s.serie || ""}`), puede && h("button.b.chico.rojo", {onclick: ocupado(async () => { if (confirm(`¿Quitar la serie ${s.serie} de esta factura? Quedará libre otra vez.`)) { await pedir("serie/quitar", {id: s.id}); await luego(); } })}, "Quitar"))),
+    puede && h("form.fila", {onsubmit: hacer(async e => { e.preventDefault(); if (!serie.value.trim()) return; await pedir("serie/poner", {id, serie: serie.value}); avisar("Serie agregada", "bien"); await luego(); })}, serie, h("button.b", {}, "Agregar serie")),
+    h("h3", {}, "Factura"),
+    h("div.datos", {}, [["Fecha", fecha(r.fecha)], ["Agente", r.agente], ["Evento", r.evento], ["Subtotal", dinero(r.subtotal)], ["Impuesto", dinero(r.impuesto)], ["Total", dinero(r.total)], ["Cancelado", dinero(r.cancelado)], ["Saldo", dinero(r.saldo)], ["No.", r.no]].map(([t, v]) => h("div", {}, h("span", {}, t), h("b", {}, v || "—")))),
+    h("div.dos", {}, h("div.ancho", {}, casilla("facturas", r, C, {id: r.factura_id, luego, ayuda: "De este nombre salen la dirección y las alertas"}))),
+    puede && h("div.fila", {style: "margin-top:20px"}, h("button.b", {onclick: ocupado(async () => { const d = await pedir("otra_guia", {id}); avisar("Línea agregada para la otra guía", "bien"); await abrirLinea(d.id); })}, "Agregar otra guía a esta factura"),
+      r.guias > 1 && h("button.b.rojo", {onclick: ocupado(async () => { if (confirm("¿Borrar esta línea? Se puede recuperar en Historial.")) { await pedir("borrar", {tabla: "despachos", id}); cerrarFicha(); } })}, "Borrar esta línea")),
+    h("h3", {}, "Cambios"), hi.filas.length ? hi.filas.map(x => lineaHistorial(x, luego)) : h("div", {}, "Todavía no hay cambios."));
+});
+
+// ------------------------------------------------------------- secciones
+async function pintarSeccion() {
+  const v = E.vista, s = E.info.secciones[v], f = E.sec[v] ||= {texto: "", filtro: ""};
+  const b = h("input.campo.buscar", {type: "search", value: f.texto, placeholder: "Buscar en " + s.titulo + "…", "aria-label": "Buscar",
+    oninput: e => { f.texto = e.target.value; clearTimeout(E.t); E.t = setTimeout(hacer(() => { E.desde = 0; return cargarSeccion(); }), 250); }});
+  llenar($("main"), h("div.fila", {}, b, v === "series" && h("button.chip", {"aria-pressed": String(f.filtro === "libres"), onclick: hacer(e => { f.filtro = f.filtro ? "" : "libres"; e.target.setAttribute("aria-pressed", String(!!f.filtro)); E.desde = 0; return cargarSeccion(); })}, "Solo sin factura"),
+    !E.yo.solo_ver && h("button.b.oro", {onclick: () => fichaNueva(v)}, "Agregar " + s.uno)), h("div.caja", {id: "caja"}), h("div.pie", {id: "pie"}));
+  await cargarSeccion();
+}
+async function cargarSeccion() {
+  const v = E.vista, s = E.info.secciones[v], f = E.sec[v], cs = s.campos.filter(c => c.lista), turno = E.turno = (E.turno || 0) + 1;
+  const d = await pedir("lista?" + new URLSearchParams({tabla: v, ...f, desde: E.desde}));
+  if (turno !== E.turno || E.vista !== v || !$("#caja")) return;
+  E.version = d.version;
+  const fuerte = s.clave, arriba = $("#caja").scrollTop;
+  llenar($("#caja"), d.filas.length ? h("table", {}, h("thead", {}, h("tr", {}, cs.map(c => h("th", {style: `min-width:${c.ancho}px`}, c.titulo === "FAC-001-101-00000" ? "FACTURA" : c.titulo)))),
+    h("tbody", {}, d.filas.map(r => h("tr.clic", {tabIndex: 0, onkeydown: e => { if (e.key === "Enter") fichaSeccion(v, r); }, onclick: () => fichaSeccion(v, r)}, cs.map(c => h("td" + (c.tipo === "numero" ? ".n" : ""), {style: c.id === fuerte ? "font-weight:700" : null}, c.id === "transporte" ? sello(r[c.id]) : muestra(c, r[c.id]))))))) : h("div.vacio", {}, "No hay nada con esa búsqueda"));
+  $("#caja").scrollTop = arriba;
+  paginas(d.total, NUM.format(d.total) + " registros", cargarSeccion);
+}
+const tituloCampo = c => c.titulo === "FAC-001-101-00000" ? "FACTURA" : c.titulo;
+const fichaSeccion = hacer(async (v, r) => {
+  const s = E.info.secciones[v], hi = await pedir(`historial?tabla=${v}&fila=${r.id}`);
+  abrir(cabeza(r[s.clave] || s.titulo, s.titulo), h("div.dos", {}, s.campos.filter(c => c.id !== "otros" || r.otros).map(c => casilla(v, r, c, {titulo: tituloCampo(c)}))),
+    !E.yo.solo_ver && h("div.fila", {style: "margin-top:20px"}, h("button.b.rojo", {onclick: ocupado(async () => { if (confirm("¿Borrar este registro? Se puede recuperar en Historial.")) { await pedir("borrar", {tabla: v, id: r.id}); avisar("Borrado. Se recupera en Historial"); cerrarFicha(); } })}, "Borrar")),
+    h("h3", {}, "Cambios"), hi.filas.length ? hi.filas.map(x => lineaHistorial(x, () => cerrarFicha())) : h("div", {}, "Todavía no hay cambios."));
+});
+function fichaNueva(v) {
+  const s = E.info.secciones[v], d = {}, campos = s.campos.filter(c => c.id !== "otros");
+  if (campos.some(c => c.id === "fecha")) d.fecha = new Date().toLocaleDateString("sv");
+  abrir(cabeza("Agregar " + s.uno, s.titulo), h("form", {onsubmit: hacer(async e => { e.preventDefault(); await pedir("crear", {tabla: v, datos: d}); avisar("Guardado", "bien"); cerrarFicha(); })},
+    h("div.dos", {}, campos.map(c => h("label" + (c.tipo === "largo" ? ".ancho" : ""), {}, tituloCampo(c) + (s.exige.includes(c.id) ? " (obligatorio)" : ""),
+      h(c.tipo === "largo" ? "textarea.campo" : "input.campo", {type: c.tipo === "largo" ? null : c.tipo === "fecha" ? "date" : "text", value: d[c.id] || "", required: s.exige.includes(c.id), oninput: e => { d[c.id] = e.target.value; }})))),
+    h("div.fila", {style: "margin-top:20px"}, h("button.b.oro", {}, "Guardar"))));
+  $("#ficha input,#ficha textarea").focus();
+}
+
+// ------------------------------------------------------------- historial
+const DICE = {crear: "agregó", borrar: "borró", importar: "trajo el Excel", oneview: "trajo de OneView", deshacer: "deshizo", choque: "trajo algo que no se pudo unir"};
+function lineaHistorial(x, luego) {
+  const va = v => v == null || v === "" ? "vacío" : /^\d{4}-\d\d-\d\d$/.test(v) ? fecha(v) : String(v);
+  if (x.accion === "choque") return h("div.his", {}, h("div", {}, h("b", {}, "Revisar"), " · ", fecha(x.cuando) + " " + x.cuando.slice(11, 16)), h("div", {}, x.nombre),
+    h("div.aviso-caja", {}, x.campo ? ["En el Excel decía ", h("b", {}, va(x.antes)), " en " + (x.titulo || x.campo) + ". Quedó lo del programa: ", h("b", {}, va(x.despues))] : ["Decía: ", h("b", {}, va(x.antes))]));
+  return h("div.his", {}, h("div", {}, h("b", {}, x.quien), " ", x.campo ? (x.accion === "deshacer" ? "deshizo: " : x.accion === "oneview" ? "actualizó de OneView: " : "cambió ") + (x.titulo || x.campo) : DICE[x.accion] || x.accion, " · ", fecha(x.cuando) + " " + x.cuando.slice(11, 16)),
+    h("div", {}, x.nombre), x.campo && h("div", {style: "white-space:pre-line"}, "De ", h("b", {}, va(x.antes)), " a ", h("b", {}, va(x.despues))),
+    x.deshecho ? h("b", {}, "Ya se deshizo") : !E.yo.solo_ver && (x.accion === "cambiar" || x.accion === "borrar") && h("button.lazo", {onclick: ocupado(async () => { await pedir("deshacer", {id: x.id}); avisar("Listo, quedó como antes", "bien"); await luego(); })}, x.accion === "borrar" ? "Recuperar" : "Deshacer este cambio"));
+}
+async function pintarHistorial() {
+  const d = await pedir("historial?desde=" + E.desde);
+  if (E.vista !== "historial") return;
+  const ver = n => hacer(() => { E.desde += n; return pintarHistorial(); });
+  llenar($("main"), h("h2", {}, "Todo lo que se ha cambiado"), d.filas.length ? h("div", {}, d.filas.map(x => lineaHistorial(x, pintarHistorial))) : h("div.vacio", {}, "Todavía no hay cambios"),
+    h("div.pie", {}, E.desde > 0 && h("button.b.chico", {onclick: ver(-100)}, "◀ Más nuevos"), d.filas.length === 100 && h("button.b.chico", {onclick: ver(100)}, "Más antiguos ▶")));
+}
+
+// --------------------------------------------------------------- OneView
+function favorito() {
+  const codigo = function (O) {
+    var F = [], ver = function (d) {
+      d.querySelectorAll("tr").forEach(function (r) {
+        var c = [].slice.call(r.cells);
+        if (c.length > 3 && !r.querySelector("tr")) F.push(c.map(function (x) { var i = x.querySelector("input:not([type=hidden]):not([type=checkbox]),select"); return ((x.innerText || "").trim() || (i && i.value) || "").slice(0, 300); }));
+      });
+      d.querySelectorAll("iframe,frame").forEach(function (f) { try { ver(f.contentDocument); } catch (e) { } });
+    };
+    ver(document);
+    if (!F.some(function (f) { return f.some(function (x) { return /^[A-Z]{2,4}-\d{3}-\d{3}/.test(x); }); })) { alert("JAT: aquí no veo facturas. Abre primero la lista de facturas de OneView."); return; }
+    var w = window.open(O + "/#oneview", "_blank");
+    if (!w) { alert("JAT: el navegador bloqueó la ventana. Permite las ventanas emergentes de OneView."); return; }
+    addEventListener("message", function m(e) { if (e.source === w && e.data === "jat-listo") { w.postMessage({jat: F}, O); removeEventListener("message", m); } });
+  };
+  return "javascript:(" + codigo.toString().replace(/\s*\n\s*/g, "") + ")(" + JSON.stringify(location.origin) + ")";
+}
+async function pintarOneView() {
+  if (E.yo.solo_ver) return ir("reporte");
+  const m = $("main");
+  if (E.recibido) { const x = E.recibido; E.recibido = null; return revisarOneView(x); }
+  const t = h("textarea.campo", {style: "width:100%;min-height:130px", placeholder: "Pega aquí la tabla copiada de OneView", "aria-label": "Tabla de OneView"});
+  llenar(m, h("h2", {}, "Traer facturas de OneView"),
+    h("div.paso", {}, h("h3", {style: "margin-top:0"}, "Con el botón JAT (recomendado)"), h("div", {}, "Solo la primera vez: arrastra este botón a la barra de favoritos de tu navegador. Si no ves la barra, presiona Ctrl + Shift + B."),
+      h("p", {}, h("a.favorito", {href: favorito(), onclick: e => { e.preventDefault(); avisar("No lo toques aquí: arrástralo a la barra de favoritos"); }}, "JAT Facturas")),
+      h("ol", {}, h("li", {}, "Abre en OneView la lista de facturas, como todos los días."), h("li", {}, "Toca ", h("b", {}, "JAT Facturas"), " en la barra de favoritos."), h("li", {}, "Aquí verás qué facturas son nuevas. Tocas ", h("b", {}, "Guardar"), ".")),
+      h("div", {}, "Lee las facturas que se ven en la página. Si la lista tiene varias páginas, repite en cada una: no se duplica nada.")),
+    h("div.paso", {}, h("h3", {style: "margin-top:0"}, "Copiando y pegando"), t, h("p", {}, h("button.b.lleno", {onclick: ocupado(() => { if (!t.value.trim()) throw Object.assign(new Error("Primero pega la tabla"), {red: 1}); return revisarOneView({texto: t.value}); })}, "Revisar"))));
+}
+async function revisarOneView(cuerpo) {
+  const d = await pedir("oneview/comparar", cuerpo), n = d.nuevas.length + d.online.length + d.cambiadas.length, m = $("main");
+  const tabla = (t, l) => l.length > 0 && [h("h3", {}, `${t}: ${l.length}`), h("div.caja", {style: "min-height:0;max-height:340px"}, h("table", {}, h("thead", {}, h("tr", {}, ["Factura", "Fecha", "Cliente", "Agente", "Total"].map(x => h("th", {}, x)))),
+    h("tbody", {}, l.map(f => h("tr", {}, h("td", {}, h("span.sec", {}, f.secuencial)), h("td", {}, fecha(f.fecha)), h("td", {}, h("b", {}, f.cliente)), h("td", {}, f.agente || ""), h("td.n", {}, dinero(f.total)))))))];
+  const nombre = Object.fromEntries(E.info.factura.map(c => [c.id, c.titulo]));
+  llenar(m, h("h2", {}, n ? "Revisa y guarda" : "No hay nada nuevo"),
+    !n && h("div.aviso-caja.verde", {}, d.iguales ? `Las ${d.iguales} facturas de esa página ya estaban guardadas.` : "No encontré facturas en lo que llegó."),
+    d.faltan.length > 0 && h("div.aviso-caja", {}, "Faltan facturas en medio. Puede que estén en otra página de OneView:\n" + d.faltan.join("\n")),
+    d.incompletas > 0 && h("div.aviso-caja.rojo", {}, `${d.incompletas} filas llegaron sin cliente o sin fecha y no se van a guardar. Revisa que la lista de OneView muestre esas columnas.`),
+    tabla("Facturas nuevas", d.nuevas), tabla("Van a Ventas online", d.online),
+    d.cambiadas.length > 0 && [h("h3", {}, "Cambiaron en OneView: " + d.cambiadas.length), d.cambiadas.slice(0, 100).map(c => h("div.his", {}, h("b", {}, c.secuencial + " · " + (c.cliente || "")), Object.entries(c.cambios).map(([k, [a, b]]) => h("div", {}, `${nombre[k]}: de `, h("b", {}, a ?? "vacío"), " a ", h("b", {}, b)))))],
+    d.otras.length > 0 && h("p", {}, "No son facturas y no se guardan: " + d.otras.slice(0, 10).join(", ")),
+    h("div.fila", {style: "margin-top:20px"}, n > 0 && h("button.b.oro", {onclick: ocupado(async () => { const r = await pedir("oneview/guardar", cuerpo); avisar(`Guardado: ${r.nuevas.length} nuevas, ${r.online.length} en Ventas online, ${r.cambiadas.length} actualizadas`, "bien"); E.info.vacio = false; E.rep = {filtro: "sin_guia", texto: "", transporte: "", de: "", a: ""}; ir("reporte"); })}, "Guardar"),
+      h("button.b", {onclick: hacer(pintarOneView)}, n ? "No guardar" : "Volver")));
+}
+addEventListener("message", hacer(async e => {
+  if (!e.data || !Array.isArray(e.data.jat) || e.source !== window.opener || E.llego) return;
+  E.llego = 1; E.recibido = {filas: e.data.jat};
+  if (E.yo && E.vista === "oneview") await pintarOneView();
+}));
+if (location.hash === "#oneview" && window.opener) { const t = setInterval(() => { if (E.llego) clearInterval(t); else try { window.opener.postMessage("jat-listo", "*"); } catch { clearInterval(t); } }, 400); setTimeout(() => clearInterval(t), 60000); }
+
+// ----------------------------------------------------------- Excel, ajustes
+async function seguirTarea(titulo, empezar) {
+  const m = $("main"), t = h("b", {}, "Empezando…"), p = h("i", {style: "width:1%"});
+  llenar(m, h("div.paso", {}, h("h2", {}, titulo), t, h("div.progreso", {}, p), h("div", {}, "Tarda más o menos un minuto. No cierres el programa.")));
+  try { await empezar(); } catch (e) { await mostrar(); throw e; }
+  for (;;) {
+    await new Promise(r => setTimeout(r, 700));
+    const d = await pedir("tarea");
+    if (d.estado === "trabajando") { t.textContent = d.texto; p.style.width = d.avance + "%"; continue; }
+    if (d.estado === "error") { await mostrar(); throw Object.assign(new Error(d.error), {codigo: 400}); }
+    const r = d.resultado, c = r.cuenta;
+    E.info = await pedir("yo");
+    llenar(m, h("div.paso", {}, h("h2", {}, "Tu Excel ya está en el programa"), h("div.datos", {}, [["Facturas", c.facturas], ...Object.entries(E.info.secciones).map(([k, s]) => [s.titulo, c[k]])].map(([a, b]) => h("div", {}, h("span", {}, a), h("b", {}, NUM.format(b))))),
+      r.total_raros > 0 && [h("h3", {}, `Datos que estaban en la columna equivocada: ${r.total_raros}`), h("div", {}, "No se perdieron. Están en la ficha de cada uno, en “Datos sin ubicar”."), h("details", {}, h("summary", {style: "font-weight:700;padding:8px 0"}, "Ver la lista"), r.raros.map(x => h("div.his", {}, x)))],
+      h("p", {}, h("button.b.oro", {onclick: () => ir("reporte")}, "Ver el reporte"))));
+    return;
+  }
+}
+function traerExcel(boton) {
+  const i = h("input", {type: "file", accept: ".xlsx", hidden: true, onchange: hacer(async () => {
+    if (!i.files[0]) return;
+    if (!E.info.vacio && !confirm("Esto REEMPLAZA todo lo que hay en el programa por lo que dice el Excel.\n\nAntes se guarda un respaldo. ¿Continuar?")) { i.value = ""; return; }
+    await seguirTarea("Trayendo tu Excel", () => pedir("excel/importar", i.files[0], true));
+  })});
+  return [h("button.b" + (boton || ""), {onclick: () => i.click()}, "Elegir mi Excel"), i];
+}
+function pintarVacio() {
+  llenar($("main"), h("div.paso", {}, h("h2", {}, "Empieza trayendo tu Excel"), E.yo.jefe ? [h("div", {}, "Elige tu archivo REPORTE DE FACTURACION. El programa copia las facturas, guías, clientes, series, ventas online y servicio técnico. Tu archivo no se modifica."), h("p", {}, traerExcel(".oro"))] : h("div", {}, "Jorge todavía no ha cargado los datos.")));
+}
+function enLinea(v) {
+  const mandar = (ruta, c, t) => ocupado(async () => { await pedir("linea/" + ruta, c); avisar(t, "bien"); await pintarAjustes(); });
+  const conectar = ruta => hacer(async () => {
+    if (!ruta) throw Object.assign(new Error("Escribe o elige el archivo"), {codigo: 400});
+    if (!confirm("El programa tomará todo lo que hay en ese Excel y desde hoy irán juntos.\n\nAntes se guarda una copia completa de tu Excel original. ¿Conectar?")) return;
+    await seguirTarea("Conectando tu Excel", () => pedir("linea/conectar", {ruta}));
+  });
+  if (v.ruta) return h("div.paso", {}, h("h2", {}, "Excel en línea conectado"), h("b", {style: "overflow-wrap:anywhere"}, v.ruta),
+    h("p", {}, "Lo que se escribe en el programa pasa al Excel, y lo que se escribe en el Excel pasa al programa. El enlace es el mismo de siempre."),
+    v.alto ? [h("div.aviso-caja.rojo", {}, "Detenido para proteger tus datos.\n" + v.alto), h("div.fila", {style: "margin-top:10px"},
+      h("button.b.oro", {onclick: mandar("resolver", {usar_excel: false}, "Listo, quedó lo del programa")}, "Dejar lo del programa"),
+      h("button.b", {onclick: ev => { if (confirm("Los datos borrados o cambiados en el Excel también cambiarán en el programa. Antes se guarda un respaldo. ¿Continuar?")) mandar("resolver", {usar_excel: true}, "Listo, quedó lo del Excel")(ev); }}, "Aceptar lo del Excel"))]
+    : v.error ? h("div.aviso-caja.rojo", {}, v.error) : v.espera && h("div.aviso-caja", {}, v.espera),
+    v.cuando > 0 && h("p", {}, "Última vez que quedaron iguales: ", h("b", {}, new Date(v.cuando * 1000).toLocaleString("es-EC", {dateStyle: "long", timeStyle: "short"}))),
+    h("div.fila", {}, !v.alto && h("button.b.lleno", {onclick: mandar("ya", {}, "Programa y Excel al día")}, "Igualar ahora"),
+      h("button.b", {onclick: ev => { if (confirm("¿Desconectar? El Excel se queda como está y ya no se actualizará.")) mandar("desconectar", {}, "Desconectado")(ev); }}, "Desconectar")));
+  if (!v.onedrive.length) return h("div.paso", {}, h("h2", {}, "Excel en línea"), h("div", {}, "No encontré OneDrive en esta computadora. Abre OneDrive, entra con tu cuenta y vuelve a encender Reporte JAT."));
+  const c = h("input.campo", {style: "flex:1 1 420px", "aria-label": "Ruta del Excel"}), l = h("div", {}, "Buscando tu Excel en OneDrive…");
+  pedir("linea/buscar").then(d => llenar(l, d.archivos.length ? d.archivos.map(x => h("div.lugar", {}, h("div", {}, x), h("button.b.chico.oro", {onclick: conectar(x)}, "Conectar este"))) : "No lo encontré solo. Escribe abajo dónde está.")).catch(fallo);
+  return h("div.paso", {}, h("h2", {}, "Excel en línea"), h("p", {}, "Conecta el Excel que ya compartes por OneDrive. El enlace no cambia y los dos se mantienen iguales."), l,
+    h("details", {}, h("summary", {style: "font-weight:700;padding:8px 0"}, "Está en otro lugar"), h("div.fila", {}, c, h("button.b", {onclick: () => conectar(c.value)()}, "Conectar"))));
+}
+async function pintarAjustes() {
+  const a = await pedir("ajustes"), n = h("input.campo", {value: a.mi_nombre}), u = h("input.campo", {required: true, autocomplete: "off"}), c = h("input.campo", {required: true, minLength: 4, autocomplete: "new-password"}), s = h("input", {type: "checkbox", style: "width:22px;height:22px;vertical-align:middle"});
+  if (E.vista !== "ajustes") return;
+  llenar($("main"), 
+    h("div.paso", {}, h("h2", {}, "Compañeros"), h("div", {}, "Entran desde su computadora, en la misma red, a esta dirección:"), h("p", {}, h("b", {style: "font-size:1.4rem;color:var(--azul2);user-select:all"}, a.direccion)),
+      a.usuarios.map(x => h("div.lugar", {}, h("div", {}, x.nombre + (x.solo_ver ? " (solo ver)" : " (puede llenar)")), h("button.b.chico.rojo", {onclick: ocupado(async () => { if (confirm(`¿Quitar a ${x.nombre}? Ya no podrá entrar.`)) { await pedir("usuario/quitar", {id: x.id}); await pintarAjustes(); } })}, "Quitar"))),
+      h("form.fila", {onsubmit: hacer(async e => { e.preventDefault(); await pedir("usuario", {nombre: u.value, clave: c.value, solo_ver: s.checked}); avisar("Guardado. Dale su nombre y su clave", "bien"); await pintarAjustes(); })}, h("label", {}, "Nombre ", u), h("label", {}, "Clave ", c), h("label", {}, s, " Solo ver"), h("button.b.oro", {}, "Agregar compañero")),
+      h("div", {}, "Si alguien olvida su clave, escribe el mismo nombre con una clave nueva.")),
+    enLinea(a.linea),
+    h("div.paso", {}, h("h2", {}, "Tu nombre"), h("form.fila", {onsubmit: hacer(async e => { e.preventDefault(); await pedir("ajustes", {mi_nombre: n.value}); E.yo.nombre = n.value; avisar("Guardado", "bien"); await mostrar(); })}, n, h("button.b", {}, "Guardar"), h("span", {}, "Así aparece en el historial."))),
+    h("div.paso", {}, h("h2", {}, "Respaldos"), h("div", {}, "Se hacen solos. Están en: ", h("b", {}, a.carpeta)), h("p", {}, h("button.b.lleno", {onclick: ocupado(async () => { await pedir("respaldar", {}); avisar("Respaldo hecho", "bien"); await pintarAjustes(); })}, "Respaldar ahora")),
+      a.respaldos.map(r => h("div.lugar", {}, h("div", {}, new Date(r.cuando * 1000).toLocaleString("es-EC", {dateStyle: "long", timeStyle: "short"}) + (r.nombre.includes("antes-de") ? "\n" + r.nombre.replace(/.*\d_|\.db/g, "").replaceAll("-", " ") : "")),
+        h("button.b.chico", {onclick: ocupado(async () => { if (confirm("¿Volver a este respaldo? Lo que se cambió después se quita, pero antes se guarda un respaldo de lo actual.")) { await pedir("restaurar", {nombre: r.nombre}); avisar("Listo, los datos volvieron a ese momento", "bien"); await arrancar(); } })}, "Volver a este")))),
+    h("div.paso", {}, h("h2", {}, "Traer el Excel otra vez"), h("div", {}, "Úsalo solo si seguiste llenando el Excel. Reemplaza todo lo del programa; antes hace un respaldo."), !a.linea.ruta && h("p", {}, traerExcel()), a.linea.ruta && h("p", {}, h("b", {}, "No hace falta: tu Excel en línea ya está conectado."))));
+}
+
+// ---------------------------------------------------------------- inicio
+async function arrancar() {
+  const d = await pedir("yo"); E.info = d; E.yo = d.yo;
+  if (d.recuperada) avisar("La base estaba dañada y se recuperó del respaldo " + d.recuperada, "mal");
+  await mostrar();
+}
+// Trae lo que cambien los demás, sin interrumpir a quien está escribiendo.
+setInterval(async () => {
+  if (!E.yo || document.hidden || !$("#ficha").hidden || E.info.vacio || !(E.vista === "reporte" || E.info.secciones[E.vista])) return;
+  if ($("#caja")?.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+  try {
+    const d = await pedir("pulso");
+    if (E.cortado) { E.cortado = 0; avisar("Conexión recuperada", "bien"); }
+    if (d.version !== E.version) await recargar();
+  } catch (e) { if (e.red && !E.cortado) { E.cortado = 1; fallo(e); } }
+}, 4000);
+hacer(arrancar)();

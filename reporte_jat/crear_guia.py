@@ -2,7 +2,7 @@
 
 El programa nunca genera la guía: llena las casillas y la persona revisa y toca GUIA.
 """
-import re
+import datetime as dt, math, re
 
 from . import reglas
 from .datos import Invalido
@@ -24,7 +24,7 @@ def partir_direccion(t):
 
 
 def telefonos(t):
-    """(fijo o primero, celular). Excel quita el cero inicial: 991757044 es 0991757044."""
+    """(fijo o primero, celular). Excel quita el cero inicial: 991112223 es 0991112223."""
     sal = []
     for x in re.split(r"[•/;,|]|\s-\s|\sY\s", str(t or "")):
         n = re.sub(r"\D", "", x)
@@ -48,23 +48,63 @@ def _cliente(c, direccion="", ciudad=""):
             "calle": a, "numero": n, "secundaria": b, "referencia": ref[:100], "telefono": tel, "celular": cel, "correo": c.get("correo") or ""}
 
 
-def datos(base, id):
+def linea(base, tabla, id):
+    """Una factura del reporte o una fila de Ventas online (ahí están también los egresos), con los mismos nombres."""
+    if tabla == "online":
+        if not id:
+            return {"documento": "", "cliente": "", "guia": None, "transporte": "", "peso": None, "bultos": None, "direccion": "", "ciudad": "", "total": None, "extra": {}, "avisos": [], "observaciones": ""}
+        f = base.q("SELECT * FROM online WHERE id=?", id)
+        if not f:
+            raise Invalido("Esa fila ya no existe")
+        f = f[0]
+        return {"documento": f["serie"] or "", "cliente": f["cliente"] or "", "guia": f["guia"], "transporte": f["transporte"] or "", "peso": f["peso"], "bultos": f["bultos"], "direccion": f["direccion"] or "",
+                "ciudad": f["ciudad"] or "", "total": f["valor"], "extra": {"ruc": f["cedula"], "telefono": f["telefono"], "correo": f["correo"]}, "avisos": [f["alertas"]] if f["alertas"] else [], "observaciones": f["observaciones"] or ""}
+    if tabla != "despachos":
+        raise Invalido("Esa sección no lleva guías")
     r = base.linea(id)
     if not r:
         raise Invalido("Esa factura ya no existe")
-    k, dirk = reglas.clave(r["cliente"]), reglas.clave(r["direccion_f"])
-    filas = [c for c in base.q("SELECT * FROM clientes WHERE busca LIKE ?", f"%{(k.split() or [''])[0]}%") if reglas.clave(c["razon"]) == k]
+    return {"documento": r["secuencial"], "cliente": r["cliente"], "guia": r["guia_f"], "transporte": r["transporte"] or "", "peso": r["peso_f"], "bultos": r["bultos_f"], "direccion": r["direccion_f"] or "",
+            "ciudad": r["ciudad_f"] or "", "total": r["total"], "extra": {}, "avisos": r["avisos"], "observaciones": r["observaciones"] or ""}
+
+
+def _filas_cliente(base, nombre):
+    k = reglas.clave(nombre)
+    return [c for c in base.q("SELECT * FROM clientes WHERE razon IS NOT NULL") if reglas.clave(c["razon"]) == k] if k else []
+
+
+def datos(base, id, tabla="despachos"):
+    r = linea(base, tabla, id)
+    k, dirk = reglas.clave(r["cliente"]), reglas.clave(r["direccion"])
+    filas = _filas_cliente(base, r["cliente"])
     filas.sort(key=lambda c: reglas.clave(c["direccion"]) != dirk)
     c = dict(filas[0]) if filas else {}
-    for x in filas[1:]:
-        for campo in ("ruc", "telefono", "correo"):
-            c[campo] = c[campo] or x[campo]
-    d = _cliente(c | {"razon": r["cliente"]}, r["direccion_f"], r["ciudad_f"])
-    m = re.match(r"\s*(\d+)", str(r["bultos_f"] or ""))
-    obs = reglas.limpio(r["observaciones"] or "")
-    return d | {"id": id, "secuencial": r["secuencial"], "peso": r["peso_f"], "bultos": int(m[1]) if m and 0 < int(m[1]) < 1000 else None, "guia": r["guia_f"],
-                "contenido": "INSTRUMENTOS MUSICALES", "tamano": "", "comentario": r["secuencial"], "observaciones": obs, "avisos": r["avisos"],
-                "transporte": r["transporte"] or "", "laar_siempre": any(x in k for x in reglas.SIEMPRE_LAAR)}
+    for campo in ("ruc", "telefono", "correo"):
+        c[campo] = r["extra"].get(campo) or next((x[campo] for x in filas if x[campo]), None)
+    d = _cliente(c | {"razon": r["cliente"]}, r["direccion"], r["ciudad"])
+    m = re.match(r"\s*(\d+)", str(r["bultos"] or ""))
+    return d | {"id": id, "tabla": tabla, "documento": r["documento"], "peso": r["peso"], "bultos": int(m[1]) if m and 0 < int(m[1]) < 1000 else None, "guia": r["guia"],
+                "contenido": "INSTRUMENTOS MUSICALES", "valor": math.ceil(r["total"]) if r["total"] else None, "comentario": r["documento"], "observaciones": reglas.limpio(r["observaciones"]),
+                "avisos": r["avisos"], "transporte": r["transporte"], "laar_siempre": any(x in k for x in reglas.SIEMPRE_LAAR)}
+
+
+def partir_nombre(t):
+    """(razón social, nombres, apellidos). “EMPRESA - Persona” separa a quien recibe."""
+    razon, _, persona = (x.strip() for x in t.partition(" - "))
+    p, grupos = (persona or razon).split(), []
+    for x in p:                                   # DE LA CRUZ es un solo apellido
+        if grupos and grupos[-1].split()[-1].upper() in ("DE", "DEL", "LA", "LAS", "LOS", "SAN", "SANTA"):
+            grupos[-1] += " " + x
+        else:
+            grupos.append(x)
+    n = len(grupos)
+    corte = 1 if n <= 3 else 2
+    return razon or persona, " ".join(grupos[:corte]), " ".join(grupos[corte:]) or " ".join(grupos[:corte])
+
+
+def nombre_pdf(documento, cliente):
+    """Como Jorge guarda los PDF: FAC-000-001-101-000099628 MARIO ANDRES PRUEBA EJEMPLO"""
+    return " ".join(re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", f"{documento} {cliente}").split()).rstrip(". ")[:180]
 
 
 def buscar_clientes(base, texto):
@@ -76,41 +116,56 @@ def buscar_clientes(base, texto):
 
 
 def preparar(base, quien, d):
-    """Guarda peso y bultos en el reporte y deja los datos listos para la página del transporte."""
-    id = int(d["id"])
-    r = base.linea(id)
-    if not r:
-        raise Invalido("Esa factura ya no existe")
+    """Guarda peso y bultos en su fila y deja los datos listos para la página del transporte."""
+    tabla, id = str(d.get("tabla") or "despachos"), int(d.get("id") or 0)
+    r = linea(base, tabla, id)
     if r["guia"]:
-        raise Invalido(f"Esta factura ya tiene la guía {r['guia']}")
-    x = {k: " ".join(reglas.limpio(d.get(k) or "").split())[:100] for k in CAMPOS} | {"referencia": reglas.limpio(d.get("referencia") or "")[:100]}
+        raise Invalido(f"Ya tiene la guía {r['guia']}")
+    x = {k: " ".join(reglas.limpio(d.get(k) or "").split())[:100] for k in CAMPOS} | {"referencia": " ".join(reglas.limpio(d.get("referencia") or "").split())[:100]}
     x["numero"] = x["numero"][:20]
+    doc = r["documento"] or " ".join(reglas.limpio(d.get("documento") or "").split())[:80]
+    if not doc:
+        raise Invalido("Falta el documento, por ejemplo EGR-001-001-101-000025097")
     peso = reglas.numero(d.get("peso"))
     if not peso or not 0 < peso <= 20000:
         raise Invalido("Falta el peso")
     b = str(d.get("bultos") or "").strip()
     if not b.isdigit() or not 0 < int(b) < 1000:
         raise Invalido("Falta cuántos bultos son")
-    falta = [t for k, t in EXIGE.items() if not x[k]]
+    tr = reglas.transporte_limpio(d.get("transporte") or "") or reglas.transporte("", "", r["cliente"] or x["nombre"], peso)
+    if tr not in (reglas.LAAR, reglas.SERVI):
+        raise Invalido("Elige LAAR o Servientrega")
+    servi = tr == reglas.SERVI
+    falta = [t for k, t in EXIGE.items() if not x[k] and not (servi and k in ("secundaria", "telefono"))]
     if falta:
         raise Invalido("Falta llenar: " + ", ".join(falta))
-    if x["tamano"] not in TAMANOS:
+    valor = reglas.numero(d.get("valor"))
+    if servi and not (valor and valor > 0):
+        raise Invalido("Falta el valor de la mercancía")
+    if not servi and x["tamano"] not in TAMANOS:
         raise Invalido("Elige el tamaño")
-    tr = reglas.transporte_limpio(d.get("transporte") or "") or reglas.transporte("", "", r["cliente"], peso)
-    if tr != reglas.LAAR:
-        raise Invalido("Por ahora el programa llena la página de LAAR")
+    entera = x["calle"] + (" " + x["numero"] if x["numero"] else "") + (" Y " + x["secundaria"] if x["secundaria"] else "")
+    tels = list(dict.fromkeys(t for t in (x["celular"], x["telefono"]) if t))
     with base.candado:
-        base.cambiar(quien, "despachos", id, "peso", peso)
-        base.cambiar(quien, "despachos", id, "bultos", f"{int(b)}/{int(b)}")
-        if base.linea(id)["transporte_f"] != tr:
-            base.cambiar(quien, "despachos", id, "transporte", tr)
+        if not id:
+            if base.q("SELECT 1 FROM online WHERE serie=? COLLATE NOCASE", doc):
+                raise Invalido(f"{doc} ya está en Ventas online. Ábrelo ahí y toca Crear guía")
+            if base.q("SELECT 1 FROM facturas WHERE secuencial=? COLLATE NOCASE", doc):
+                raise Invalido(f"{doc} está en el Reporte. Crea la guía desde ahí")
+            id = base.crear(quien, "online", {"fecha": dt.date.today().isoformat(), "serie": doc, "cliente": x["nombre"]})
+            r["cliente"] = x["nombre"]
+        base.cambiar(quien, tabla, id, "peso", peso)
+        base.cambiar(quien, tabla, id, "bultos", f"{int(b)}/{int(b)}")
+        if tabla == "online":
+            f = base.q("SELECT * FROM online WHERE id=?", id)[0]
+            for campo, v in (("transporte", tr), ("cedula", x["ruc"]), ("direccion", entera), ("telefono", " • ".join(tels)), ("correo", x["correo"]), ("ciudad", x["ciudad"])):
+                if v and (campo == "transporte" or not f[campo]):
+                    base.cambiar(quien, "online", id, campo, v)
+        elif base.linea(id)["transporte_f"] != tr:
+            base.cambiar(quien, tabla, id, "transporte", tr)
         # lo que faltaba del cliente queda guardado para la próxima
-        k = reglas.clave(r["cliente"])
-        if k and reglas.clave(x["nombre"]) == k:
-            entera = x["calle"] + (" " + x["numero"] if x["numero"] else "") + (" Y " + x["secundaria"] if x["secundaria"] else "")
-            tel = " • ".join(dict.fromkeys((x["celular"], x["telefono"])))
-            nuevo = {"ruc": x["ruc"], "telefono": tel, "correo": x["correo"]}
-            filas = [c for c in base.q("SELECT * FROM clientes WHERE razon IS NOT NULL") if reglas.clave(c["razon"]) == k]
+        if x["nombre"] and reglas.clave(x["nombre"]) == reglas.clave(r["cliente"]):
+            nuevo, filas = {"ruc": x["ruc"], "telefono": " • ".join(tels), "correo": x["correo"]}, _filas_cliente(base, r["cliente"])
             if not filas:
                 base.crear(quien, "clientes", {"razon": r["cliente"], "direccion": entera, "ciudad": x["ciudad"], **nuevo})
             else:
@@ -120,27 +175,39 @@ def preparar(base, quien, d):
                 for campo, v in nuevo.items():
                     if v and not c[campo]:
                         base.cambiar(quien, "clientes", c["id"], campo, v)
-    return x | {"id": id, "secuencial": r["secuencial"], "peso": f"{peso:.2f}", "bultos": int(b), "servicio": "CARGA"}
+    razon, nombres, apellidos = partir_nombre(x["nombre"])
+    return x | {"id": id, "tabla": tabla, "documento": doc, "cliente": r["cliente"], "peso": f"{peso:.2f}", "bultos": int(b), "transporte": tr, "servicio": "CARGA", "producto": "MERCANCIA INDUSTRIAL",
+                "valor": str(math.ceil(valor)) if valor else "", "razon": razon, "nombres": nombres, "apellidos": apellidos, "direccion": " ".join((entera + " " + x["referencia"]).split()), "tel1": tels[0], "tel2": tels[1] if len(tels) > 1 else ""}
 
 
-def creada(base, quien, pendiente, guia, destino):
-    """El número que salió en la etiqueta pasa al reporte, si la etiqueta es de este cliente."""
+def creada(base, quien, pendientes, guia, destino="", documento=""):
+    """El número que dio el transporte pasa a su fila, comprobando que sea de esta persona (LAAR) o documento (Servientrega)."""
     guia = re.sub(r"\s", "", str(guia)).upper()
-    if not re.fullmatch(r"LC\d{7,9}", guia):
-        raise Invalido("No reconozco ese número de guía")
-    if not pendiente:
+    if not pendientes:
         raise Invalido("No hay una guía preparada. Empieza con Crear guía en el Reporte")
-    a, b = reglas.clave(destino), reglas.clave(pendiente["nombre"])
-    if not a or not (b.startswith(a) or a.startswith(b)):
-        raise Invalido(f"La etiqueta es de {destino}, pero la factura preparada es de {pendiente['nombre']}. No guardé nada")
+    if re.fullmatch(r"LC\d{7,9}", guia):
+        p = pendientes[-1]
+        a, b = reglas.clave(destino), reglas.clave(p["nombre"])
+        if not a or not (b.startswith(a) or a.startswith(b)):
+            raise Invalido(f"La etiqueta es de {destino}, pero la preparada es de {p['nombre']}. No guardé nada")
+    elif re.fullmatch(r"\d{9}", guia):
+        p = next((p for p in reversed(pendientes) if p["documento"] == documento), None)
+        if not p:
+            raise Invalido(f"No encuentro la guía preparada de {documento or 'ese documento'}. No guardé nada")
+    else:
+        raise Invalido("No reconozco ese número de guía")
+    if (reglas.courier_de_guia(guia) or p["transporte"]) != p["transporte"]:
+        raise Invalido(f"Se preparó para {p['transporte']}. No guardé nada")
     with base.candado:
-        r = base.linea(pendiente["id"])
-        if not r:
-            raise Invalido("Esa factura ya no existe")
-        if r["guia"] and r["guia"] != guia:
-            raise Invalido(f"La factura ya tiene la guía {r['guia']}. No la cambié")
-        otra = base.q("SELECT f.secuencial FROM despachos d JOIN facturas f ON f.id=d.factura_id WHERE d.guia=? AND d.id<>?", guia, r["id"])
+        tabla, id = p["tabla"], p["id"]
+        propia = base.q(f"SELECT guia FROM {tabla} WHERE id=?", id)
+        if not propia:
+            raise Invalido("Esa fila ya no existe")
+        if propia[0]["guia"] and propia[0]["guia"] != guia:
+            raise Invalido(f"{p['documento']} ya tiene la guía {propia[0]['guia']}. No la cambié")
+        otra = base.q("SELECT f.secuencial s FROM despachos d JOIN facturas f ON f.id=d.factura_id WHERE d.guia=? AND NOT (?='despachos' AND d.id=?) "
+                      "UNION ALL SELECT serie FROM online WHERE guia=? AND NOT (?='online' AND id=?)", guia, tabla, id, guia, tabla, id)
         if otra:
-            raise Invalido(f"La guía {guia} ya está en {otra[0]['secuencial']}. No la repetí")
-        base.cambiar(quien, "despachos", r["id"], "guia", guia)
-    return {"guia": guia, "secuencial": r["secuencial"], "cliente": r["cliente"]}
+            raise Invalido(f"La guía {guia} ya está en {otra[0]['s']}. No la repetí")
+        base.cambiar(quien, tabla, id, "guia", guia)
+    return {"guia": guia, "secuencial": p["documento"], "cliente": p["cliente"], "pdf": nombre_pdf(p["documento"], p["cliente"])}

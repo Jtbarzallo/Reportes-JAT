@@ -159,7 +159,7 @@ class App:
         return re.sub(r"\s+", "", re.sub("[ØøΦφɸ¢]", "0", reglas.limpio(t))).strip("-–—•.,;:'\"").upper()
 
     def buscar_serie(self, texto, cuantas=12):
-        """La serie completa o su final (en la factura se anota YHGL04032 y la serie es 21YHGL04032). Primero las libres."""
+        """La serie completa o su final (en la factura se anota YHZZ99032 y la serie es 21YHZZ99032). Primero las libres."""
         t = self._serie(texto)
         if len(t) < 3:
             return []
@@ -246,7 +246,7 @@ class App:
         return {"ids": ids, "repetidas": rep, "mal": mal, "teclados_nuevos": nuevos}
 
     def factura_completa(self, t):
-        """31628 se guarda como FAC-000-001-101-000031628. Un egreso u otro texto queda igual."""
+        """99628 se guarda como FAC-000-001-101-000099628. Un egreso u otro texto queda igual."""
         t = " ".join(reglas.limpio(t).split())
         m = re.fullmatch(r"(?:FAC[- ]*)?(?:(?:000-)?001-101-)?0*([1-9]\d{3,5})", t, re.I)
         if m:
@@ -380,13 +380,17 @@ class Pedido(BaseHTTPRequestHandler):
                 t, f = b.lista(p["tabla"], p.get("texto", ""), -1 if n == "fin" else int(n), 100, p.get("filtro", ""), hoja)
                 return self._enviar(200, {"total": t, "desde": max(0, t - 100) if n == "fin" else int(n), "filas": f, "version": b.version})
             if ruta == "guia/datos":
-                return self._enviar(200, crear_guia.datos(b, int(p["id"])))
+                return self._enviar(200, crear_guia.datos(b, int(p.get("id") or 0), p.get("tabla", "despachos")))
             if ruta == "guia/clientes":
                 return self._enviar(200, {"filas": crear_guia.buscar_clientes(b, p.get("texto", ""))})
             if ruta == "guia/pendiente":
                 if quien not in app.por_crear:
                     raise Invalido("No hay una guía preparada. En el Reporte toca Crear guía")
-                return self._enviar(200, app.por_crear[quien])
+                x = app.por_crear[quien][-1]
+                ya = b.q(f"SELECT guia FROM {x['tabla']} WHERE id=?", x["id"])
+                if ya and ya[0]["guia"]:
+                    raise Invalido(f"{x['documento']} ya tiene la guía {ya[0]['guia']}. Prepara la siguiente en Reporte JAT con Crear guía")
+                return self._enviar(200, x)
             if ruta == "serie/buscar":
                 return self._enviar(200, {"filas": app.buscar_serie(p.get("texto", ""))})
             if ruta == "historial":
@@ -489,10 +493,11 @@ class Pedido(BaseHTTPRequestHandler):
             x = app.poner_serie(quien, int(d["id"]), str(d.get("serie") or ""), int(d["serie_id"]) if d.get("serie_id") else None, bool(d.get("mover")), str(d.get("teclado") or "").strip())
             return self._enviar(200, x | {"fila": app.publica(b.linea(int(d["id"])))})
         if ruta == "guia/preparar":
-            app.por_crear[quien] = crear_guia.preparar(b, quien, d)
-            return self._enviar(200, {"ok": 1})
+            x = crear_guia.preparar(b, quien, d)
+            app.por_crear[quien] = [y for y in app.por_crear.get(quien, []) if y["documento"] != x["documento"]][-30:] + [x]
+            return self._enviar(200, {"id": x["id"], "pdf": crear_guia.nombre_pdf(x["documento"], x["cliente"])})
         if ruta == "guia/creada":
-            return self._enviar(200, crear_guia.creada(b, quien, app.por_crear.get(quien), d["guia"], str(d["destino"])))
+            return self._enviar(200, crear_guia.creada(b, quien, app.por_crear.get(quien), d["guia"], str(d.get("destino") or ""), str(d.get("documento") or "")))
         if ruta == "serie/crear":
             return self._enviar(200, app.crear_series(quien, list(d["filas"])))
         if ruta == "serie/quitar":

@@ -30,19 +30,26 @@ Lluvia de ideas (guías): escribirlas solas sin preguntar (descartado por ahora:
 - [x] Lista "Facturación" de OneView (ListaFacturas.do): trae el No. de identificación; completa el RUC de los clientes
 - [x] Facturas PDF (botón Ride): RUC, dirección de la factura y correo. La dirección de envío no se pisa
 
+## v1.7.0 (16 dic 2026): Servientrega, egresos y ventas online
+- [x] El mismo favorito JAT Guía llena Servientrega: busca o crea al destinatario y llena el envío; nunca toca Guardar
+- [x] Si el destinatario puesto es otro, pregunta antes de llenar
+- [x] Guía de egreso u otro desde Ventas online, o desde una fila que ya está
+- [x] Botón para copiar el nombre del PDF (documento + cliente)
+- [ ] Confirmar con la página real de Servientrega (se programó con capturas)
+
 ## v1.6.0 (16 dic 2026): crear guía en LAAR (pedido de Jorge)
 - [x] Botón Crear guía en la casilla GUÍA: con el peso dice el transporte; los datos del cliente salen solos (también por nombre o cédula)
 - [x] Favorito "JAT Guía": llena Crear Guías de LAAR. Nunca toca GUIA: eso lo hace la persona
 - [x] Al salir la etiqueta, el número LC pasa al Reporte, solo si la etiqueta es del mismo cliente
 - [x] Lo que faltaba del cliente queda guardado para la próxima
 - [ ] Confirmar con la página real de LAAR (se programó con capturas)
-- [ ] Lo mismo para Servientrega: faltan capturas de su página
+- [x] Lo mismo para Servientrega (v1.7.0)
 
 ## v1.5.0 (16 dic 2026): series de teclados
-- [x] La serie se encuentra como se anota en la factura (YHGL04032), sin el 21 inicial; también con cero tachado u O por 0
+- [x] La serie se encuentra como se anota en la factura (YHZZ99032), sin el 21 inicial; también con cero tachado u O por 0
 - [x] En el Reporte, escribir o escanear en la casilla SERIES YAMAHA abre el panel de la factura; una tras otra con Enter
 - [x] Si hay varias parecidas, si ya salió en otra factura o si no está registrada, pregunta
-- [x] Hoja Series Yamaha como la del Excel; fila vacía al final para ingresar con pistola o pegando; FACTURA acepta 31628 y llena cliente y envío
+- [x] Hoja Series Yamaha como la del Excel; fila vacía al final para ingresar con pistola o pegando; FACTURA acepta 99628 y llena cliente y envío
 - [x] Las series antiguas de 4 letras (YBUO) ya no chocan como repetidas
 
 ## v1.4.0 (16 dic 2026): igual que el Excel (pedido de Jorge)
@@ -82,3 +89,6 @@ Lluvia de ideas (guías): escribirlas solas sin preguntar (descartado por ahora:
 - [ ] Usarlo desde la casa
 - [ ] Recibir series desde JAT Control Suite
 - [ ] Crear columnas nuevas desde la pantalla
+
+## Regla: datos inventados
+- En las pruebas, ejemplos y bitácora nunca van nombres, RUC, teléfonos, direcciones, series ni guías reales: el repositorio es público.

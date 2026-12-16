@@ -245,7 +245,7 @@ def datos_cliente(base, quien, nombre, ruc=None, direccion=None, ciudad=None, te
                                        "ciudad": ciudad, "telefono": telefono, "correo": correo})
         return 1
     for c in filas:
-        # Excel le quita el cero inicial a los RUC: 703436337001 es 0703436337001
+        # Excel le quita el cero inicial a los RUC: 702222333001 es 0702222333001
         if ruc and (not c["ruc"] or (c["ruc"] != ruc and c["ruc"].lstrip("0") == ruc.lstrip("0") and len(c["ruc"]) < len(ruc))):
             hecho |= base.cambiar(quien, "clientes", c["id"], "ruc", ruc)
         for campo, v in (("correo", correo), ("direccion_factura", direccion)):

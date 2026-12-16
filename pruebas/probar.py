@@ -126,8 +126,8 @@ formas = {"normal": [CB, L1, L2], "sin títulos": [L1[1:], L2[1:]], "con icono a
           "una casilla por línea": oneview.filas_de_texto("\n".join(x for l in (CB, L1, L2) for x in l)), "toda la página en una casilla": [[" ".join(x for l in (CB, L1, L2) for x in l if x), "a", "b", "c"]]}
 for n, f in formas.items():
     g, inc = oneview.entender(f); ok("llega " + n, [(x["no"], x["secuencial"][-5:], x["fecha"], x["cliente"], x["agente"], x["evento"], x["descuento"], x["total"], x["saldo"]) for x in g] == [("26203063", "31633", "2026-12-16", "IVAN PAULINO PRUEBA", "BACUILIMA F.", "CR", 0, 1503.39, 1503.39), ("26203064", "31634", "2026-12-16", "JUSTO MANUEL DOS", "PUENTE P.", "CR", 91.11, 357.52, 357.52)] and inc == 0, (g, inc))
-g, inc = oneview.entender(oneview.filas_de_texto("26202644 FAC-000-001-101- 000031628 16/12/2026 0703430000001 DAVID JOSUE PRUEBA A CREDITO Editar Eliminar Detalles Imprimir\n26202512 FAC-000-001-101-000031627 16/12/2026 0501940000001 EDWIN RAMIRO PRUEBA sí RECIBIDA AUTORIZADO ANULADO Editar Eliminar"))
-ok("lista Facturación en texto", [(x["secuencial"][-5:], x["ruc"], x["cliente"], x["evento"]) for x in g] == [("31628", "0703430000001", "DAVID JOSUE PRUEBA", "CR"), ("31627", "0501940000001", "EDWIN RAMIRO PRUEBA", "ANULADO")], g)
+g, inc = oneview.entender(oneview.filas_de_texto("26202644 FAC-000-001-101- 000099628 16/12/2026 0703430000001 MARIO ANDRES PRUEBA A CREDITO Editar Eliminar Detalles Imprimir\n26202512 FAC-000-001-101-000031627 16/12/2026 0501940000001 EDWIN RAMIRO PRUEBA sí RECIBIDA AUTORIZADO ANULADO Editar Eliminar"))
+ok("lista Facturación en texto", [(x["secuencial"][-5:], x["ruc"], x["cliente"], x["evento"]) for x in g] == [("99628", "0703430000001", "MARIO ANDRES PRUEBA", "CR"), ("31627", "0501940000001", "EDWIN RAMIRO PRUEBA", "ANULADO")], g)
 x = oneview.comparar(b, [["hola", "mundo", "1", "2"]]); ok("si no entiende, muestra lo que llegó", x["muestra"] == {"total": 1, "filas": [["hola", "mundo", "1", "2"]]})
 
 # --------------------------------------------------------------- respaldos
@@ -239,27 +239,27 @@ app.base.borrar("J", "despachos", app.base.crear("J", "despachos", {"factura_id"
 with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE id=?", (fx,)); app.base._reporte = None
 # series: como se anotan en la factura de papel, sin el 21
 nu = lambda s, **k: {"teclado": "psr-e483", "serie": s, "ingreso": "2026-12-16", **k}
-cr = ped("/api/serie/crear", {"filas": [nu("21YHGL04034"), nu("21YHGL04032", numero="11"), nu("21YHGL04041"), nu("21YEGH01034"), nu("22YEGH01034"), nu("21yhgl04034"), {"serie": "SOLA"}]})[1]
+cr = ped("/api/serie/crear", {"filas": [nu("21YHZZ99034"), nu("21YHZZ99032", numero="11"), nu("21YHZZ99041"), nu("21YEZZ91034"), nu("22YEZZ91034"), nu("21yhzz99034"), {"serie": "SOLA"}]})[1]
 ok("ingreso de varias, repetida y sin teclado avisan", (len(cr["ids"]), len(cr["repetidas"]), len(cr["mal"]), cr["teclados_nuevos"]) == (5, 1, 1, ["PSR-E483"]), cr)
 pon_ = lambda **k: ped("/api/serie/poner", {"id": f4["id"], **k})[1]; suyas = lambda i=f4["id"]: [x["serie"] for x in ped(f"/api/linea?id={i}")[1]["series"]]
-ok("corta con guion y cero tachado", pon_(serie="- YHGLØ4Ø34")["puestas"][0]["serie"] == "21YHGL04034"); ok("O por cero", pon_(serie="yhglO4O32")["puestas"][0]["serie"] == "21YHGL04032")
-v = pon_(serie="YHGL04041\nYEGH01034"); ok("dos pegadas: una entra, la dudosa se pregunta", [x["serie"] for x in v["puestas"]] == ["21YHGL04041"] and len(v["varias"][0]["opciones"]) == 2, v)
-pon_(serie_id=v["varias"][0]["opciones"][0]["id"]); ok("las cuatro en la factura", len(suyas()) == 4 and v["fila"]["series"][-1]["serie"] == "21YHGL04041", suyas())
-fila = app.base.q("SELECT * FROM series WHERE serie='21YHGL04032'")[0]; ok("factura, cliente y envío como la hoja", (fila["factura"], fila["cliente"]) == (f4["secuencial"], app.base.linea(f4["id"])["cliente"]) and fila["envio"], fila)
-otra_ = next(x for x in fs if x["secuencial"] != f4["secuencial"]); q = ped("/api/serie/poner", {"id": otra_["id"], "serie": "YHGL04032"})[1]["ocupadas"][0]; ok("ocupada no se mueve sola", "21YHGL04032" in suyas())
-ped("/api/serie/poner", {"id": otra_["id"], "serie_id": q["id"], "mover": True}); ok("se mueve si lo pide", "21YHGL04032" in suyas(otra_["id"]) and "21YHGL04032" not in suyas())
+ok("corta con guion y cero tachado", pon_(serie="- YHZZ99Ø34")["puestas"][0]["serie"] == "21YHZZ99034"); ok("O por cero", pon_(serie="yhzz99O32")["puestas"][0]["serie"] == "21YHZZ99032")
+v = pon_(serie="YHZZ99041\nYEZZ91034"); ok("dos pegadas: una entra, la dudosa se pregunta", [x["serie"] for x in v["puestas"]] == ["21YHZZ99041"] and len(v["varias"][0]["opciones"]) == 2, v)
+pon_(serie_id=v["varias"][0]["opciones"][0]["id"]); ok("las cuatro en la factura", len(suyas()) == 4 and v["fila"]["series"][-1]["serie"] == "21YHZZ99041", suyas())
+fila = app.base.q("SELECT * FROM series WHERE serie='21YHZZ99032'")[0]; ok("factura, cliente y envío como la hoja", (fila["factura"], fila["cliente"]) == (f4["secuencial"], app.base.linea(f4["id"])["cliente"]) and fila["envio"], fila)
+otra_ = next(x for x in fs if x["secuencial"] != f4["secuencial"]); q = ped("/api/serie/poner", {"id": otra_["id"], "serie": "YHZZ99032"})[1]["ocupadas"][0]; ok("ocupada no se mueve sola", "21YHZZ99032" in suyas())
+ped("/api/serie/poner", {"id": otra_["id"], "serie_id": q["id"], "mover": True}); ok("se mueve si lo pide", "21YHZZ99032" in suyas(otra_["id"]) and "21YHZZ99032" not in suyas())
 ok("no registrada se registra con el teclado", pon_(serie="21YXXX00001")["faltan"] == ["21YXXX00001"] and pon_(serie="21YXXX00001", teclado="psr-e583")["puestas"][0]["teclado"] == "PSR-E583")
 C_ = lambda i, v: ped("/api/cambiar", {"tabla": "series", "id": i, "campo": "factura", "valor": v, "antes": app.base.q("SELECT factura FROM series WHERE id=?", i)[0]["factura"]}); libre = cr["ids"][3]
 ok("factura que no existe", C_(libre, "987654")[0] == 400); ok("egreso queda igual", C_(libre, "EGR-000-001-110-12")[1]["fila"]["factura"] == "EGR-000-001-110-12")
-with app.base.cambio() as con: con.execute("INSERT INTO facturas(secuencial,cliente,busca) VALUES('FAC-000-001-101-000031628','DE LA FOTO','X')")
-z = C_(libre, "31628")[1]["fila"]; ok("número corto en la hoja de series", (z["factura"], z["cliente"]) == ("FAC-000-001-101-000031628", "DE LA FOTO"), z); z = C_(libre, "")[1]["fila"]; ok("vaciar la factura la deja libre", not (z["factura"] or z["cliente"] or z["envio"]))
+with app.base.cambio() as con: con.execute("INSERT INTO facturas(secuencial,cliente,busca) VALUES('FAC-000-001-101-000099628','DE LA FOTO','X')")
+z = C_(libre, "99628")[1]["fila"]; ok("número corto en la hoja de series", (z["factura"], z["cliente"]) == ("FAC-000-001-101-000099628", "DE LA FOTO"), z); z = C_(libre, "")[1]["fila"]; ok("vaciar la factura la deja libre", not (z["factura"] or z["cliente"] or z["envio"]))
 ok("hoja en orden con lo nuevo abajo", ped("/api/lista?tabla=series&orden=excel&desde=fin")[1]["filas"][-1]["serie"] == "21YXXX00001"); ok("solo ver no pone series", R("Leo", "/api/serie/crear", {"filas": []})[0] == 403)
 with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE cliente='DE LA FOTO'"); con.execute("DELETE FROM series WHERE id>=?", (cr["ids"][0],)); app.base._reporte = None
 # crear guía: datos para LAAR y número de regreso
 from reporte_jat import crear_guia as cg
-for t, e in {"AV ESMERALDAS SN y RIO YASUNI": ("AV ESMERALDAS", "SN", "RIO YASUNI", ""), "CALLE 24 DE MAYO Y JUAN MONTALVO": ("CALLE 24 DE MAYO", "", "JUAN MONTALVO", ""), "GOMEZ RENDON 20-21 ENTRE TULCAN Y RIOS": ("GOMEZ RENDON", "20-21", "TULCAN Y RIOS", ""), "OFICINA DE LAAR": ("OFICINA DE LAAR", "", "", ""), "": ("", "", "", "")}.items(): ok("dirección " + t, cg.partir_direccion(t) == e, cg.partir_direccion(t))
-ok("teléfonos", (cg.telefonos("072-891-409 • 95-880-1947"), cg.telefonos("593991757044"), cg.telefonos(None)) == (("072891409", "0958801947"), ("0991757044",) * 2, ("", "")))
-ok("RUC sin cero", (cg.ruc_completo("703436337001"), cg.ruc_completo("703436337"), cg.ruc_completo("5")) == ("0703436337001", "0703436337", ""))
+for t, e in {"AV PRIMERA SN y CALLE SEGUNDA": ("AV PRIMERA", "SN", "CALLE SEGUNDA", ""), "CALLE 10 DE MARZO Y CALLE TERCERA": ("CALLE 10 DE MARZO", "", "CALLE TERCERA", ""), "CALLE CUARTA 10-11 ENTRE QUINTA Y SEXTA": ("CALLE CUARTA", "10-11", "QUINTA Y SEXTA", ""), "OFICINA DE LAAR": ("OFICINA DE LAAR", "", "", ""), "": ("", "", "", "")}.items(): ok("dirección " + t, cg.partir_direccion(t) == e, cg.partir_direccion(t))
+ok("teléfonos", (cg.telefonos("072-000-111 • 95-000-2222"), cg.telefonos("593991112223"), cg.telefonos(None)) == (("072000111", "0950002222"), ("0991112223",) * 2, ("", "")))
+ok("RUC sin cero", (cg.ruc_completo("702222333001"), cg.ruc_completo("702222333"), cg.ruc_completo("5")) == ("0702222333001", "0702222333", ""))
 ped("/api/oneview/guardar", {"filas": [["1", "FAC-000-001-101-000000090", "16/12/2026", "GUIA NUEVA", "A", "CR", "", "1", "0", "1", "0", "1", "0", "1"]]})
 gi = next(x["id"] for x in app.base.reporte() if x["cliente"] == "GUIA NUEVA"); gx = {"id": gi, "nombre": "GUIA NUEVA", "ruc": "0102030405", "ciudad": "QUITO", "calle": "AV UNO", "numero": "1-2", "secundaria": "DOS", "telefono": "022345678", "celular": "0991112223", "correo": "a@b.ec", "contenido": "INSTRUMENTOS MUSICALES", "tamano": "Mixto", "comentario": "FAC", "peso": "55,6", "bultos": "5"}
 ok("sin guía preparada avisa", ped("/api/guia/pendiente")[0] == 400); ok("falta algo, no guarda nada", all(ped("/api/guia/preparar", gx | x)[0] == 400 for x in ({"peso": ""}, {"bultos": "x"}, {"celular": ""}, {"tamano": ""}, {"peso": "8"})) and app.base.linea(gi)["peso"] is None)
@@ -269,9 +269,22 @@ cn = app.base.q("SELECT * FROM clientes WHERE razon='GUIA NUEVA'"); ok("cliente 
 gd = ped(f"/api/guia/datos?id={gi}")[1]; ok("la próxima vez se llena solo", [gd[k] for k in ("ruc", "ciudad", "calle", "numero", "secundaria", "telefono", "celular", "bultos")] == ["0102030405", "QUITO", "AV UNO", "1-2", "DOS", "022345678", "0991112223", 5], gd)
 ok("busca destinatario por cédula y nombre", all(ped("/api/guia/clientes?texto=" + t)[1]["filas"][0]["nombre"] == "GUIA NUEVA" for t in ("0102030405", "guia%20nue")))
 cr_ = lambda g, d: ped("/api/guia/creada", {"guia": g, "destino": d})[0]
-ok("etiqueta de otro no entra", (cr_("LC56885952", "OTRO"), cr_("56885952", "GUIA NUEVA"), cr_("LC56885952", "")) == (400, 400, 400)); ok("etiqueta suya entra", cr_("LC56885952", "GUIA NUEVA") == 200 and app.base.linea(gi)["guia"] == "LC56885952" and cr_("LC56885952", "GUIA NUEVA") == 200)
+ok("etiqueta de otro no entra", (cr_("LC50000001", "OTRO"), cr_("56885952", "GUIA NUEVA"), cr_("LC50000001", "")) == (400, 400, 400)); ok("etiqueta suya entra", cr_("LC50000001", "GUIA NUEVA") == 200 and app.base.linea(gi)["guia"] == "LC50000001" and cr_("LC50000001", "GUIA NUEVA") == 200)
 ok("no cambia una guía ya puesta", cr_("LC56885953", "GUIA NUEVA") == 400 and ped("/api/guia/preparar", gx)[0] == 400); ok("solo ver no crea guía", R("Leo", "/api/guia/preparar", gx)[0] == 403)
 with app.base.cambio() as con: con.execute("DELETE FROM despachos WHERE id=?", (gi,)); con.execute("DELETE FROM facturas WHERE cliente='GUIA NUEVA'"); con.execute("DELETE FROM clientes WHERE razon='GUIA NUEVA'"); app.base._reporte = None
+# Servientrega, egresos y ventas online
+ok("nombres", [cg.partir_nombre(x) for x in ("MARIO ANDRES PRUEBA EJEMPLO", "EMPRESA SA - Juan Carlos Prueba Ejemplo", "ANA DE LA CRUZ", "CCI")] == [("MARIO ANDRES PRUEBA EJEMPLO", "MARIO ANDRES", "PRUEBA EJEMPLO"), ("EMPRESA SA", "Juan Carlos", "Prueba Ejemplo"), ("ANA DE LA CRUZ", "ANA", "DE LA CRUZ"), ("CCI", "CCI", "CCI")], [cg.partir_nombre(x) for x in ("ANA DE LA CRUZ", "CCI")])
+ok("nombre del PDF sirve en Windows", cg.nombre_pdf("EGR-1", 'A/B: "C" ') == "EGR-1 A B C")
+sx = gx | {"id": 0, "tabla": "online", "documento": "EGR-001-001-101-000025097", "nombre": "TT GYE", "peso": "262.70", "bultos": "18", "valor": "10000", "transporte": "SERVIENTREGA", "tamano": "", "secundaria": ""}
+ok("Servientrega pide valor y documento", ped("/api/guia/preparar", sx | {"valor": ""})[0] == 400 and ped("/api/guia/preparar", sx | {"documento": ""})[0] == 400 and not app.base.q("SELECT 1 FROM online WHERE serie=?", sx["documento"]))
+so = ped("/api/guia/preparar", sx); oi = so[1]["id"]; of = app.base.q("SELECT * FROM online WHERE id=?", oi)[0]; pe = ped("/api/guia/pendiente")[1]
+ok("el egreso queda en Ventas online", (of["serie"], of["cliente"], of["peso"], of["bultos"], of["transporte"], of["ciudad"]) == (sx["documento"], "TT GYE", 262.7, "18/18", "SERVIENTREGA", "QUITO") and so[1]["pdf"] == "EGR-001-001-101-000025097 TT GYE", of)
+ok("datos para la página", (pe["valor"], pe["peso"], pe["producto"], pe["tel1"], pe["tel2"], pe["direccion"]) == ("10000", "262.70", "MERCANCIA INDUSTRIAL", "0991112223", "022345678", "AV UNO 1-2"), pe)
+ok("no repite el egreso", ped("/api/guia/preparar", sx)[0] == 400)
+ok("otro documento no entra", ped("/api/guia/creada", {"guia": "748999101", "documento": "EGR-OTRO"})[0] == 400 and ped("/api/guia/creada", {"guia": "LC56885999", "destino": "TT GYE"})[0] == 400)
+ok("número de Servientrega entra", ped("/api/guia/creada", {"guia": "748999101", "documento": sx["documento"]})[1].get("pdf") == "EGR-001-001-101-000025097 TT GYE" and app.base.q("SELECT guia FROM online WHERE id=?", oi)[0]["guia"] == "748999101")
+ok("ya hecha, pide preparar la siguiente", "ya tiene la guía" in ped("/api/guia/pendiente")[1]["error"])
+with app.base.cambio() as con: con.execute("DELETE FROM online WHERE id=?", (oi,)); con.execute("DELETE FROM clientes WHERE razon='TT GYE'"); app.base._reporte = None
 # trabajar como en Excel: pegar en tabla facturas, ver saltos, deshacer
 P0 = "FAC-000-001-101-000000"; linea = lambda n, c: ["9", f"{P0}{n:03d}", "16/12/2026", c, "AG A.", "CR", "", "10.00", "0.00", "10.00", "1.50", "11.50", "0.00", "11.50", "Detalles"]
 g = ped("/api/oneview/guardar", {"filas": [linea(20, "SALTO UNO"), linea(22, "SALTO DOS")]})[1]; t = ped("/api/facturas")[1]

@@ -373,25 +373,26 @@ const abrirLinea = hacer(async id => {
 });
 
 // ------------------------------------------------------- crear guía en LAAR
-const LAAR_WEB = "https://fenix.laarcourier.com", LIMITE = 10.4;
-const fichaGuia = hacer(async id => {
-  const d = await pedir("guia/datos?id=" + id);
-  if (d.guia) { avisar("Esta factura ya tiene la guía " + d.guia); return abrirLinea(id); }
-  const i = {}, falta = {nombre: 1, ciudad: 1, calle: 1, secundaria: 1, telefono: 1, celular: 1, contenido: 1, peso: 1, bultos: 1};
-  let auto = true;
+const LAAR_WEB = "https://fenix.laarcourier.com", SERVI_WEB = "https://servicli.servientrega.com.ec", LIMITE = 10.4;
+const PAGINA_GUIA = {"LAAR COURIER": ["LAAR", LAAR_WEB + "/Operaciones/View/Guias/Crear_Guias.aspx"], SERVIENTREGA: ["Servientrega", SERVI_WEB + "/Formularios/ImprimirGuiaA4.aspx"]};
+const fichaGuia = hacer(async (id, tabla = "despachos") => {
+  const d = await pedir("guia/datos?" + new URLSearchParams({id: id || 0, tabla}));
+  if (d.guia) { return avisar("Ya tiene la guía " + d.guia); }
+  const i = {}, falta = {nombre: 1, ciudad: 1, calle: 1, secundaria: 1, telefono: 1, celular: 1, contenido: 1, peso: 1, bultos: 1, valor: 1, documento: 1};
   const pone = (k, t, at = {}) => { i[k] = h("input.campo", {value: d[k] ?? "", "aria-label": t, autocomplete: "off", ...at, oninput: () => { marcar(); if (k === "peso") medir(); if (k === "bultos") tam(); }}); return h("label" + (at.ancho ? ".ancho" : ""), {}, t + (falta[k] ? " *" : ""), i[k]); };
   const marcar = () => Object.keys(falta).forEach(k => i[k]?.classList.toggle("falta", !i[k].value.trim()));
+  let actual = ""; const cajaTam = h("div", {});
   const tr = h("div", {id: "guia-tr", style: "font-size:1.3rem;font-weight:700;border-radius:8px;padding:10px 14px;margin:12px 0"}), pie = h("div", {});
-  const cual = h("select.campo", {"aria-label": "Transporte", onchange: () => { auto = !cual.value; medir(); }}, [["", "Según el peso"], ["LAAR COURIER", "LAAR"], ["SERVIENTREGA", "Servientrega"]].map(([v, t]) => h("option", {value: v, selected: v === d.transporte}, t)));
+  const cual = h("select.campo", {"aria-label": "Transporte", onchange: () => medir()}, [["", "Según el peso"], ["LAAR COURIER", "LAAR"], ["SERVIENTREGA", "Servientrega"]].map(([v, t]) => h("option", {value: v, selected: v === d.transporte}, t)));
   const peso = () => parseFloat(i.peso.value.replace(",", "."));
   function medir() {
     const p = peso(), t = cual.value || (d.laar_siempre ? "LAAR COURIER" : !(p > 0) ? "" : p > LIMITE ? "LAAR COURIER" : "SERVIENTREGA");
     tr.textContent = !t ? "Escribe el peso para saber el transporte" : (t === "SERVIENTREGA" ? "Va por SERVIENTREGA" : "Va por LAAR") + (cual.value ? "" : d.laar_siempre ? " (siempre para este cliente)" : p > LIMITE ? " (más de 10.4 kg)" : " (hasta 10.4 kg)");
     tr.style.cssText += t === "SERVIENTREGA" ? ";background:#00803C;color:#fff" : t ? ";background:#FFD400;color:#000" : ";background:#EEF2F7;color:#000";
-    llenar(pie, t === "SERVIENTREGA" ? h("div.aviso-caja", {}, "La página de Servientrega todavía no se llena sola. Puedes copiar los datos y pegarlos.", h("div", {style: "margin-top:8px"}, h("button.b", {type: "button", onclick: copiar}, "Copiar datos del cliente")))
-      : h("button.b.oro", {style: "font-size:1.2rem;padding:14px 24px"}, "Crear guía en LAAR"));
+    const s = t === "SERVIENTREGA"; actual = t; cajaTam.hidden = s; i.valor.parentNode.hidden = !s;
+    for (const k of ["secundaria", "telefono"]) { if (s) delete falta[k]; else falta[k] = 1; i[k]?.classList.toggle("falta", !s && !i[k].value.trim()); }
+    llenar(pie, h("button.b.oro", {style: "font-size:1.2rem;padding:14px 24px"}, "Crear guía en " + (s ? "Servientrega" : "LAAR")));
   }
-  const copiar = hacer(async () => { const v = k => i[k].value.trim(); await navigator.clipboard.writeText([v("nombre"), v("ruc"), [v("calle"), v("numero"), v("secundaria") && "Y " + v("secundaria")].filter(Boolean).join(" "), v("ciudad"), v("celular"), v("correo"), v("comentario")].filter(Boolean).join("\n")); avisar("Datos copiados", "bien"); });
   let tocado = false;
   const radios = ["Grande", "Mediano", "Pequeño", "Mixto"].map(t => h("label", {style: "display:inline-flex;gap:8px;align-items:center;font-size:1.1rem;font-weight:700;margin-right:20px"}, h("input", {type: "radio", name: "tam", value: t, style: "width:22px;height:22px", onchange: () => { tocado = true; }}), t));
   const tam = () => { if (!tocado && +i.bultos.value > 1) radios[3].firstChild.checked = true; else if (!tocado) radios[3].firstChild.checked = false; };
@@ -401,29 +402,31 @@ const fichaGuia = hacer(async id => {
     llenar(lista, f.map(c => h("div.lugar", {}, h("div", {}, h("b", {}, c.nombre), `\n${c.entera} · ${c.ciudad}`), h("button.b.chico", {type: "button", onclick: () => { otro.value = ""; poner(c); }}, "Usar")))); }), 200); }, onkeydown: e => { if (e.key === "Enter") e.preventDefault(); }});
   const mandar = hacer(async e => {
     e.preventDefault(); marcar();
-    const x = {id, transporte: cual.value || "LAAR COURIER", tamano: radios.find(l => l.firstChild.checked)?.firstChild.value || ""};
+    const x = {id, tabla, transporte: actual, tamano: radios.find(l => l.firstChild.checked)?.firstChild.value || ""};
     for (const k in i) x[k] = i[k].value;
-    await pedir("guia/preparar", x); pasosLaar(id, x.nombre);
+    const p = await pedir("guia/preparar", x); pasosGuia(p.id, tabla, x.nombre, actual, p.pdf);
   });
-  abrir(cabeza(d.nombre || "SIN NOMBRE", "Crear guía · " + d.secuencial), d.avisos.length > 0 && h("div.aviso-caja", {}, d.avisos.join("\n")), d.observaciones && h("div.aviso-caja", {}, d.observaciones),
-    h("form", {onsubmit: mandar}, h("div.dos", {}, pone("peso", "Peso total en kg", {inputMode: "decimal", style: "font-size:1.35rem;font-weight:700"}), pone("bultos", "Bultos", {inputMode: "numeric", style: "font-size:1.35rem;font-weight:700"})), tr,
-      h("h3", {}, "Tamaño"), h("div", {}, radios), h("div.dos", {style: "margin-top:12px"}, pone("contenido", "Contenido"), h("label", {}, "Transporte", cual)), h("div", {style: "margin:16px 0"}, pie),
+  abrir(cabeza(d.nombre || (id ? "SIN NOMBRE" : "Guía de egreso u otro"), "Crear guía" + (d.documento ? " · " + d.documento : "")), d.avisos.length > 0 && h("div.aviso-caja", {}, d.avisos.join("\n")), d.observaciones && h("div.aviso-caja", {}, d.observaciones),
+    h("form", {onsubmit: mandar}, !d.documento && h("div.dos", {}, pone("documento", "Documento", {ancho: 1, placeholder: "EGR-001-001-101-000025097"})), h("div.dos", {}, pone("peso", "Peso total en kg", {inputMode: "decimal", style: "font-size:1.35rem;font-weight:700"}), pone("bultos", "Bultos", {inputMode: "numeric", style: "font-size:1.35rem;font-weight:700"})), tr,
+      (cajaTam.append(h("h3", {}, "Tamaño"), h("div", {}, radios)), cajaTam), h("div.dos", {style: "margin-top:12px"}, pone("valor", "Valor de la mercancía ($)", {inputMode: "decimal"}), pone("contenido", "Contenido"), h("label", {}, "Transporte", cual)), h("div", {style: "margin:16px 0"}, pie),
       h("h3", {}, "Destinatario"), otro, lista, h("div.dos", {}, pone("nombre", "Nombre", {ancho: 1}), pone("ruc", "Cédula o RUC"), pone("ciudad", "Ciudad"), pone("calle", "Calle principal", {maxLength: 100}), pone("numero", "Número de calle", {maxLength: 20}), pone("secundaria", "Calle secundaria", {maxLength: 100}), pone("referencia", "Referencia", {maxLength: 100}),
         pone("telefono", "Teléfono"), pone("celular", "Celular"), pone("correo", "Correo"), pone("comentario", "Comentario", {maxLength: 100}))));
-  marcar(); medir(); tam(); (i.peso.value ? i.bultos.value ? i.contenido : i.bultos : i.peso).focus();
+  marcar(); medir(); tam(); (i.documento || (i.peso.value ? i.bultos.value ? i.contenido : i.bultos : i.peso)).focus();
 });
-function pasosLaar(id, nombre) {
-  const n = h("input.campo", {placeholder: "LC56885952", "aria-label": "Número de guía", style: "flex:1"});
-  abrir(cabeza(nombre, "Guía preparada"), h("div.aviso-caja.verde", {}, "El peso y los bultos ya están guardados en el Reporte."),
-    h("h3", {}, "1. Abre LAAR"), h("button.b.oro", {onclick: () => window.open(LAAR_WEB + "/Operaciones/View/Guias/Crear_Guias.aspx", "_blank")}, "Abrir Crear Guías de LAAR"),
-    h("h3", {}, "2. Toca el favorito JAT Guía"), h("div", {}, "Se llenan las casillas. Revisa y toca GUIA tú mismo."),
-    h("h3", {}, "3. Cuando salga la etiqueta"), h("div", {}, "Toca Guardar en el Reporte, en la barra amarilla de arriba. Después imprime la etiqueta como siempre."),
-    h("div.aviso-caja", {style: "margin-top:22px"}, "Solo la primera vez: arrastra este botón a los favoritos del navegador donde usas LAAR.", h("div", {style: "margin-top:10px"}, h("a.b.oro", {href: favoritoGuia(), onclick: e => { e.preventDefault(); avisar("Arrástralo a la barra de favoritos, no lo toques aquí"); }}, "JAT Guía"))),
-    h("h3", {}, "¿No se guardó sola? Escribe el número"), h("form.fila", {onsubmit: hacer(async e => { e.preventDefault(); const r = await pedir("cambiar", {tabla: "despachos", id, campo: "guia", valor: n.value, antes: null}); avisar("Guía guardada: " + r.fila.guia, "bien"); cerrarFicha(); })}, n, h("button.b", {}, "Guardar")));
-  // al llegar el número desde LAAR, este panel se cierra solo
+async function copiarTexto(t) { try { await navigator.clipboard.writeText(t); avisar("Copiado: " + t, "bien"); } catch { prompt("Copia este nombre con Ctrl + C", t); } }
+function pasosGuia(id, tabla, nombre, transporte, pdf) {
+  const s = transporte === "SERVIENTREGA", [web, dir] = PAGINA_GUIA[transporte], n = h("input.campo", {placeholder: s ? "740000001" : "LC50000001", "aria-label": "Número de guía", style: "flex:1"});
+  abrir(cabeza(nombre, "Guía preparada"), h("div.aviso-caja.verde", {}, "El peso y los bultos ya están guardados."),
+    h("h3", {}, "1. Abre " + web), h("button.b.oro", {onclick: () => window.open(dir, "_blank")}, "Abrir " + web),
+    h("h3", {}, "2. Toca el favorito JAT Guía"), h("div", {}, s ? "Primero te ayuda a buscar al destinatario. Cuando esté puesto, toca JAT Guía otra vez y llena el envío. Revisa y toca Guardar tú mismo." : "Se llenan las casillas. Revisa y toca GUIA tú mismo."),
+    h("h3", {}, "3. Cuando salga el número"), h("div", {}, "Toca Guardar en el Reporte, en la barra amarilla. Si no ves la barra, toca JAT Guía otra vez."),
+    h("h3", {}, "4. Nombre para guardar el PDF"), h("div.lugar", {}, h("b", {}, pdf), h("button.b.chico", {onclick: () => copiarTexto(pdf)}, "Copiar nombre")),
+    h("div.aviso-caja", {style: "margin-top:22px"}, "Solo la primera vez: arrastra este botón a los favoritos del navegador donde haces las guías. Si ya tenías uno de antes, bórralo: este sirve para LAAR y Servientrega.", h("div", {style: "margin-top:10px"}, h("a.b.oro", {href: favoritoGuia(), onclick: e => { e.preventDefault(); avisar("Arrástralo a la barra de favoritos, no lo toques aquí"); }}, "JAT Guía"))),
+    h("h3", {}, "¿No se guardó sola? Escribe el número"), h("form.fila", {onsubmit: hacer(async e => { e.preventDefault(); const r = await pedir("cambiar", {tabla, id, campo: "guia", valor: n.value, antes: null}); avisar("Guía guardada: " + r.fila.guia, "bien"); cerrarFicha(); })}, n, h("button.b", {}, "Guardar")));
+  // al llegar el número desde la otra página, este panel lo muestra solo
   clearInterval(E.espera); E.espera = setInterval(async () => {
     if (!n.isConnected) return clearInterval(E.espera);
-    try { const r = await pedir("linea?id=" + id); if (r.guia && n.isConnected) { clearInterval(E.espera); avisar("Guía guardada: " + r.guia, "bien"); cerrarFicha(); } } catch { }
+    try { const r = await pedir("guia/datos?" + new URLSearchParams({id, tabla})); if (r.guia && n.isConnected) { clearInterval(E.espera); avisar("Guía guardada: " + r.guia, "bien"); cerrarFicha(); } } catch { }
   }, 3000);
 }
 function favoritoGuia() {
@@ -431,19 +434,19 @@ function favoritoGuia() {
     var esp = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     var lim = function (t) { return (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim(); };
     var docs = function () { var s = []; (function ver(d) { s.push(d); d.querySelectorAll("iframe,frame").forEach(function (f) { try { if (f.contentDocument) { ver(f.contentDocument); } } catch (e) { } }); })(document); return s; };
-    var barra = function (t, mal, b, f) {
+    var barra = function (t, mal, b, f, b2, f2) {
       var v = document.getElementById("jat-barra"); if (v) { v.remove(); }
       v = document.createElement("div"); v.id = "jat-barra";
       v.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:2147483647;padding:14px 20px;font:700 20px Arial;white-space:pre-line;box-shadow:0 3px 14px #0008;color:" + (mal ? "#fff;background:#B3121D" : "#000;background:#FFD400");
       v.textContent = t;
       var bot = function (x, g) { var k = document.createElement("button"); k.type = "button"; k.textContent = x; k.style.cssText = "margin-left:18px;font:700 19px Arial;padding:9px 18px;background:#0B2545;color:#fff;border:0;border-radius:8px;cursor:pointer"; k.onclick = g; v.appendChild(k); };
-      if (b) { bot(b, f); } bot("Cerrar", function () { v.remove(); });
+      if (b) { bot(b, f); } if (b2) { bot(b2, f2); } bot("Cerrar", function () { v.remove(); });
       document.body.appendChild(v);
     };
     var puente = function (m) {
       return new Promise(function (si, no) {
         var w = window.open(O + "/#guia", "jatpuente" + Date.now(), "width=460,height=260");
-        if (!w) { no(Error("El navegador bloqueó la ventana. Permite las ventanas emergentes de LAAR y vuelve a tocar JAT Guía.")); return; }
+        if (!w) { no(Error("El navegador bloqueó la ventana. Permite las ventanas emergentes de esta página y vuelve a tocar JAT Guía.")); return; }
         var t = setTimeout(function () { removeEventListener("message", oye); no(Error("Reporte JAT no contestó. Revisa que esté abierto en esta computadora.")); }, 20000);
         function oye(e) {
           if (e.source !== w || e.origin !== O) { return; }
@@ -459,23 +462,24 @@ function favoritoGuia() {
       return r;
     };
     var guardar = async function (x) {
-      try { var r = await puente(x); window.__jatHecha = x.guia; barra("Guía " + r.guia + " guardada en el Reporte: " + r.secuencial + ". Ahora imprime la etiqueta."); }
+      try { var r = await puente(x); window.__jatHecha = x.guia; try { sessionStorage.removeItem("jat-guia"); } catch (e) { } barra("Guía " + r.guia + " guardada: " + r.secuencial + ".\nAhora guarda el PDF con este nombre e imprímelo: " + r.pdf, 0, "Copiar nombre del PDF", function () { navigator.clipboard.writeText(r.pdf).then(function () { barra("Nombre copiado. Pégalo con Ctrl + V al guardar el PDF:\n" + r.pdf); }, function () { window.prompt("Copia con Ctrl + C", r.pdf); }); }); }
       catch (e) { barra(e.message, 1, "Intentar otra vez", function () { guardar(x); }); }
     };
     var vigilar = function () {
       clearInterval(window.__jatMira);
       window.__jatMira = setInterval(function () { var x = etiqueta(); if (x && x.guia !== window.__jatHecha) { clearInterval(window.__jatMira); barra("Salió la guía " + x.guia, 0, "Guardar en el Reporte", function () { guardar(x); }); } }, 1000);
     };
-    var ya = etiqueta();
+    var enServi = /servientrega/.test(location.hostname), ya = enServi ? null : etiqueta();
     if (ya && ya.guia !== window.__jatHecha) { await guardar(ya); return; }
     var sirve = function (c) { return !/^(hidden|radio|checkbox|button|submit|image|file)$/.test(c.type) && !/select2-search/.test(c.className); };
+    var rotulo = null;
     var casilla = function (t) {
-      var hay = null, k = lim(t);
+      var hay = null, k = lim(t); rotulo = null;
       docs().forEach(function (d) {
         if (hay || !d.body) { return; }
         var l = [].filter.call(d.body.querySelectorAll("label,span,div,td,th,p,b,strong,h5,h6"), function (x) { return x.textContent.length < 60 && lim(x.textContent) === k && !x.querySelector("input,select,textarea") && x.getClientRects().length && !x.closest("#jat-barra,.select2,.modal:not(.in):not(.show)"); });
         if (!l.length) { return; }
-        var x = l[l.length - 1];
+        var x = l[l.length - 1]; rotulo = x;
         hay = [].find.call(d.body.querySelectorAll("input,select,textarea"), function (c) { return sirve(c) && (x.compareDocumentPosition(c) & 4); }) || null;
       });
       return hay;
@@ -486,7 +490,7 @@ function favoritoGuia() {
       ["input", "change"].forEach(function (n) { c.dispatchEvent(new w.Event(n, {bubbles: true})); });
     };
     var parecida = function (lista, v) {
-      var k = lim(v), f = lista.map(function (o) { var p = (o.text || "").split(/\s+[-–]\s+/); return {o: o, c: lim(p[0]), t: lim(o.text)}; }).filter(function (x) { return x.c; });
+      var k = lim(v), f = lista.map(function (o) { var p = (o.text || "").split(/\s+[-–]\s+|\s*\(/); return {o: o, c: lim(p[0]), t: lim(o.text)}; }).filter(function (x) { return x.c; });
       var r = f.filter(function (x) { return x.t === k; });
       if (!r.length) { r = f.filter(function (x) { return x.c === k; }); }
       if (!r.length) { r = f.filter(function (x) { return (k + " ").indexOf(x.c + " ") === 0; }).sort(function (a, b) { return b.c.length - a.c.length; }); r = r.filter(function (x) { return x.c === r[0].c; }); }
@@ -511,9 +515,68 @@ function favoritoGuia() {
       return false;
     };
     var espera = async function (t, s) { for (var n = 0; n < s * 5; n++) { if (casilla(t)) { return true; } await esp(200); } return false; };
+    var valorDe = function (t) { var c = casilla(t), td = rotulo && rotulo.closest("td"), s = td && td.nextElementSibling; if (s) { var i = s.querySelector("input,select,textarea"); return ((i ? i.value : s.textContent) || "").trim(); } return c ? c.value.trim() : ""; };
+    var pon = async function (campos, mal) {
+      for (var n = 0; n < campos.length; n++) { var c = casilla(campos[n][0]), v = campos[n][1]; if (v && c && !c.disabled && !c.readOnly && c.value !== v) { escribe(c, v); await esp(60); } }
+      await esp(700);
+      campos.forEach(function (x) { var c = casilla(x[0]); if (x[1] && (!c || (lim(c.value) !== lim(x[1]) && parseFloat(c.value.replace(/,/g, "")) !== parseFloat(x[1])))) { mal.push(x[0]); } });
+    };
+    var tocar = function (t) { var e = null; docs().forEach(function (d) { e = e || [].find.call(d.querySelectorAll("a,button,input[type=submit],input[type=button]"), function (x) { return lim(x.textContent || x.value) === lim(t) && x.getClientRects().length && !x.closest("#jat-barra"); }); }); if (e) { e.click(); } return !!e; };
+    var servi = async function () {
+      var leer = function () { try { return JSON.parse(sessionStorage.getItem("jat-guia") || "null"); } catch (e) { return null; } };
+      var asignado = function () { var r = ""; docs().forEach(function (d) { var m = /Gu[ií]a\s+asignado\s*:?\s*(\d{9})\b/i.exec(d.body ? d.body.innerText : ""); if (m) { r = m[1]; } }); return r; };
+      var enGuia = !!casilla("N. piezas"), enDest = !!casilla("Razón social destinatario");
+      if (!enGuia && !enDest) { alert("JAT: abre primero la página de guías de Servientrega (la de Información del destinatario) y vuelve a tocar JAT Guía."); return; }
+      var x = asignado(), s = leer();
+      if (enGuia && x && s && s.documento && x !== s.visto) { await guardar({guia: x, documento: s.documento}); return; }
+      var D = await puente({datos: 1}), mal = [];
+      if (D.transporte !== "SERVIENTREGA") { barra("La guía preparada de " + D.nombre + " va por " + D.transporte + ", no por Servientrega.", 1); return; }
+      if (enDest) {
+        barra(D.razon + (D.ruc ? " (" + D.ruc + ")" : "") + ": primero búscalo. Si no sale en la lista, llénalo como nuevo.", 0, "Buscar", async function () {
+          var r = casilla("Dato a Buscar"); if (!r) { return; }
+          var f = [].find.call(r.ownerDocument.querySelectorAll("input[type=radio]"), function (y) { var l = y.labels && y.labels[0]; return lim(l ? l.textContent : y.nextSibling && y.nextSibling.textContent) === (D.ruc ? "CODIGO" : "RAZON SOCIAL"); });
+          if (f && !f.checked) { f.click(); await esp(900); r = casilla("Dato a Buscar"); }
+          escribe(r, D.ruc || D.razon); barra("Si sale en la lista, toca Select. Si no sale, toca JAT Guía y elige Llenar como nuevo."); tocar("Buscar Destinatario");
+        }, "Llenar como nuevo", async function () {
+          barra("Llenando el destinatario…"); mal = [];
+          if (!(await elegir("Ciudad", D.ciudad))) { mal.push("Ciudad (" + D.ciudad + ")"); }
+          await esp(500);
+          await pon([["Código destinatario cliente", D.ruc], ["Razón social destinatario", D.razon], ["Nombres", D.nombres], ["Apellidos", D.apellidos], ["Dirección 1 destinatario", D.direccion], ["Correo", D.correo], ["Teléfono 1", D.tel1], ["Teléfono 2", D.tel2]], mal);
+          barra(mal.length ? "Revisa o llena a mano: " + mal.join(", ") + ".\nSi las casillas están bloqueadas, toca Nuevo y prueba otra vez. Después toca Guardar." : "Destinatario lleno. Revisa nombres y apellidos, y toca Guardar.", mal.length > 0);
+        });
+        return;
+      }
+      if (!valorDe("Dirección 1")) {
+        barra("Falta el destinatario: " + D.razon + ". Toca Buscar y elígelo.\nSi no sale, toca Nuevo Destinatario y allá JAT Guía. Cuando esté puesto, toca JAT Guía otra vez.", 0, "Buscar", async function () {
+          if (D.ruc) { escribe(casilla("Cod. destinatario cliente"), D.ruc); } else { escribe(casilla("Razón social"), D.razon); }
+          await esp(150); if (!tocar("Buscar Destinatario")) { barra("Toca tú mismo Buscar Destinatario.", 1); }
+        });
+        return;
+      }
+      var puesto = lim([valorDe("Razón social"), valorDe("Nombres"), valorDe("Apellidos")].join(" ")), cod = valorDe("Cod. destinatario cliente"), pal = lim(D.nombre).split(" ").filter(function (p) { return p.length > 2; });
+      var iguales = pal.filter(function (p) { return (" " + puesto + " ").indexOf(" " + p + " ") >= 0; }).length, seguro = iguales >= Math.min(2, pal.length) && pal.length > 0;
+      var llenarEnvio = async function () {
+        barra("Llenando el envío… Si la página se recarga, toca JAT Guía otra vez."); mal = [];
+        try { sessionStorage.setItem("jat-guia", JSON.stringify({documento: D.documento, visto: asignado()})); } catch (e) { }
+        if (!(await elegir("Producto", D.producto))) { mal.push("Producto"); }
+        var ok = false; for (var n = 0; n < 12 && !ok; n++) { await esp(n ? 500 : 900); var c = casilla("Contenido"); ok = !!c && c.tagName === "SELECT" && !!parecida([].slice.call(c.options), D.contenido) && (await elegir("Contenido", D.contenido)); }
+        if (!ok) { mal.push("Contenido"); }
+        await esp(500);
+        await pon([["N. piezas", String(D.bultos)], ["V. mercancía", D.valor], ["Peso físico", D.peso]], mal);
+        var p = casilla("Producto"); if (p && p.tagName === "SELECT" && lim((p.options[p.selectedIndex] || {}).text) !== lim(D.producto) && mal.indexOf("Producto") < 0) { mal.push("Producto"); }
+        var lugar = valorDe("Ciudad/Sector destinatario") + ", " + valorDe("Dirección 1");
+        barra(mal.length ? "Revisa o llena a mano: " + mal.join(", ") + ".\nLo demás está puesto. Después toca Guardar." : D.documento + ": " + D.bultos + " bultos, " + D.peso + " kg, a " + lugar + ".\nRevisa y toca Guardar.", mal.length > 0);
+        clearInterval(window.__jatMira);
+        window.__jatMira = setInterval(function () { var y = asignado(), t = leer(); if (y && t && y !== t.visto) { clearInterval(window.__jatMira); barra("Salió la guía " + y, 0, "Guardar en el Reporte", function () { guardar({guia: y, documento: t.documento}); }); } }, 1000);
+      };
+      if (seguro || (D.ruc && cod === D.ruc && iguales > 0)) { await llenarEnvio(); return; }
+      barra("Aquí está puesto " + [valorDe("Razón social"), valorDe("Nombres"), valorDe("Apellidos")].join(" ") + ", en " + valorDe("Ciudad/Sector destinatario") + ".\nLa guía preparada es de " + D.nombre + ". ¿Es el mismo destino?", 1, "Sí, llenar el envío", llenarEnvio);
+    };
+    if (enServi) { try { await servi(); } catch (e) { barra(e.message, 1); } return; }
     if (!casilla("Calle Principal")) { alert("JAT: abre primero Crear Guías en LAAR y vuelve a tocar JAT Guía."); return; }
     try {
       var D = await puente({datos: 1}), mal = [];
+      if (D.transporte !== "LAAR COURIER") { barra("La guía preparada de " + D.nombre + " va por " + D.transporte + ", no por LAAR.", 1); return; }
       barra("Llenando la guía de " + D.nombre + "…");
       if (!casilla("Cantidad")) { if (!(await elegir("Tipo de Servicio", D.servicio)) || !(await espera("Cantidad", 10))) { mal.push("Tipo de Servicio"); } }
       var campos = [["Nombre", D.nombre], ["Cédula o Ruc", D.ruc], ["Calle Principal", D.calle], ["Número de Calle", D.numero], ["Calle Secundaria", D.secundaria], ["Teléfono", D.telefono], ["Celular", D.celular], ["Correo", D.correo], ["Referencia", D.referencia], ["Comentario", D.comentario], ["Cantidad", String(D.bultos)], ["Peso Kg", D.peso], ["Contenido", D.contenido]];
@@ -532,21 +595,21 @@ function favoritoGuia() {
   };
   return "javascript:" + encodeURIComponent("void (" + codigo.toString().replace(/\s*\n\s*/g, "") + ")(" + JSON.stringify(location.origin) + ")");
 }
-// Ventanita que une LAAR con el programa: solo contesta a la página de LAAR.
+// Ventanita que une al transporte con el programa: solo contesta a las páginas de LAAR y Servientrega.
 async function puenteLaar() {
   llenar($("#app"), h("div.vacio", {}, h("h2", {}, "Reporte JAT"), "Pasando los datos…"));
-  const da = x => window.opener.postMessage({jatDa: x}, LAAR_WEB); let hecho = false;
+  const webs = [LAAR_WEB, SERVI_WEB]; let hecho = false;
   addEventListener("message", async e => {
-    if (e.source !== window.opener || e.origin !== LAAR_WEB || !e.data?.jatPide || hecho) return;
-    hecho = true; const m = e.data.jatPide;
-    try { da(m.guia ? await pedir("guia/creada", {guia: m.guia, destino: m.destino}) : await pedir("guia/pendiente")); } catch (x) { da({error: x.message}); }
+    if (e.source !== window.opener || !webs.includes(e.origin) || !e.data?.jatPide || hecho) return;
+    hecho = true; const da = x => window.opener.postMessage({jatDa: x}, e.origin); const m = e.data.jatPide;
+    try { da(m.guia ? await pedir("guia/creada", {guia: m.guia, destino: m.destino, documento: m.documento}) : await pedir("guia/pendiente")); } catch (x) { da({error: x.message}); }
     setTimeout(() => window.close(), 300);
   });
-  window.opener.postMessage("jat-listo", LAAR_WEB);
+  webs.forEach(w => window.opener.postMessage("jat-listo", w));
 }
 
 // ------------------------------------------------------ series de teclados
-// Panel para poner series a una factura: basta lo que se anota en el papel (YHGL04032) o escanear.
+// Panel para poner series a una factura: basta lo que se anota en el papel (YHZZ99032) o escanear.
 function dijo(p) { avisar(p.map(x => `${x.teclado || ""}: ${x.serie}`).join("\n"), "bien"); }
 async function ponerSeries(id, datos) {
   const d = await pedir("serie/poner", {id, ...datos});
@@ -567,7 +630,7 @@ const fichaSeries = hacer(async (id, letra = "", pend, dada) => {
     llenar(lista, filas.map(s => h("div.lugar", {}, h("div", {}, h("b", {style: "font-size:1.15rem"}, s.serie), `\n${s.teclado || ""}` + (s.factura || s.cliente ? ` · ya salió en ${s.factura || ""} ${s.cliente || ""}` : " · libre")),
       !(s.factura || s.cliente) && h("button.b.oro", {type: "button", onclick: otra({serie_id: s.id})}, "Agregar"))));
   });
-  const caja = h("input.campo", {id: "serie-caja", value: letra, placeholder: "Por ejemplo: YHGL04032", "aria-label": "Serie", autocomplete: "off", style: "flex:1;font-size:1.3rem;font-weight:700", oninput: () => { clearTimeout(E.ts); E.ts = setTimeout(mirar, 120); },
+  const caja = h("input.campo", {id: "serie-caja", value: letra, placeholder: "Por ejemplo: YHZZ99032", "aria-label": "Serie", autocomplete: "off", style: "flex:1;font-size:1.3rem;font-weight:700", oninput: () => { clearTimeout(E.ts); E.ts = setTimeout(mirar, 120); },
     onpaste: e => { const t = e.clipboardData.getData("text/plain").trim(); if (/[\n\t]/.test(t)) { e.preventDefault(); otra({serie: t})(); } }});
   const tec = {};
   abrir(cabeza(r.cliente || "SIN NOMBRE", r.secuencial),
@@ -594,7 +657,7 @@ async function pintarSeries() {
   const b = h("input.campo.buscar", {type: "search", value: f.texto, placeholder: "Buscar serie, teclado, factura o cliente…", "aria-label": "Buscar", oninput: e => { f.texto = e.target.value; clearTimeout(E.t); E.t = setTimeout(hacer(() => { E.desde = "fin"; return cargarSeries(); }), 250); }});
   llenar($("main"), h("div.fila", {}, b, h("button.chip", {id: "libres", "aria-pressed": String(!!f.filtro), onclick: hacer(e => { f.filtro = f.filtro ? "" : "libres"; e.target.setAttribute("aria-pressed", String(!!f.filtro)); E.desde = "fin"; return cargarSeries(); })}, "Solo sin factura"),
     !E.yo.solo_ver && h("button.b.oro", {onclick: hacer(async () => { f.texto = f.filtro = b.value = ""; $("#libres").setAttribute("aria-pressed", "false"); E.desde = "fin"; await cargarSeries(); elegir(G.filas.length - 1, E.filaNueva.teclado ? 3 : 2); })}, "Ingresar teclados nuevos")),
-    !E.yo.solo_ver && h("div.ayuda", {style: "margin:0 0 10px;font-weight:600"}, "Para ingresar: en la última fila escribe el TECLADO y escanea las series una tras otra, o pega las filas con Ctrl + V. Para entregar: escribe el número de factura (31628) en FACTURA."),
+    !E.yo.solo_ver && h("div.ayuda", {style: "margin:0 0 10px;font-weight:600"}, "Para ingresar: en la última fila escribe el TECLADO y escanea las series una tras otra, o pega las filas con Ctrl + V. Para entregar: escribe el número de factura (99628) en FACTURA."),
     h("div.caja", {id: "caja", tabIndex: -1}), h("div.pie", {id: "pie"}));
   await cargarSeries();
 }
@@ -642,7 +705,7 @@ async function pintarSeccion() {
   const b = h("input.campo.buscar", {type: "search", value: f.texto, placeholder: "Buscar en " + s.titulo + "…", "aria-label": "Buscar",
     oninput: e => { f.texto = e.target.value; clearTimeout(E.t); E.t = setTimeout(hacer(() => { E.desde = 0; return cargarSeccion(); }), 250); }});
   llenar($("main"), h("div.fila", {}, b, v === "series" && h("button.chip", {"aria-pressed": String(f.filtro === "libres"), onclick: hacer(e => { f.filtro = f.filtro ? "" : "libres"; e.target.setAttribute("aria-pressed", String(!!f.filtro)); E.desde = 0; return cargarSeccion(); })}, "Solo sin factura"),
-    !E.yo.solo_ver && h("button.b.oro", {onclick: () => fichaNueva(v)}, "Agregar " + s.uno)), h("div.caja", {id: "caja"}), h("div.pie", {id: "pie"}));
+    !E.yo.solo_ver && h("button.b.oro", {onclick: () => fichaNueva(v)}, "Agregar " + s.uno), v === "online" && !E.yo.solo_ver && h("button.b.oro", {onclick: () => fichaGuia(0, "online")}, "Crear guía de egreso u otro")), h("div.caja", {id: "caja"}), h("div.pie", {id: "pie"}));
   await cargarSeccion();
 }
 async function cargarSeccion() {
@@ -660,7 +723,7 @@ async function cargarSeccion() {
 const tituloCampo = c => c.titulo === "FAC-001-101-00000" ? "FACTURA" : c.titulo;
 const fichaSeccion = hacer(async (v, r) => {
   const s = E.info.secciones[v], hi = await pedir(`historial?tabla=${v}&fila=${r.id}`);
-  abrir(cabeza(r[s.clave] || s.titulo, s.titulo), h("div.dos", {}, s.campos.filter(c => c.id !== "otros" || r.otros).map(c => casilla(v, r, c, {titulo: tituloCampo(c)}))),
+  abrir(cabeza(r[s.clave] || s.titulo, s.titulo), v === "online" && !r.guia && !E.yo.solo_ver && h("button.b.oro", {style: "margin-bottom:12px", onclick: () => fichaGuia(r.id, "online")}, "Crear guía"), h("div.dos", {}, s.campos.filter(c => c.id !== "otros" || r.otros).map(c => casilla(v, r, c, {titulo: tituloCampo(c)}))),
     !E.yo.solo_ver && h("div.fila", {style: "margin-top:20px"}, h("button.b.rojo", {onclick: ocupado(async () => { if (confirm("¿Borrar este registro? Se puede recuperar en Historial.")) { await pedir("borrar", {tabla: v, id: r.id}); avisar("Borrado. Se recupera en Historial"); cerrarFicha(); } })}, "Borrar")),
     h("h3", {}, "Cambios"), hi.filas.length ? hi.filas.map(x => lineaHistorial(x, () => cerrarFicha())) : h("div", {}, "Todavía no hay cambios."));
 });

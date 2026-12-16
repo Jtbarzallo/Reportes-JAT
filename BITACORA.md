@@ -50,9 +50,15 @@
 - Falta confirmar el pegado con la página real de OneView en su PC.
 
 ## 16 dic 2026: v1.5.0
-- "No puedo registrar las series de teclados". En la factura de papel anota la serie sin el 21 (YHGL04032) y el programa exigía la serie completa; además la casilla del Reporte no dejaba escribir.
+- "No puedo registrar las series de teclados". En la factura de papel anota la serie sin el 21 (YHZZ99032) y el programa exigía la serie completa; además la casilla del Reporte no dejaba escribir.
 - Probado con una factura real de 7 teclados: las 7 series existen en su Excel, estaban libres y entran escribiéndolas como en el papel.
 
 ## 16 dic 2026: v1.6.0
 - Crear guía: peso, bultos, contenido y tamaño en el programa; se llena LAAR y vuelve el número. LAAR divide el peso: en "Peso Kg" va el total.
 - Se buscan las casillas por su título, no por su nombre interno, porque no se pudo ver la página por dentro (pide iniciar sesión). Probado en una copia con las mismas casillas.
+
+## 16 dic 2026: v1.7.0
+- Servientrega: Destinatarios.aspx (buscar o crear) e ImprimirGuiaA4.aspx (producto MERCANCIA INDUSTRIAL, contenido INSTRUMENTOS MUSICALES, piezas, valor, peso físico). El número sale en "Número de Guía asignado".
+- El mensaje no dice de quién es: el favorito recuerda para qué documento llenó y qué número había antes, para no poner uno ajeno.
+- Los egresos van en Ventas online, como en su hoja. Valor de la mercancía: se propone el total de la factura redondeado; se puede cambiar.
+- Se probó en una copia, con recarga completa y sin recarga. Falta la página real.

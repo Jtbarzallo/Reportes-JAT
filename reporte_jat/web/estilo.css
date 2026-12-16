@@ -70,7 +70,7 @@ textarea{min-height:84px;resize:vertical}
 .aviso-caja.verde{background:var(--menta);border-color:var(--verde)}
 .his{border-top:1px solid var(--linea);padding:9px 0}
 #avisos{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:8px;align-items:center;width:min(640px,94vw)}
-#avisos div{background:var(--azul);color:#fff;font-weight:700;border-radius:10px;padding:13px 22px;font-size:1.06rem;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+#avisos div{white-space:pre-line;background:var(--azul);color:#fff;font-weight:700;border-radius:10px;padding:13px 22px;font-size:1.06rem;box-shadow:0 4px 18px rgba(0,0,0,.35)}
 #avisos div.mal{background:var(--rojo)}#avisos div.bien{background:var(--verde)}
 .entrar{max-width:430px;margin:9vh auto;border:2px solid var(--linea);border-radius:14px;padding:30px}
 .entrar h1{color:var(--azul);margin:0 0 14px}.entrar label{display:block;font-weight:700;margin-top:14px}.entrar input{width:100%}.entrar button{width:100%;margin-top:22px;font-size:1.1rem}
@@ -110,3 +110,4 @@ select.campo{max-width:270px}.dos select.campo{max-width:none}
 .hoja td:has(.editor){padding:0}.editor{display:block;width:100%;border:3px solid #107C41;outline:0;padding:4px 6px;font-weight:700;background:#fff;color:#000;resize:none;overflow:hidden;min-height:38px;font-size:1.02rem}
 .punto{display:block;margin-bottom:4px}.punto i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 main:has(.hoja){padding-bottom:8px}.hoja .lazo.sec{overflow:visible}
+.hoja td.fijo{vertical-align:top;padding-top:8px}

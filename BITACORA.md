@@ -48,3 +48,7 @@
 - "No funciona, debe funcionar igual que en Excel". Las facturas sí se registraban (6007 a 6011), pero el filtro "Enviadas hoy" escondía las que no tenían guía.
 - Se rehízo el flujo como su hoja: pegar en Tabla facturas, ver saltos, llenar en Reporte de facturación. Se guarda directo, sin pantalla previa, salvo que no se entienda lo pegado.
 - Falta confirmar el pegado con la página real de OneView en su PC.
+
+## 16 dic 2026: v1.5.0
+- "No puedo registrar las series de teclados". En la factura de papel anota la serie sin el 21 (YHGL04032) y el programa exigía la serie completa; además la casilla del Reporte no dejaba escribir.
+- Probado con una factura real de 7 teclados: las 7 series existen en su Excel, estaban libres y entran escribiéndolas como en el papel.

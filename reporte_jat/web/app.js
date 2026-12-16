@@ -27,6 +27,7 @@ const muestra = (c, v) => v == null || v === "" ? "" : c.tipo === "fecha" ? fech
 
 function avisar(t, tipo = "") {
   const d = h("div", {}, t); if (tipo) d.className = tipo;
+  if (tipo === "bien") document.querySelectorAll("#avisos .bien").forEach(x => x.remove());      // uno a la vez
   $("#avisos").append(d); setTimeout(() => d.remove(), tipo === "mal" ? 8000 : 3000);
 }
 
@@ -74,7 +75,7 @@ async function mostrar() {
   if (!E.yo) return;
   cerrarFicha(true);
   const v = location.hash.slice(1) || "reporte";
-  E.vista = VISTAS()[v] ? v : "reporte"; E.desde = v === "reporte" || !VISTAS()[v] ? "fin" : 0;
+  E.vista = VISTAS()[v] ? v : "reporte"; E.alFin = false; E.desde = v === "reporte" || v === "series" || !VISTAS()[v] ? "fin" : 0;
   marco();
   if (E.info.vacio && (E.vista === "reporte" || E.vista === "facturas")) return pintarVacio();
   await ({facturas: pintarFacturas, reporte: pintarReporte, guias: pintarGuias, historial: pintarHistorial, ajustes: pintarAjustes, oneview: pintarOneView}[E.vista] || pintarSeccion)();
@@ -108,7 +109,7 @@ async function cargarReporte() {
   const f = E.rep, turno = E.turno = (E.turno || 0) + 1;
   const d = await pedir("reporte?" + new URLSearchParams({...f, filtro: f.filtro === "todas" ? "" : f.filtro, orden: "excel", desde: E.desde}));
   if (turno !== E.turno || E.vista !== "reporte" || !$("#caja")) return;
-  const alFinal = E.desde === "fin"; E.desde = d.desde; E.version = d.version; E.filas = d.filas;
+  const alFinal = E.desde === "fin" && !E.quieto; E.desde = d.desde; E.alFin = d.desde + d.filas.length >= d.total; E.version = d.version; E.filas = d.filas;
   llenar($("#chips"), ...Object.entries(FILTROS).map(([k, t]) => h("button.chip" + (k === "revisar" && d.cuenta[k] ? ".ojo" : ""), {"aria-pressed": String(f.filtro === k), onclick: hacer(() => { f.filtro = k; E.desde = "fin"; return cargarReporte(); })}, `${t}: ${d.cuenta[k]}`)));
   rejilla($("#caja"), COL_REPORTE, d.filas, "despachos", alFinal, "No hay facturas con esa búsqueda");
   paginas(d.total, `${NUM.format(d.total)} facturas · ${NUM.format(d.kilos)} kg`, cargarReporte);
@@ -119,7 +120,7 @@ const COL_REPORTE = [
   {id: "fecha_guia", t: "Fecha de comprobante", w: 122, fijo: 1, e: 1, ver: r => r.fecha_guia ? h("b", {}, fecha(r.fecha_guia)) : h("span", {title: "Fecha de la factura. Al poner la guía cambia sola"}, fecha(r.fecha))},
   {id: "sec", t: "Secuencial", w: 262, fijo: 1, ver: r => h("button.lazo.sec", {tabIndex: -1, title: "Abrir la ficha", onclick: () => abrirLinea(r.id)}, r.secuencial)},
   {id: "cliente", t: "Razón social", w: 230, fijo: 1, ver: r => h("b", {}, r.cliente || "SIN NOMBRE")},
-  {id: "series", t: "SERIES YAMAHA", w: 190, c: "rojo", ver: r => r.series.map(s => punto(`${s.teclado || ""}: ${s.serie || ""}`, {"PSR-E583": "#1D6FD8", "PSR-E483": "#12A150"}[s.teclado] || "#0B2545"))},
+  {id: "series", t: "SERIES YAMAHA", w: 250, e: 1, abre: (r, t) => fichaSeries(r.id, t, null, r), pega: (r, t) => ponerSeries(r.id, {serie: t}), c: "rojo", ver: r => r.series.map(s => punto(`${s.teclado || ""}: ${s.serie || ""}`, {"PSR-E583": "#1D6FD8", "PSR-E483": "#12A150"}[s.teclado] || "#0B2545"))},
   {id: "avisos", t: "ALERTAS", w: 210, ver: r => [r.avisos.map(a => h("span.avi", {}, a)), r.no_coincide && h("span.avi", {}, "La guía parece de " + r.no_coincide)]},
   {id: "observaciones", t: "OBSERVACIONES", w: 270, e: 1, largo: 1, c: "cielo", ver: r => r.observaciones || ""},
   {id: "lugares", t: "DIRECCIONES MÚLTIPLES", w: 300, ver: r => r.lugares.map((l, i) => punto(`${l.direccion} — Ciudad: ${l.ciudad}`, ["#1D6FD8", "#12A150", "#E07B00", "#7A3DB8"][i % 4]))},
@@ -158,7 +159,7 @@ function ajustar() {
 }
 addEventListener("resize", ajustar);
 function filaHoja(r, i) {
-  return h("tr" + (r.anulada || r.evento === "ANULADO" ? ".anulada" : "") + (E.nuevas?.has(r.factura_id ?? r.id) ? ".nueva" : ""), {}, G.cols.map((c, j) =>
+  return h("tr" + (r.anulada || r.evento === "ANULADO" ? ".anulada" : "") + ((G.tabla === "series" ? E.nuevasS?.has(r.id) : E.nuevas?.has(r.factura_id ?? r.id)) ? ".nueva" : ""), {}, G.cols.map((c, j) =>
     h("td", {class: [c.fijo && "fijo", c.c && "c-" + c.c, c.n && "n", c.e && !E.yo.solo_ver && "escribe", c.cl?.(r)].filter(Boolean).join(" ") || null, style: c.fijo ? `left:${c.x}px` : null, tabIndex: -1, "data-f": i, "data-c": j}, c.ver(r))));
 }
 const casa = (f, c) => G.caja.querySelector(`td[data-f="${f}"][data-c="${c}"]`);
@@ -169,12 +170,14 @@ function elegir(f, c, quieto) {
   td.focus({preventScroll: true}); if (!quieto) td.scrollIntoView({block: "nearest", inline: G.cols[c].fijo ? "nearest" : "nearest"});
 }
 const puedo = c => c.e && !E.yo.solo_ver;
-const textoDe = (r, c) => c.id === "fecha_guia" || c.id === "fecha" ? fecha(r[c.id]) : c.id === "sec" ? r.secuencial : c.n ? num(r[c.id]) : c.e ? r[c.id] ?? "" : r[c.id + "_f"] ?? (typeof r[c.id] === "object" ? "" : r[c.id] ?? "");
+const textoDe = (r, c) => c.id === "fecha_guia" || c.id === "fecha" || c.d ? fecha(r[c.id]) : c.id === "sec" ? r.secuencial : c.n ? num(r[c.id]) : c.e ? r[c.id] ?? "" : r[c.id + "_f"] ?? (typeof r[c.id] === "object" ? "" : r[c.id] ?? "");
 const visible = (r, c) => textoDe(r, c) || (r[c.id + "_f"] != null ? num(r[c.id + "_f"]) : "");
 
 async function escribir(f, c, valor, sinPila) {
   const r = G.filas[f], col = G.cols[c], tabla = G.tabla, antes = r[col.id] ?? null;
+  if (col.pega) return String(valor).trim() ? !!(await col.pega(r, String(valor))) : true;
   if (String(valor).trim() === String(textoDe(r, col)).trim()) return true;
+  if (r.nueva) return escribirNueva(f, r, col, String(valor).trim());
   const pintar = cl => { if (G.filas[f] !== r) return; const tr = casa(f, 0)?.closest("tr"), foco = document.activeElement?.closest?.("td"), n = filaHoja(r, f); if (!tr) return;
     [...tr.cells].forEach((td, j) => { if (td.querySelector(".editor")) return; td.className = n.cells[j].className; td.replaceChildren(...n.cells[j].childNodes); });
     if (cl) { const td = tr.cells[c]; td.classList.add(cl); setTimeout(() => td.classList.remove(cl), 1600); } if (foco && tr.contains(foco)) foco.focus({preventScroll: true}); };
@@ -190,6 +193,7 @@ async function escribir(f, c, valor, sinPila) {
 function editar(letra) {
   const td = casa(G.f, G.c), col = G.cols[G.c], r = G.filas[G.f], f = G.f, c = G.c; if (!td) return;
   if (!puedo(col)) { avisar(E.yo.solo_ver ? "Tu usuario es solo para ver" : col.id === "cliente" || G.tabla === "facturas" ? "Esta casilla viene de OneView" : "Esta casilla se calcula sola"); return; }
+  if (col.abre) return col.abre(r, letra);
   const a = h("textarea.editor", {rows: 1, "aria-label": col.t}); a.value = letra ?? textoDe(r, col); let listo = false;
   const crecer = () => { a.style.height = "auto"; a.style.height = Math.max(td.clientHeight, a.scrollHeight) + "px"; };
   const acabar = (guardar, df, dc) => { if (listo) return; listo = true; const v = a.value; td.replaceChildren(...[col.ver(r)].flat(9).filter(x => x != null && x !== false)); if (guardar) escribir(f, c, v); if (df != null) elegir(f + df, c + dc); };
@@ -214,7 +218,7 @@ addEventListener("keydown", hacer(async e => {
   else if (e.ctrlKey || e.metaKey) { if (e.key.toLowerCase() === "z") { e.preventDefault(); await deshacerHoja(); } else if (e.key === "End") elegir(G.filas.length - 1, G.c); else if (e.key === "Home") elegir(0, G.c); }
   else if (p) { e.preventDefault(); elegir(G.f + p[0], G.c + p[1]); }
   else if (e.key === "F2") { e.preventDefault(); editar(); }
-  else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); if (puedo(G.cols[G.c])) await escribir(G.f, G.c, ""); }
+  else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); if (G.cols[G.c].abre) editar(); else if (puedo(G.cols[G.c])) await escribir(G.f, G.c, ""); }
   else if (e.key.length === 1 && !e.altKey) { e.preventDefault(); editar(e.key); }
 }));
 async function deshacerHoja() {
@@ -234,10 +238,12 @@ function delPortapapeles(e) {
 }
 const sonFacturas = f => f.some(l => l.length > 3 || l.join(" ").length > 60) && /[A-Z]{2,4}-\d{3}-\d{3}/.test(f.flat().join(" "));
 addEventListener("paste", hacer(async e => {
-  if (!E.yo || E.yo.solo_ver || /INPUT|TEXTAREA/.test(document.activeElement?.tagName) || !$("#ficha").hidden || !["reporte", "facturas"].includes(E.vista)) return;
+  if (!E.yo || E.yo.solo_ver || /INPUT|TEXTAREA/.test(document.activeElement?.tagName) || !$("#ficha").hidden || !["reporte", "facturas", "series"].includes(E.vista)) return;
   e.preventDefault();
   const f = delPortapapeles(e);
-  if (sonFacturas(f) || E.vista === "facturas") return registrar({filas: f});
+  if (E.vista === "series" && (!enHoja() || G.filas[G.f]?.nueva)) return pegarSeries(f);
+  if (E.vista === "reporte" && enHoja() && G.cols[G.c].pega && !sonFacturas(f)) return escribir(G.f, G.c, f.flat().join("\n"));
+  if (E.vista !== "series" && sonFacturas(f) || E.vista === "facturas") return registrar({filas: f});
   if (!enHoja()) return avisar("Primero toca la casilla donde quieres pegar");
   const f0 = G.f, c0 = G.c; let n = 0, no = 0;
   for (let i = 0; i < f.length && f0 + i < G.filas.length; i++) for (let j = 0; j < f[i].length && c0 + j < G.cols.length; j++) {
@@ -264,7 +270,7 @@ async function pintarFacturas() {
 async function cargarFacturas() {
   const turno = E.turno = (E.turno || 0) + 1, d = await pedir("facturas?" + new URLSearchParams({...E.tf, desde: E.desde}));
   if (turno !== E.turno || E.vista !== "facturas" || !$("#caja")) return;
-  const alFinal = E.desde === "fin"; E.desde = d.desde; E.version = d.version;
+  const alFinal = E.desde === "fin" && !E.quieto; E.desde = d.desde; E.alFin = d.desde + d.filas.length >= d.total; E.version = d.version;
   const corto = s => s.slice(-9).replace(/^0+/, "");
   llenar($("#saltos"), d.ultima && h("div.aviso-caja" + (d.recientes ? ".rojo" : ".verde"), {style: "margin:0 0 12px"}, "Última factura: " + d.ultima + (d.recientes ? `. Faltan ${d.recientes}: ` + d.saltos.slice(0, d.recientes).map(corto).join(", ") : ". Sin saltos en las últimas 300"),
     d.saltos.length > d.recientes && h("details", {style: "font-weight:500", ontoggle: ajustar}, h("summary", {style: "padding-top:6px"}, `Saltos antiguos: ${d.saltos.length - d.recientes}`), d.saltos.slice(d.recientes, 400).map(corto).join(", "))));
@@ -309,11 +315,12 @@ function cerrarFicha(callado) {
   const a = $("#ficha"); if (a.hidden) return;
   if (a.contains(document.activeElement)) document.activeElement.blur();
   a.hidden = $("#velo").hidden = true; a.replaceChildren();
-  if (!callado) setTimeout(hacer(recargar), 150);
+  if (!callado) setTimeout(hacer(async () => { await recargar(); if (document.activeElement === document.body && G.caja?.isConnected && casa(G.f, G.c)) elegir(G.f, G.c); }), 150);
 }
 $("#velo").onclick = () => cerrarFicha();
 addEventListener("keydown", e => { if (e.key === "Escape" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) cerrarFicha(); });
-const recargar = () => E.vista === "facturas" ? cargarFacturas() : E.vista === "reporte" ? (E.info.vacio ? null : cargarReporte()) : E.info.secciones[E.vista] ? cargarSeccion() : null;
+const recargar = async () => { E.quieto = !!E.alFin; if (E.alFin) E.desde = "fin"; try { await recargar_(); } finally { E.quieto = false; } };
+const recargar_ = () => E.vista === "facturas" ? cargarFacturas() : E.vista === "reporte" ? (E.info.vacio ? null : cargarReporte()) : E.info.secciones[E.vista] ? cargarSeccion() : null;
 function abrir(...x) { const a = $("#ficha"), y = a.hidden ? 0 : a.scrollTop; llenar(a, x); a.hidden = $("#velo").hidden = false; a.scrollTop = y; }
 const cabeza = (t, s) => h("div.cab", {}, h("div", {}, s && h("span.sec", {}, s), h("strong", {}, t)), h("button.b", {onclick: () => cerrarFicha()}, "Cerrar"));
 
@@ -339,7 +346,6 @@ const abrirLinea = hacer(async id => {
     for (const [c, v] of [["direccion", l.direccion], ["ciudad", l.ciudad]]) await pedir("cambiar", {tabla: "despachos", id, campo: c, valor: v, antes: r[c]});
     avisar("Dirección cambiada", "bien"); await luego();
   });
-  const serie = h("input.campo", {placeholder: "Escribe o escanea la serie", style: "flex:1", "aria-label": "Serie"});
   const C = {tipo: "texto", id: "cliente", titulo: "Nombre del cliente"};
   abrir(cabeza(r.cliente || "SIN NOMBRE", r.secuencial + (r.guias > 1 ? ` · ${r.guias} guías` : "")),
     r.avisos.length > 0 && h("div.aviso-caja", {}, r.avisos.join("\n")),
@@ -356,7 +362,7 @@ const abrirLinea = hacer(async id => {
     })],
     h("h3", {}, "Series Yamaha"),
     r.series.map(s => h("div.lugar", {}, h("div", {}, `${s.teclado || ""}: ${s.serie || ""}`), puede && h("button.b.chico.rojo", {onclick: ocupado(async () => { if (confirm(`¿Quitar la serie ${s.serie} de esta factura? Quedará libre otra vez.`)) { await pedir("serie/quitar", {id: s.id}); await luego(); } })}, "Quitar"))),
-    puede && h("form.fila", {onsubmit: hacer(async e => { e.preventDefault(); if (!serie.value.trim()) return; await pedir("serie/poner", {id, serie: serie.value}); avisar("Serie agregada", "bien"); await luego(); })}, serie, h("button.b", {}, "Agregar serie")),
+    puede && h("button.b.oro", {onclick: () => fichaSeries(id)}, "Agregar series"),
     h("h3", {}, "Factura"),
     h("div.datos", {}, [["Fecha", fecha(r.fecha)], ["Agente", r.agente], ["Evento", r.evento], ["Subtotal", dinero(r.subtotal)], ["Impuesto", dinero(r.impuesto)], ["Total", dinero(r.total)], ["Cancelado", dinero(r.cancelado)], ["Saldo", dinero(r.saldo)], ["No.", r.no]].map(([t, v]) => h("div", {}, h("span", {}, t), h("b", {}, v || "—")))),
     h("div.dos", {}, h("div.ancho", {}, casilla("facturas", r, C, {id: r.factura_id, luego, ayuda: "De este nombre salen la dirección y las alertas"}))),
@@ -365,8 +371,99 @@ const abrirLinea = hacer(async id => {
     h("h3", {}, "Cambios"), hi.filas.length ? hi.filas.map(x => lineaHistorial(x, luego)) : h("div", {}, "Todavía no hay cambios."));
 });
 
+// ------------------------------------------------------ series de teclados
+// Panel para poner series a una factura: basta lo que se anota en el papel (YHGL04032) o escanear.
+function dijo(p) { avisar(p.map(x => `${x.teclado || ""}: ${x.serie}`).join("\n"), "bien"); }
+async function ponerSeries(id, datos) {
+  const d = await pedir("serie/poner", {id, ...datos});
+  const i = G.tabla === "despachos" ? G.filas?.findIndex(r => r.id === id) : -1;
+  if (i >= 0) Object.assign(G.filas[i], d.fila);
+  if (d.puestas.length && $("#ficha").hidden) dijo(d.puestas);
+  if (d.varias.length || d.ocupadas.length || d.faltan.length || !$("#ficha").hidden) await fichaSeries(id, $("#serie-caja")?.value || "", d, d.fila); else await recargar();
+  return true;
+}
+const fichaSeries = hacer(async (id, letra = "", pend, dada) => {
+  // Con la fila en mano se abre al instante: la pistola escribe más rápido que cualquier consulta.
+  const r = dada || await pedir("linea?id=" + id), puede = !E.yo.solo_ver, otra = d => hacer(() => ponerSeries(id, d));
+  let turno = 0, filas = [];
+  const lista = h("div", {}), mirar = hacer(async () => {
+    const t = caja.value.trim(), n = ++turno;
+    const d = t.length > 2 && !/\s/.test(t) ? await pedir("serie/buscar?" + new URLSearchParams({texto: t})) : {filas: []};
+    if (n !== turno) return; filas = d.filas;
+    llenar(lista, filas.map(s => h("div.lugar", {}, h("div", {}, h("b", {style: "font-size:1.15rem"}, s.serie), `\n${s.teclado || ""}` + (s.factura || s.cliente ? ` · ya salió en ${s.factura || ""} ${s.cliente || ""}` : " · libre")),
+      !(s.factura || s.cliente) && h("button.b.oro", {type: "button", onclick: otra({serie_id: s.id})}, "Agregar"))));
+  });
+  const caja = h("input.campo", {id: "serie-caja", value: letra, placeholder: "Por ejemplo: YHGL04032", "aria-label": "Serie", autocomplete: "off", style: "flex:1;font-size:1.3rem;font-weight:700", oninput: () => { clearTimeout(E.ts); E.ts = setTimeout(mirar, 120); },
+    onpaste: e => { const t = e.clipboardData.getData("text/plain").trim(); if (/[\n\t]/.test(t)) { e.preventDefault(); otra({serie: t})(); } }});
+  const tec = {};
+  abrir(cabeza(r.cliente || "SIN NOMBRE", r.secuencial),
+    puede && [h("h3", {}, "Agregar"), h("form.fila", {onsubmit: e => { e.preventDefault(); const t = caja.value.trim(); if (!t) return; caja.value = ""; turno++; clearTimeout(E.ts); llenar(lista); otra({serie: t})(); }}, caja, h("button.b.oro", {}, "Agregar")),
+      h("div.ayuda", {}, "Escribe la serie como la anotas en la factura, o escanéala. Presiona Enter y sigue con la otra."), lista],
+    h("h3", {}, "Series de esta factura: " + r.series.length),
+    r.series.map(s => h("div.lugar.usa", {}, h("div", {}, h("b", {style: "font-size:1.15rem"}, s.serie || ""), "\n" + (s.teclado || "")), puede && h("button.b.chico.rojo", {onclick: ocupado(async () => { await pedir("serie/quitar", {id: s.id}); avisar(`${s.serie} quedó libre otra vez`); await fichaSeries(id); })}, "Quitar"))),
+    pend?.varias.map(v => [h("div.aviso-caja", {}, `Hay ${v.opciones.length} series que terminan en ${v.serie}. Elige la correcta:`), v.opciones.map(s => h("div.lugar", {}, h("div", {}, h("b", {}, s.serie), "\n" + (s.teclado || "")), h("button.b.oro", {onclick: otra({serie_id: s.id})}, "Agregar")))]),
+    pend?.ocupadas.map(o => h("div.aviso-caja.rojo", {}, `La serie ${o.completa} (${o.teclado || ""}) ya salió en ${o.factura || "otra entrega"}${o.cliente ? ", " + o.cliente : ""}${o.envio ? ", el " + fecha(o.envio) : ""}.`, h("div", {style: "margin-top:8px"}, h("button.b.chico", {onclick: otra({serie_id: o.id, mover: true})}, "Pasarla a esta factura")))),
+    pend?.faltan.map(s => h("form.aviso-caja.rojo", {onsubmit: e => { e.preventDefault(); if (tec[s]?.value.trim()) otra({serie: s, teclado: tec[s].value})(); }}, `La serie ${s} no está registrada. Revisa si está bien escrita. Si es un teclado nuevo, escribe el modelo:`,
+      h("div.fila", {style: "margin-top:8px"}, tec[s] = h("input.campo", {placeholder: "Por ejemplo: PSR-E483", "aria-label": "Modelo del teclado"}), h("button.b", {}, "Registrar y agregar")))));
+  caja.focus(); caja.setSelectionRange(99, 99); if (letra) mirar();
+});
+
+// La hoja SERIES YAMAHA, con sus columnas y una fila vacía al final para ingresar teclados.
+const COL_SERIES = [
+  {id: "eljuri", t: "JUAN ELJURI FACTURA No", w: 190}, {id: "ingreso", t: "FECHA INGRESO", w: 125, d: 1}, {id: "teclado", t: "TECLADO", w: 160}, {id: "serie", t: "SERIE ALFABÉTICA", w: 215},
+  {id: "numero", t: "SERIE NUMÉRICA", w: 105}, {id: "envio", t: "FECHA DE ENVÍO", w: 125, d: 1}, {id: "factura", t: "FACTURA", w: 265}, {id: "numero_factura", t: "NÚMERO SERIE FACTURA", w: 120},
+  {id: "cliente", t: "NOMBRE CLIENTE", w: 320}, {id: "bodega", t: "BODEGA QUE TRANSFIERE", w: 180},
+].map(c => ({...c, e: 1, ver: r => r.nueva && !r[c.id] && c.id === "serie" ? h("span", {style: "color:#555"}, "Escanea aquí") : c.id === "serie" || c.id === "teclado" ? h("b", {}, r[c.id] || "") : c.d ? fecha(r[c.id]) : r[c.id] || ""}));
+const hoyISO = () => new Date().toLocaleDateString("sv");
+async function pintarSeries() {
+  const f = E.sec.series ||= {texto: "", filtro: ""}; E.filaNueva ||= {nueva: 1, ingreso: hoyISO()}; E.desde = "fin";
+  const b = h("input.campo.buscar", {type: "search", value: f.texto, placeholder: "Buscar serie, teclado, factura o cliente…", "aria-label": "Buscar", oninput: e => { f.texto = e.target.value; clearTimeout(E.t); E.t = setTimeout(hacer(() => { E.desde = "fin"; return cargarSeries(); }), 250); }});
+  llenar($("main"), h("div.fila", {}, b, h("button.chip", {id: "libres", "aria-pressed": String(!!f.filtro), onclick: hacer(e => { f.filtro = f.filtro ? "" : "libres"; e.target.setAttribute("aria-pressed", String(!!f.filtro)); E.desde = "fin"; return cargarSeries(); })}, "Solo sin factura"),
+    !E.yo.solo_ver && h("button.b.oro", {onclick: hacer(async () => { f.texto = f.filtro = b.value = ""; $("#libres").setAttribute("aria-pressed", "false"); E.desde = "fin"; await cargarSeries(); elegir(G.filas.length - 1, E.filaNueva.teclado ? 3 : 2); })}, "Ingresar teclados nuevos")),
+    !E.yo.solo_ver && h("div.ayuda", {style: "margin:0 0 10px;font-weight:600"}, "Para ingresar: en la última fila escribe el TECLADO y escanea las series una tras otra, o pega las filas con Ctrl + V. Para entregar: escribe el número de factura (31628) en FACTURA."),
+    h("div.caja", {id: "caja", tabIndex: -1}), h("div.pie", {id: "pie"}));
+  await cargarSeries();
+}
+async function cargarSeries() {
+  const f = E.sec.series, turno = E.turno = (E.turno || 0) + 1, d = await pedir("lista?" + new URLSearchParams({tabla: "series", ...f, orden: "excel", desde: E.desde}));
+  if (turno !== E.turno || E.vista !== "series" || !$("#caja")) return;
+  if ($("#caja .editor")) return;              // no interrumpir a quien escribe; se refresca después
+  const alFinal = E.desde === "fin" && !E.quieto; E.desde = d.desde; E.version = d.version; E.alFin = d.desde + d.filas.length >= d.total;
+  if (E.alFin && !f.texto && !f.filtro && !E.yo.solo_ver) d.filas.push(E.filaNueva);
+  rejilla($("#caja"), COL_SERIES, d.filas, "series", alFinal, "No hay series con esa búsqueda");
+  paginas(d.total, NUM.format(d.total) + " series", cargarSeries);
+}
+// La fila vacía: al tener teclado y serie se registra y queda lista para la siguiente, con el mismo teclado.
+async function escribirNueva(f, r, col, v) {
+  r[col.id] = (col.id === "teclado" ? v.toUpperCase() : v) || null;
+  const lista = r.teclado && r.serie, dato = {...r};
+  if (lista) { r.serie = null; r.factura = r.cliente = r.envio = r.numero_factura = r.bodega = null; r.numero = /^\d+$/.test(r.numero || "") ? String(+r.numero + 1) : r.numero; }
+  const tr = casa(f, 0)?.closest("tr"), n = filaHoja(r, f); if (tr) [...tr.cells].forEach((td, j) => td.replaceChildren(...n.cells[j].childNodes));
+  if (!lista) { if (r.serie) avisar("Falta el TECLADO. Escríbelo en esta fila", "mal"); return true; }
+  return guardarSeries([dato]);
+}
+async function guardarSeries(filas) {
+  const d = await pedir("serie/crear", {filas});
+  E.nuevasS = new Set([...(E.nuevasS || []), ...d.ids]);
+  if (d.ids.length) avisar(d.ids.length === 1 ? `Registrada: ${filas[0].teclado} ${filas[0].serie}` : `${d.ids.length} series registradas`, "bien");
+  if (d.repetidas.length) avisar(d.repetidas.slice(0, 5).join("\n") + (d.repetidas.length > 5 ? `\ny ${d.repetidas.length - 5} más` : ""), "mal");
+  if (d.mal.length) avisar(d.mal.slice(0, 5).join("\n"), "mal");
+  if (d.teclados_nuevos.length) avisar("Teclado nuevo: " + d.teclados_nuevos.join(", ") + ". Revisa que esté bien escrito");
+  if (E.vista === "series") { E.desde = "fin"; await cargarSeries(); }
+  return d.ids.length > 0;
+}
+async function pegarSeries(f) {
+  f = f.filter(l => l.some(x => x.trim()) && !l.some(x => /^SERIE ALFAB/i.test(x.trim())));
+  const ancho = Math.max(0, ...f.map(l => l.length)), c0 = ancho >= 8 ? 0 : enHoja() ? G.c : ancho === 1 ? 3 : 0;
+  const filas = f.map((l, i) => { const x = {...E.filaNueva}; delete x.nueva; if (ancho === 1 && /^\d+$/.test(x.numero || "")) x.numero = String(+x.numero + i); l.forEach((v, j) => { if (COL_SERIES[c0 + j] && v.trim()) x[COL_SERIES[c0 + j].id] = v.trim(); }); return x; });
+  if (!filas.some(x => x.serie)) { if (filas.length === 1) { Object.assign(E.filaNueva, filas[0]); return cargarSeries(); } return avisar("No encontré la columna de series. Toca la primera casilla de la última fila y pega otra vez", "mal"); }
+  if (filas.some(x => x.serie && !x.teclado)) return avisar("Primero escribe el TECLADO en la última fila y vuelve a pegar las series", "mal");
+  return guardarSeries(filas.filter(x => x.serie));
+}
+
 // ------------------------------------------------------------- secciones
 async function pintarSeccion() {
+  if (E.vista === "series") return pintarSeries();
   const v = E.vista, s = E.info.secciones[v], f = E.sec[v] ||= {texto: "", filtro: ""};
   const b = h("input.campo.buscar", {type: "search", value: f.texto, placeholder: "Buscar en " + s.titulo + "…", "aria-label": "Buscar",
     oninput: e => { f.texto = e.target.value; clearTimeout(E.t); E.t = setTimeout(hacer(() => { E.desde = 0; return cargarSeccion(); }), 250); }});
@@ -375,6 +472,7 @@ async function pintarSeccion() {
   await cargarSeccion();
 }
 async function cargarSeccion() {
+  if (E.vista === "series") return cargarSeries();
   const v = E.vista, s = E.info.secciones[v], f = E.sec[v], cs = s.campos.filter(c => c.lista), turno = E.turno = (E.turno || 0) + 1;
   const d = await pedir("lista?" + new URLSearchParams({tabla: v, ...f, desde: E.desde}));
   if (turno !== E.turno || E.vista !== v || !$("#caja")) return;

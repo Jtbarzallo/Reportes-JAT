@@ -223,6 +223,8 @@ class Base:
         return i
 
     def _serie_repetida(self, con, serie, id):
+        if not any(x.isdigit() for x in serie or ""):              # las antiguas (YBUO 3214) comparten letras y se distinguen por el número
+            return
         r = con.execute("SELECT factura FROM series WHERE serie=? COLLATE NOCASE AND id<>?", (serie, id or 0)).fetchone()
         if r:
             raise Invalido(f"La serie {serie} ya está registrada" + (f" en {r[0]}" if r[0] else ""))
@@ -294,7 +296,7 @@ class Base:
             con.execute("UPDATE historial SET deshecho=1 WHERE id=?", (hid,))
 
     # ------------------------------------------------------------- listas
-    def lista(self, tabla, texto="", desde=0, cuantas=100, filtro=""):
+    def lista(self, tabla, texto="", desde=0, cuantas=100, filtro="", excel=False):
         donde, a = [], []
         for p in reglas.busca(texto).split():
             donde.append("instr(busca, ?) > 0"); a.append(p)
@@ -302,7 +304,9 @@ class Base:
             donde.append("(factura IS NULL OR factura='')")
         w = " WHERE " + " AND ".join(donde) if donde else ""
         total = self.q(f"SELECT COUNT(*) n FROM {tabla}{w}", *a)[0]["n"]
-        return total, self.q(f"SELECT * FROM {tabla}{w} ORDER BY {SECCIONES[tabla]['orden']} LIMIT ? OFFSET ?", *a, cuantas, desde)
+        if desde < 0:                         # la última página
+            desde = max(0, total - cuantas)
+        return total, self.q(f"SELECT * FROM {tabla}{w} ORDER BY {'id' if excel else SECCIONES[tabla]['orden']} LIMIT ? OFFSET ?", *a, cuantas, desde)
 
     # ------------------------------------------------------------ usuarios
     @staticmethod

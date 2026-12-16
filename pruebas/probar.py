@@ -169,7 +169,7 @@ ok("solo ver no cambia", R("Leo", "/api/cambiar", {"tabla": "despachos", "id": f
 ok("compañero no entra a ajustes", all(R("Ana", r, c)[0] == 403 for r, c in (("/api/ajustes", None), ("/api/usuario", {"nombre": "x", "clave": "9999"}), ("/api/restaurar", {"nombre": "x"}), ("/api/usuario/quitar", {"id": 1}), ("/api/excel/importar", {"a": 1}))))
 ok("no cambia el total", ped("/api/cambiar", {"tabla": "facturas", "id": 1, "campo": "total", "valor": "1"})[0] == 400); ok("tabla inventada", ped("/api/cambiar", {"tabla": "usuarios", "id": 1, "campo": "nombre", "valor": "x"})[0] == 400 and ped("/api/lista?tabla=usuarios")[0] == 404)
 ok("pedidos rotos", all(ped(*x)[0] in (400, 404) for x in (("/api/cambiar", {}), ("/api/linea?id=z",), ("/api/linea?id=999",), ("/api/nada",), ("/api/reporte?desde=x",), ("/api/oneview/comparar", {})))); ok("cuerpo roto", ped("/api/cambiar", crudo=b"{{{")[0] == 400)
-ok("serie a factura", ped("/api/serie/poner", {"id": f4["id"], "serie": "s002"})[0] == 200 and ped(f"/api/linea?id={f4['id']}")[1]["series"][0]["serie"] == "S002"); ok("serie ya usada", ped("/api/serie/poner", {"id": fs[1]["id"], "serie": "S002"})[0] == 400); ok("serie que no existe", ped("/api/serie/poner", {"id": f4["id"], "serie": "NO"})[0] == 400)
+ok("serie a factura", ped("/api/serie/poner", {"id": f4["id"], "serie": "s002"})[0] == 200 and ped(f"/api/linea?id={f4['id']}")[1]["series"][0]["serie"] == "S002"); ok("serie ya usada", ped("/api/serie/poner", {"id": fs[1]["id"], "serie": "S002"})[1]["ocupadas"][0]["factura"] == f4["secuencial"]); ok("serie que no existe", ped("/api/serie/poner", {"id": f4["id"], "serie": "NO"})[1]["faltan"] == ["NO"])
 ped("/api/serie/quitar", {"id": ped(f"/api/linea?id={f4['id']}")[1]["series"][0]["id"]}); ok("serie libre otra vez", ped("/api/lista?tabla=series&filtro=libres")[1]["total"] == 1)
 ok("Excel sale", ped("/api/excel")[1][:2] == b"PK"); ok("filtro sin guía", ped("/api/reporte?filtro=sin_guia")[1]["cuenta"]["sin_guia"] == ped("/api/reporte?filtro=sin_guia")[1]["total"])
 pp = ped("/api/reporte?papel=1")[1]; ok("papel: todas y de vieja a nueva", len(pp["filas"]) == pp["total"] == 4 and pp["filas"][0]["secuencial"] < pp["filas"][-1]["secuencial"])
@@ -237,6 +237,24 @@ os.remove(os.path.join(gc, "FAC-000-001-101-000031778 CASA LIRA.pdf")); ok("dice
 with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE id=?", (fy,)); app.base._reporte = None
 app.base.borrar("J", "despachos", app.base.crear("J", "despachos", {"factura_id": fx}))
 with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE id=?", (fx,)); app.base._reporte = None
+# series: como se anotan en la factura de papel, sin el 21
+nu = lambda s, **k: {"teclado": "psr-e483", "serie": s, "ingreso": "2026-12-16", **k}
+cr = ped("/api/serie/crear", {"filas": [nu("21YHGL04034"), nu("21YHGL04032", numero="11"), nu("21YHGL04041"), nu("21YEGH01034"), nu("22YEGH01034"), nu("21yhgl04034"), {"serie": "SOLA"}]})[1]
+ok("ingreso de varias, repetida y sin teclado avisan", (len(cr["ids"]), len(cr["repetidas"]), len(cr["mal"]), cr["teclados_nuevos"]) == (5, 1, 1, ["PSR-E483"]), cr)
+pon_ = lambda **k: ped("/api/serie/poner", {"id": f4["id"], **k})[1]; suyas = lambda i=f4["id"]: [x["serie"] for x in ped(f"/api/linea?id={i}")[1]["series"]]
+ok("corta con guion y cero tachado", pon_(serie="- YHGLØ4Ø34")["puestas"][0]["serie"] == "21YHGL04034"); ok("O por cero", pon_(serie="yhglO4O32")["puestas"][0]["serie"] == "21YHGL04032")
+v = pon_(serie="YHGL04041\nYEGH01034"); ok("dos pegadas: una entra, la dudosa se pregunta", [x["serie"] for x in v["puestas"]] == ["21YHGL04041"] and len(v["varias"][0]["opciones"]) == 2, v)
+pon_(serie_id=v["varias"][0]["opciones"][0]["id"]); ok("las cuatro en la factura", len(suyas()) == 4 and v["fila"]["series"][-1]["serie"] == "21YHGL04041", suyas())
+fila = app.base.q("SELECT * FROM series WHERE serie='21YHGL04032'")[0]; ok("factura, cliente y envío como la hoja", (fila["factura"], fila["cliente"]) == (f4["secuencial"], app.base.linea(f4["id"])["cliente"]) and fila["envio"], fila)
+otra_ = next(x for x in fs if x["secuencial"] != f4["secuencial"]); q = ped("/api/serie/poner", {"id": otra_["id"], "serie": "YHGL04032"})[1]["ocupadas"][0]; ok("ocupada no se mueve sola", "21YHGL04032" in suyas())
+ped("/api/serie/poner", {"id": otra_["id"], "serie_id": q["id"], "mover": True}); ok("se mueve si lo pide", "21YHGL04032" in suyas(otra_["id"]) and "21YHGL04032" not in suyas())
+ok("no registrada se registra con el teclado", pon_(serie="21YXXX00001")["faltan"] == ["21YXXX00001"] and pon_(serie="21YXXX00001", teclado="psr-e583")["puestas"][0]["teclado"] == "PSR-E583")
+C_ = lambda i, v: ped("/api/cambiar", {"tabla": "series", "id": i, "campo": "factura", "valor": v, "antes": app.base.q("SELECT factura FROM series WHERE id=?", i)[0]["factura"]}); libre = cr["ids"][3]
+ok("factura que no existe", C_(libre, "987654")[0] == 400); ok("egreso queda igual", C_(libre, "EGR-000-001-110-12")[1]["fila"]["factura"] == "EGR-000-001-110-12")
+with app.base.cambio() as con: con.execute("INSERT INTO facturas(secuencial,cliente,busca) VALUES('FAC-000-001-101-000031628','DE LA FOTO','X')")
+z = C_(libre, "31628")[1]["fila"]; ok("número corto en la hoja de series", (z["factura"], z["cliente"]) == ("FAC-000-001-101-000031628", "DE LA FOTO"), z); z = C_(libre, "")[1]["fila"]; ok("vaciar la factura la deja libre", not (z["factura"] or z["cliente"] or z["envio"]))
+ok("hoja en orden con lo nuevo abajo", ped("/api/lista?tabla=series&orden=excel&desde=fin")[1]["filas"][-1]["serie"] == "21YXXX00001"); ok("solo ver no pone series", R("Leo", "/api/serie/crear", {"filas": []})[0] == 403)
+with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE cliente='DE LA FOTO'"); con.execute("DELETE FROM series WHERE id>=?", (cr["ids"][0],)); app.base._reporte = None
 # trabajar como en Excel: pegar en tabla facturas, ver saltos, deshacer
 P0 = "FAC-000-001-101-000000"; linea = lambda n, c: ["9", f"{P0}{n:03d}", "16/12/2026", c, "AG A.", "CR", "", "10.00", "0.00", "10.00", "1.50", "11.50", "0.00", "11.50", "Detalles"]
 g = ped("/api/oneview/guardar", {"filas": [linea(20, "SALTO UNO"), linea(22, "SALTO DOS")]})[1]; t = ped("/api/facturas")[1]

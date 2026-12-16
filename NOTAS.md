@@ -1,6 +1,6 @@
-Funciona como tu Excel: pegas en Tabla facturas y llenas en Reporte de facturación.
+Series de teclados.
 
-- Copia las filas en OneView y presiona Ctrl + V: quedan registradas de una vez.
-- Te dice la última factura y si falta alguna (saltos).
-- El reporte tiene las mismas columnas y colores de tu hoja, con lo nuevo abajo.
-- Flechas, Enter, Tab, F2, Supr, Ctrl + C, Ctrl + V y Ctrl + Z funcionan igual que en Excel.
+- En el Reporte, toca SERIES YAMAHA y escribe la serie como la anotas en la factura (YHGL04032), o escanéala. Enter y sigue con la otra.
+- Si ya salió en otra factura o no está registrada, te avisa y te pregunta.
+- Series Yamaha ahora es una hoja como la del Excel: en la última fila escribes el teclado y escaneas una tras otra, o pegas las filas.
+- En FACTURA basta el número corto (31628): llena el cliente y la fecha de envío.

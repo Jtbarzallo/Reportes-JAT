@@ -151,23 +151,110 @@ class App:
                 c[r["transporte_f"]] = c.get(r["transporte_f"], 0) + 1
         return sorted(c, key=lambda k: -c[k])
 
-    def poner_serie(self, quien, despacho, serie):
-        """Enlaza un teclado con la factura: escribe factura, cliente y fecha de envío en Series Yamaha."""
-        b, serie = self.base, " ".join(reglas.limpio(serie).split())
+    # ---------------------------------------------------- series de teclados
+    @staticmethod
+    def _serie(t):
+        """Como se lee en el papel: sin guiones al inicio, sin espacios y con el cero tachado como cero."""
+        return re.sub(r"\s+", "", re.sub("[ØøΦφɸ¢]", "0", reglas.limpio(t))).strip("-–—•.,;:'\"").upper()
+
+    def buscar_serie(self, texto, cuantas=12):
+        """La serie completa o su final (en la factura se anota YHGL04032 y la serie es 21YHGL04032). Primero las libres."""
+        t = self._serie(texto)
+        if len(t) < 3:
+            return []
+        formas = [t]
+        m = re.fullmatch(r"(.*?[A-Z]{3})([0-9OIL]{5})", t)          # O por 0, I o L por 1 en la parte de números
+        if m:
+            formas.append(m[1] + m[2].translate(str.maketrans("OIL", "011")))
+        for x in dict.fromkeys(formas):
+            f = self.base.q("SELECT id, teclado, serie, numero, factura, cliente, envio, UPPER(REPLACE(serie,' ','')) s FROM series "
+                            "WHERE serie IS NOT NULL AND (substr(UPPER(REPLACE(serie,' ','')), ?)=? OR UPPER(serie)||COALESCE(numero,'')=?) ORDER BY id DESC LIMIT 400", -len(x), x, x)
+            if f:
+                exacta = [y for y in f if y["s"] == x or (y["serie"] + (y["numero"] or "")).upper() == x and len(y["s"]) < 6]
+                f = exacta or f
+                f.sort(key=lambda y: bool(y["factura"] or y["cliente"]))
+                return f[:cuantas]
+        return []
+
+    def _enlazar(self, quien, id, sec):
+        """Escribe factura, cliente y fecha de envío, como en la hoja SERIES YAMAHA."""
+        b = self.base
+        f = b.q("SELECT f.cliente, (SELECT MAX(fecha_guia) FROM despachos WHERE factura_id=f.id) g FROM facturas f WHERE secuencial=?", sec)
+        b.cambiar(quien, "series", id, "factura", sec)
+        if f:
+            b.cambiar(quien, "series", id, "cliente", f[0]["cliente"])
+            b.cambiar(quien, "series", id, "envio", f[0]["g"] or dt.date.today().isoformat())
+
+    def poner_serie(self, quien, despacho, texto, id=None, mover=False, teclado=None):
+        """Una o varias series a la vez. Lo que no se puede poner solo, se devuelve para preguntar."""
+        b, sal = self.base, {"puestas": [], "varias": [], "ocupadas": [], "faltan": []}
         with b.candado:
             r = b.linea(despacho)
             if not r:
                 raise Invalido("Esa factura ya no existe")
-            s = b.q("SELECT * FROM series WHERE serie=? COLLATE NOCASE ORDER BY id DESC", serie)
-            if not s:
-                raise Invalido(f"La serie {serie} no está en Series Yamaha. Regístrala ahí primero")
-            libre = [x for x in s if not x["factura"]]
-            if not libre:
-                raise Invalido("Esa serie ya está en esta factura" if s[0]["factura"] == r["secuencial"] else f"Esa serie ya salió en {s[0]['factura']}")
-            s = libre[0]
-            b.cambiar(quien, "series", s["id"], "factura", r["secuencial"])
-            b.cambiar(quien, "series", s["id"], "cliente", r["cliente"])
-            b.cambiar(quien, "series", s["id"], "envio", r["fecha_guia"] or dt.date.today().isoformat())
+            if id:
+                f = b.q("SELECT id, teclado, serie, numero, factura, cliente, envio FROM series WHERE id=?", id)
+                pedidas = [(x["serie"], [x]) for x in f]
+                if not f:
+                    raise Invalido("Esa serie ya no existe")
+            else:
+                t = reglas.limpio(texto)
+                if not self._serie(t):
+                    raise Invalido("Escribe la serie")
+                junta = re.sub(r"\b21\s+(?=[A-Za-z])", "21", t)
+                partes = [t] if len(re.findall(r"[^\s,;]+", junta)) == 1 or self.buscar_serie(t) else [x for x in re.split(r"[\s,;]+", junta) if len(self._serie(x)) >= 3]
+                pedidas = [(self._serie(x), self.buscar_serie(x)) for x in dict.fromkeys(partes)]
+            for s, f in pedidas:
+                libres = [x for x in f if not x["factura"] and not x["cliente"]]
+                if any(x["factura"] == r["secuencial"] for x in f) and not libres:
+                    raise Invalido(f"La serie {s} ya está en esta factura") if len(pedidas) == 1 else Invalido(f"La serie {s} ya está en esta factura. Las demás sí se guardaron" if sal["puestas"] else f"La serie {s} ya está en esta factura")
+                if len(libres) == 1 or id and (libres or mover):
+                    x = (libres or f)[0]
+                    self._enlazar(quien, x["id"], r["secuencial"]); sal["puestas"].append(x)
+                elif len(libres) > 1:
+                    sal["varias"].append({"serie": s, "opciones": libres})
+                elif f:
+                    sal["ocupadas"].append({"serie": s, **{k: f[0][k] for k in ("id", "teclado", "factura", "cliente", "envio")}, "completa": f[0]["serie"]})
+                elif teclado:
+                    n = b.crear(quien, "series", {"teclado": teclado.upper(), "serie": s, "ingreso": dt.date.today().isoformat()})
+                    self._enlazar(quien, n, r["secuencial"]); sal["puestas"].append({"id": n, "teclado": teclado.upper(), "serie": s})
+                else:
+                    sal["faltan"].append(s)
+        return sal
+
+    def crear_series(self, quien, filas):
+        """Ingreso de teclados nuevos, uno o cientos. Las repetidas se avisan y no se duplican."""
+        b, ids, rep, mal = self.base, [], [], []
+        with b.candado:
+            conocidos = {x["teclado"] for x in b.q("SELECT DISTINCT teclado FROM series")}
+            for n, d in enumerate(filas[:3000], 1):
+                d = {k: d.get(k) for k in (c.id for c in TABLAS["series"])}
+                d["serie"] = re.sub("[Øø]", "0", reglas.limpio(d["serie"] or "")).upper() or None
+                d["teclado"] = reglas.limpio(d["teclado"] or "").upper() or None
+                sec = None
+                try:
+                    if d["factura"]:
+                        sec = d["factura"] = self.factura_completa(d["factura"])
+                    i = b.crear(quien, "series", d)
+                    if sec and not d["cliente"]:
+                        self._enlazar(quien, i, sec)
+                    ids.append(i)
+                except Invalido as e:
+                    (rep if "ya está registrada" in str(e) else mal).append(str(e) if "ya está registrada" in str(e) else f"Fila {n}: {e}")
+            nuevos = sorted({x["teclado"] for x in b.q("SELECT DISTINCT teclado FROM series")} - conocidos - {None})
+        return {"ids": ids, "repetidas": rep, "mal": mal, "teclados_nuevos": nuevos}
+
+    def factura_completa(self, t):
+        """31628 se guarda como FAC-000-001-101-000031628. Un egreso u otro texto queda igual."""
+        t = " ".join(reglas.limpio(t).split())
+        m = re.fullmatch(r"(?:FAC[- ]*)?(?:(?:000-)?001-101-)?0*([1-9]\d{3,5})", t, re.I)
+        if m:
+            sec = oneview.PRINCIPAL + m[1].zfill(9)
+            if self.base.q("SELECT 1 FROM facturas WHERE secuencial=?", sec):
+                return sec
+            if t.isdigit():
+                raise Invalido(f"La factura {t} no está en Tabla facturas. Pégala ahí primero")
+        return t
 
     def quitar_serie(self, quien, id):
         with self.base.candado:
@@ -288,8 +375,11 @@ class Pedido(BaseHTTPRequestHandler):
                     raise Invalido("Esa línea ya no existe")
                 return self._enviar(200, app.publica(r) | {"guias": sum(1 for x in b.reporte() if x["factura_id"] == r["factura_id"])})
             if ruta == "lista" and p.get("tabla") in SECCIONES:
-                t, f = b.lista(p["tabla"], p.get("texto", ""), int(p.get("desde", 0)), 100, p.get("filtro", ""))
-                return self._enviar(200, {"total": t, "filas": f, "version": b.version})
+                hoja, n = p.get("orden") == "excel", p.get("desde", "0")
+                t, f = b.lista(p["tabla"], p.get("texto", ""), -1 if n == "fin" else int(n), 100, p.get("filtro", ""), hoja)
+                return self._enviar(200, {"total": t, "desde": max(0, t - 100) if n == "fin" else int(n), "filas": f, "version": b.version})
+            if ruta == "serie/buscar":
+                return self._enviar(200, {"filas": app.buscar_serie(p.get("texto", ""))})
             if ruta == "historial":
                 w, a = "", []
                 if p.get("tabla") in TABLAS and p.get("fila"):
@@ -351,7 +441,17 @@ class Pedido(BaseHTTPRequestHandler):
                 raise Invalido("Ese dato viene de OneView")
             if t not in TABLAS:
                 raise Invalido("Esa sección no existe")
-            b.cambiar(quien, t, int(d["id"]), d["campo"], d.get("valor"), antes=d.get("antes"))
+            v = d.get("valor")
+            if t == "series" and d["campo"] == "factura":
+                with b.candado:
+                    v = app.factura_completa(v) if str(v or "").strip() else None
+                    if b.cambiar(quien, t, int(d["id"]), "factura", v, antes=d.get("antes")):
+                        if v:
+                            app._enlazar(quien, int(d["id"]), v)
+                        else:
+                            app.quitar_serie(quien, int(d["id"]))
+            else:
+                b.cambiar(quien, t, int(d["id"]), d["campo"], v, antes=d.get("antes"))
             f = b.linea(int(d["id"])) if t == "despachos" else b.q(f"SELECT * FROM {t} WHERE id=?", int(d["id"]))[0]
             return self._enviar(200, {"fila": app.publica(f), "version": b.version})
         if ruta == "crear" and d.get("tabla") in SECCIONES:
@@ -377,7 +477,10 @@ class Pedido(BaseHTTPRequestHandler):
         if ruta == "guias/poner":
             return self._enviar(200, app.guias.poner(quien, list(d["guias"])))
         if ruta == "serie/poner":
-            app.poner_serie(quien, int(d["id"]), d["serie"]); return self._enviar(200, {"ok": 1})
+            x = app.poner_serie(quien, int(d["id"]), str(d.get("serie") or ""), int(d["serie_id"]) if d.get("serie_id") else None, bool(d.get("mover")), str(d.get("teclado") or "").strip())
+            return self._enviar(200, x | {"fila": app.publica(b.linea(int(d["id"])))})
+        if ruta == "serie/crear":
+            return self._enviar(200, app.crear_series(quien, list(d["filas"])))
         if ruta == "serie/quitar":
             app.quitar_serie(quien, int(d["id"])); return self._enviar(200, {"ok": 1})
         jefe()

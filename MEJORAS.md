@@ -30,6 +30,13 @@ Lluvia de ideas (guías): escribirlas solas sin preguntar (descartado por ahora:
 - [x] Lista "Facturación" de OneView (ListaFacturas.do): trae el No. de identificación; completa el RUC de los clientes
 - [x] Facturas PDF (botón Ride): RUC, dirección de la factura y correo. La dirección de envío no se pisa
 
+## v1.5.0 (16 dic 2026): series de teclados
+- [x] La serie se encuentra como se anota en la factura (YHGL04032), sin el 21 inicial; también con cero tachado u O por 0
+- [x] En el Reporte, escribir o escanear en la casilla SERIES YAMAHA abre el panel de la factura; una tras otra con Enter
+- [x] Si hay varias parecidas, si ya salió en otra factura o si no está registrada, pregunta
+- [x] Hoja Series Yamaha como la del Excel; fila vacía al final para ingresar con pistola o pegando; FACTURA acepta 31628 y llena cliente y envío
+- [x] Las series antiguas de 4 letras (YBUO) ya no chocan como repetidas
+
 ## v1.4.0 (16 dic 2026): igual que el Excel (pedido de Jorge)
 - [x] Pestaña "Tabla facturas" con las mismas columnas de la hoja; Ctrl + V pega las filas de OneView y quedan registradas de una vez
 - [x] Aviso de saltos de numeración siempre a la vista

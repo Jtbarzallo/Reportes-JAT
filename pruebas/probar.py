@@ -115,6 +115,21 @@ ok("sin la casilla de más", oneview.entender([cab[1:], fi(P + "6", "Z")])[0][0]
 otro = [["Fecha", "Cliente", "Secuencial", "Total"], ["15/12/2026", "Q", P + "6", "3"]]; ok("otro orden de columnas", (oneview.entender(otro)[0][0]["cliente"], oneview.entender(otro)[0][0]["total"]) == ("Q", 3))
 ok("pegado", oneview.entender(oneview.filas_de_texto("\r\n".join("\t".join(f) for f in pag)))[0][0]["saldo"] == 500); falla("basura", Invalido, lambda: oneview.entender("hola")); ok("basura 2", oneview.entender([None, 3, [None], []]) == ([], 0))
 
+# la misma factura llegando de muchas formas raras
+L1 = ["", "26203063", P[:-8] + "00031633", "16/12/2026", "IVAN PAULINO PRUEBA", "BACUILIMA F.", "CR", "", "1,437.73", "0.00", "1,437.73", "65.66", "1,503.39", "0.00", "1,503.39", "Detalles"]
+L2 = ["", "26203064", P[:-8] + "00031634", "16/12/2026", "JUSTO MANUEL DOS", "PUENTE P.", "CR", "", "390.11", "91.11", "299.00", "58.52", "357.52", "0.00", "357.52", "Detalles"]
+CB = ["", "No.", "Secuencial", "Fecha de comprobante", "Razón social", "Agente", "Evento", "Secuencial recibo", "Base imponible", "Descuento", "Subtotal", "Impuesto", "Total", "Cancelado", "Saldo", "Detalles"]
+con = lambda l, v: [v if x == l[2] else x for x in l]
+formas = {"normal": [CB, L1, L2], "sin títulos": [L1[1:], L2[1:]], "con icono al lado": [CB, con(L1, L1[2] + " ver"), con(L2, "» " + L2[2])],
+          "guiones raros": [CB, con(L1, L1[2].replace("-", "\u2011")), L2], "partido en dos líneas": [CB, con(L1, L1[2].replace("101-", "101-\n")), L2], "invisibles": [CB, con(L1, "\u200b" + L1[2] + "\ufeff"), L2],
+          "solo espacios": oneview.filas_de_texto("\n".join("  ".join(x for x in l if x) for l in (CB, L1, L2))), "un solo espacio": oneview.filas_de_texto("\n".join(" ".join(x for x in l if x) for l in (CB, L1, L2))),
+          "una casilla por línea": oneview.filas_de_texto("\n".join(x for l in (CB, L1, L2) for x in l)), "toda la página en una casilla": [[" ".join(x for l in (CB, L1, L2) for x in l if x), "a", "b", "c"]]}
+for n, f in formas.items():
+    g, inc = oneview.entender(f); ok("llega " + n, [(x["no"], x["secuencial"][-5:], x["fecha"], x["cliente"], x["agente"], x["evento"], x["descuento"], x["total"], x["saldo"]) for x in g] == [("26203063", "31633", "2026-12-16", "IVAN PAULINO PRUEBA", "BACUILIMA F.", "CR", 0, 1503.39, 1503.39), ("26203064", "31634", "2026-12-16", "JUSTO MANUEL DOS", "PUENTE P.", "CR", 91.11, 357.52, 357.52)] and inc == 0, (g, inc))
+g, inc = oneview.entender(oneview.filas_de_texto("26202644 FAC-000-001-101- 000031628 16/12/2026 0703430000001 DAVID JOSUE PRUEBA A CREDITO Editar Eliminar Detalles Imprimir\n26202512 FAC-000-001-101-000031627 16/12/2026 0501940000001 EDWIN RAMIRO PRUEBA sí RECIBIDA AUTORIZADO ANULADO Editar Eliminar"))
+ok("lista Facturación en texto", [(x["secuencial"][-5:], x["ruc"], x["cliente"], x["evento"]) for x in g] == [("31628", "0703430000001", "DAVID JOSUE PRUEBA", "CR"), ("31627", "0501940000001", "EDWIN RAMIRO PRUEBA", "ANULADO")], g)
+x = oneview.comparar(b, [["hola", "mundo", "1", "2"]]); ok("si no entiende, muestra lo que llegó", x["muestra"] == {"total": 1, "filas": [["hola", "mundo", "1", "2"]]})
+
 # --------------------------------------------------------------- respaldos
 foto1 = foto(); nombre = os.path.basename(b.respaldar(obligar=True)); b.cambiar("J", "despachos", i, "bultos", "9"); os.rename(os.path.join(d, "Respaldos", nombre), os.path.join(d, "Respaldos", "respaldo_2020-01-01.db"))
 b.restaurar("respaldo_2020-01-01.db"); ok("volver a un respaldo viejo", foto() == foto1); ok("guardó lo actual antes", any("antes-de-restaurar" in x["nombre"] for x in b.lista_respaldos())); falla("respaldo inventado", Invalido, lambda: b.restaurar("../../x.db"))

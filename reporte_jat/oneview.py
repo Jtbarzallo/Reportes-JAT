@@ -7,6 +7,7 @@ from .modulos import FACTURA
 
 PRINCIPAL = "FAC-000-001-101-"          # las demás series van a Ventas online
 SEC = re.compile(r"^[A-Z]{2,4}-\d{3}(-\d{3})+-\d{4,}$")
+SUELTO = re.compile(r"(?<![A-Z])[A-Z]{2,4}-\d{3}(?:-\d{3}){1,2}-\d{6,}(?!\d)")      # el número en medio de otro texto
 DINERO = ("base", "descuento", "subtotal", "impuesto", "total", "cancelado", "saldo")
 _OTROS = {"numero": "no", "no": "no", "n": "no", "nro": "no", "fecha": "fecha", "fecha comprobante": "fecha", "cliente": "cliente",
           "razon social cliente": "cliente", "vendedor": "agente", "iva": "impuesto", "no comprobante": "no", "no identificacion": "ruc", "identificacion": "ruc", "ruc": "ruc"}
@@ -25,7 +26,72 @@ def filas_de_texto(t):
     return [[x.strip() for x in l.split("\t")] for l in t.replace("\r", "").split("\n") if l.strip()]
 
 
+def _plano(v):
+    """Guiones raros, espacios invisibles y números partidos en dos líneas."""
+    v = re.sub(r"[\u200b-\u200f\u2060\ufeff\u00ad]", "", reglas.limpio(v))
+    v = re.sub(r"[\u2010-\u2015\u2212]", "-", v)
+    return re.sub(r"(?<=\d)\s*-\s+(?=\d{3})|(?<=\d)\s+-\s*(?=\d{3})", "-", v)
+
+
+_EV = r"A\s+CR[EÉ]DITO|A\s+CONTADO|ANULAD[OA]|CR|CO"
+_FIN = re.compile(rf"\s+(?:(?:S[IÍ]|NO)\s+)?(?:RECIBIDA|DEVUELTA|AUTORIZADO|NO AUTORIZADO|EDITAR|DETALLES|{_EV})(?=\s|$)", re.I)
+
+
+def _a_la_fuerza(texto):
+    """Cuando las columnas llegan mezcladas: se busca cada factura y se entiende lo que la rodea."""
+    t = _plano(texto)
+    hits, salida = list(SUELTO.finditer(t.upper())), []
+    for n, m in enumerate(hits):
+        cola = t[m.end():hits[n + 1].start() if n + 1 < len(hits) else len(t)]
+        if n + 1 < len(hits):
+            cola = re.sub(r"\s\d{6,10}\s*$", "", cola)             # ese es el No. de la siguiente
+        d = {c.id: None for c in FACTURA} | {"secuencial": m[0], "ruc": None}
+        if a := re.search(r"(?<!\d)(\d{6,10})\s*$", t[:m.start()]):
+            d["no"] = a[1]
+        f = re.match(r"\D{0,40}?(\d{1,2}/\d{1,2}/\d{4}|\d{4}-\d{2}-\d{2})(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?\s?m\.?)?)?", cola, re.I)
+        if f:
+            d["fecha"], cola = reglas.fecha(f[0].strip()), cola[f.end():]
+        if x := re.match(r"\s*(\d{13}|\d{10})(?!\d)", cola):
+            d["ruc"], cola = x[1], cola[x.end():]
+        plata = re.search(r"((?:\s+-?\$?[\d.,]*\d[.,]\d{2}){7})(?!\S)", " " + cola)
+        if plata:
+            for k, v in zip(DINERO, plata[1].split()):
+                d[k] = reglas.numero(v)
+            cola = (" " + cola)[:plata.start()]
+        e = _FIN.search(cola)
+        nombre = (cola[:e.start()] if e else cola).strip()
+        if ev := re.search(rf"(?:^|\s)({_EV})(?=\s|$)", cola[e.start():] if e else "", re.I):
+            x = " ".join(ev[1].upper().split())
+            d["evento"] = EVENTO.get(x, x)
+        if ag := re.search(r"\s([A-ZÑÁÉÍÓÚ]{3,}\s[A-ZÑ]\.)$", nombre):          # BACUILIMA F.
+            d["agente"], nombre = " ".join(ag[1].split()), nombre[:ag.start()]
+        d["cliente"] = " ".join(re.split(r"\s{2,}|\n", nombre.strip())[0].split())[:200] or None
+        salida.append(d)
+    return salida
+
+
 def entender(filas):
+    """Primero con las columnas separadas; lo que no se entienda así, a la fuerza."""
+    buenas, incompletas = _por_columnas(filas)
+    tengo, extra = {d["secuencial"] for d in buenas}, {}
+    sueltas = [f for f in filas if isinstance(f, list)]
+    if sum(len(SUELTO.findall(_plano("  ".join(map(str, f))).upper())) for f in sueltas) or incompletas:
+        for d in _a_la_fuerza("\n".join("  ".join(reglas.limpio(x) for x in f) for f in sueltas)):
+            s = d["secuencial"]
+            if s not in tengo and (s not in extra or not extra[s]["cliente"]):
+                extra[s] = d
+    sirven = [d for d in extra.values() if d["cliente"] and d["fecha"] and re.search(r"[A-Za-zÑñ]{2}", d["cliente"])]
+    return buenas + sirven, len(extra) - len(sirven)
+
+
+def muestra(filas):
+    """Lo que llegó, para poder ver por qué no se entendió."""
+    f = [[reglas.limpio(x)[:80] for x in y[:20]] for y in filas if isinstance(y, list) and any(reglas.limpio(x) for x in y)]
+    con = [y for y in f if re.search(r"\d{3}-\d{3}", " ".join(y))]
+    return {"total": len(f), "filas": (con or f)[:5]}
+
+
+def _por_columnas(filas):
     """Filas sueltas de la página → facturas. Se guía por los títulos; sin títulos, por el orden del reporte."""
     if not isinstance(filas, list) or len(filas) > 20000:
         raise Invalido("No se entendió lo que llegó de OneView")
@@ -35,7 +101,9 @@ def entender(filas):
     for f in filas:
         if not isinstance(f, list):
             continue
-        f = [re.sub(r"(?<=\d-)\s+(?=\d)", "", reglas.limpio(x)[:300]) for x in f[:60]]      # el secuencial puede venir en dos líneas
+        f = [_plano(x)[:300] for x in f[:60]]
+        # casilla con el número y algo más (un enlace, un icono): se queda solo el número
+        f = [h[0] if len(x) < 60 and len(h := SUELTO.findall(x.upper())) == 1 and not SEC.match(x.upper()) else x for x in f]
         tit = [_CAB.get(_titulo(x)) for x in f]
         if "secuencial" in tit and len([x for x in tit if x]) >= 3:
             mapa = {}
@@ -99,6 +167,8 @@ def comparar(base, filas):
                 r["online"].append(d)
         else:
             r["otras"].append(s)
+    if not facturas:
+        r["muestra"] = muestra(filas)
     r["nuevas"].sort(key=lambda d: d["secuencial"])
     numeros = sorted(int(d["secuencial"][-9:]) for d in r["nuevas"])
     # clientes a los que les falta el RUC (o perdieron el cero inicial) y OneView sí lo trae

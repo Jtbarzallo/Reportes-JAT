@@ -366,7 +366,12 @@ async function pintarOneView() {
   if (E.yo.solo_ver) return ir("reporte");
   const m = $("main");
   if (E.recibido) { const x = E.recibido; E.recibido = null; return revisarOneView(x); }
-  const t = h("textarea.campo", {style: "width:100%;min-height:130px", placeholder: "Pega aquí la tabla copiada de OneView", "aria-label": "Tabla de OneView"});
+  const t = h("textarea.campo", {style: "width:100%;min-height:130px", placeholder: "Pega aquí la tabla copiada de OneView o de Excel", "aria-label": "Tabla de OneView",
+    onpaste: e => {          // la tabla copiada trae sus columnas exactas: se usan esas y no el texto plano
+      const html = e.clipboardData?.getData("text/html"); if (!html) return;
+      const filas = [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("tr")].filter(r => !r.querySelector("tr")).map(r => [...r.cells].map(c => c.textContent.replace(/\s+/g, " ").trim()));
+      if (filas.some(f => f.length > 3)) { e.preventDefault(); t.value = filas.map(f => f.join("\t")).join("\n"); }
+    }});
   llenar(m, h("h2", {}, "Traer facturas de OneView"),
     h("div.paso", {}, h("h3", {style: "margin-top:0"}, "Con el botón JAT (recomendado)"), h("div", {}, "Solo la primera vez: arrastra este botón a la barra de favoritos de tu navegador. Si no ves la barra, presiona Ctrl + Shift + B."),
       h("p", {}, h("a.favorito", {href: favorito(), onclick: e => { e.preventDefault(); avisar("No lo toques aquí: arrástralo a la barra de favoritos"); }}, "JAT Facturas")),
@@ -390,8 +395,10 @@ async function revisarOneView(cuerpo) {
   const tabla = (t, l) => l.length > 0 && [h("h3", {}, `${t}: ${l.length}`), h("div.caja", {style: "min-height:0;max-height:340px"}, h("table", {}, h("thead", {}, h("tr", {}, ["Factura", "Fecha", "Cliente", "Agente", "Total"].map(x => h("th", {}, x)))),
     h("tbody", {}, l.map(f => h("tr", {}, h("td", {}, h("span.sec", {}, f.secuencial)), h("td", {}, fecha(f.fecha)), h("td", {}, h("b", {}, f.cliente)), h("td", {}, f.agente || ""), h("td.n", {}, dinero(f.total)))))))];
   const nombre = Object.fromEntries(E.info.factura.map(c => [c.id, c.titulo]));
-  llenar(m, h("h2", {}, n ? "Revisa y guarda" : "No hay nada nuevo"),
-    !n && h("div.aviso-caja.verde", {}, d.iguales ? `Las ${d.iguales} facturas de esa página ya estaban guardadas.` : "No encontré facturas en lo que llegó."),
+  llenar(m, h("h2", {}, n ? "Revisa y guarda" : d.muestra ? "No se pudieron leer las facturas" : "No hay nada nuevo"),
+    !n && d.iguales > 0 && h("div.aviso-caja.verde", {}, `Las ${d.iguales} facturas de esa página ya estaban guardadas.`),
+    d.muestra && [h("div.aviso-caja.rojo", {}, d.muestra.total ? "Llegaron datos, pero no encontré números de factura. No se guardó nada." : "No llegó nada. Abre la lista de facturas de OneView y vuelve a intentar."),
+      d.muestra.total > 0 && [h("p", {}, `Esto fue lo que llegó (${d.muestra.total} filas). Mándale una captura de esta pantalla a Claude:`), d.muestra.filas.map(f => h("div.his", {}, f.join(" | ")))]],
     d.faltan.length > 0 && h("div.aviso-caja", {}, "Faltan facturas en medio. Puede que estén en otra página de OneView:\n" + d.faltan.join("\n")),
     d.incompletas > 0 && h("div.aviso-caja.rojo", {}, `${d.incompletas} filas llegaron sin cliente o sin fecha y no se van a guardar. Revisa que la lista de OneView muestre esas columnas.`),
     tabla("Facturas nuevas", d.nuevas), tabla("Van a Ventas online", d.online),

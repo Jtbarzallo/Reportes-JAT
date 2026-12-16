@@ -40,3 +40,6 @@
 
 ## 16 dic 2026: v1.3.1
 - "No encuentro el programa": no estaba en Descargas ni Escritorio; los datos sí (%LOCALAPPDATA%\ReporteJAT). Ahora se copia a %LOCALAPPDATA%\Programs\ReporteJAT y crea los iconos.
+
+## 16 dic 2026: v1.3.2
+- "Trae las facturas, pero no las registra": el lector exigía el número de factura solo en su casilla. Se agregó un segundo lector tolerante. Falta confirmar con la página real.

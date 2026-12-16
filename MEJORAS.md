@@ -30,6 +30,11 @@ Lluvia de ideas (guías): escribirlas solas sin preguntar (descartado por ahora:
 - [x] Lista "Facturación" de OneView (ListaFacturas.do): trae el No. de identificación; completa el RUC de los clientes
 - [x] Facturas PDF (botón Ride): RUC, dirección de la factura y correo. La dirección de envío no se pisa
 
+## v1.3.2 (16 dic 2026)
+- [x] Las facturas de OneView se reconocen aunque lleguen con texto al lado, sin columnas, en una casilla por línea o con guiones raros (Jorge: "trae las facturas pero no las registra")
+- [x] Si no entiende, lo dice en rojo y muestra lo que llegó (antes decía en verde "No hay nada nuevo")
+- [x] Al pegar una tabla se usan sus columnas exactas
+
 ## v1.3.1 (16 dic 2026)
 - [x] Se instala solo en un lugar fijo y deja su icono en el Escritorio y en el menú Inicio (Jorge no encontraba el programa: el navegador lo abría desde una carpeta temporal)
 - [x] Si se abre la versión nueva con la anterior encendida, lo avisa

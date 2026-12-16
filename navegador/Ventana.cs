@@ -65,6 +65,7 @@ namespace NavegadorJat
             Controls.Add(centro); Controls.Add(firma); Controls.Add(f); Controls.Add(barra);      // el último va más arriba
 
             ArmarFijas(); Pintar();
+            SizeChanged += (s, e) => Pintar();
             reloj.Tick += async (s, e) => await Seguro(Esperar);
             Shown += async (s, e) => await Seguro(Empezar);
         }
@@ -336,6 +337,7 @@ namespace NavegadorJat
             firma.Visible = !(hay && actual.Reporte);                            // Reporte JAT ya muestra la firma
             bool f = hay && Ajustes.EsOneView(u), g = hay && Ajustes.EsTransporte(u);
             jat.Text = f ? "JAT Facturas: pasar al Reporte" : "JAT Guía: llenar la guía"; jat.Visible = f || g;
+            direccion.Visible = !(f || g) || ClientSize.Width > 1150 * DeviceDpi / 96;          // en pantalla chica gana el botón
         }
 
         // ------------------------------------------------------------- ajustes

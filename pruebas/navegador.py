@@ -34,7 +34,7 @@ def foto(n):
 P = "FAC-000-001-101-000099"
 FILAS = "".join(f"<tr><td>{n}</td><td><a>{P}{n}</a></td><td>2026-12-16</td><td>{c}</td><td>AGENTE A.</td><td>CR</td><td></td><td>10.00</td><td>0.00</td><td>10.00</td><td>1.50</td><td>11.50</td><td>0.00</td><td>11.50</td><td>Detalles</td></tr>"
                 for n, c in ((620, "CLIENTE UNO"), (621, "CLIENTE DOS"), (623, 'CLIENTE "TRES" & \'HIJOS\' ÑANDÚ')))
-ONE = "<title>OneView</title><h1>OneView de prueba</h1><button id=p onclick=\"var w=open('','_blank');w.document.write('<title>Recibo</title><h1>RECIBO 1</h1>')\">Imprimir</button> <a id=m href=https://malo.test/>ajena</a> <a id=s href=/sale>sale</a> <button id=v onclick=\"open('https://malo.test/v')\">v</button>" \
+ONE = "<title>OneView</title><h1>OneView de prueba</h1><button id=p onclick=\"var w=window.open('','_blank');w.document.write('<title>Recibo</title><h1>RECIBO 1</h1>')\">Imprimir</button> <a id=m href=https://malo.test/>ajena</a> <a id=s href=/sale>sale</a> <button id=v onclick=\"window.open('https://malo.test/v')\">v</button>" \
       "<table border=1><tr><th>No.<th>Secuencial<th>Fecha de comprobante<th>Razón social<th>Agente<th>Evento<th>Secuencial recibo<th>Base imponible<th>Descuento<th>Subtotal<th>Impuesto<th>Total<th>Cancelado<th>Saldo<th></tr>" + FILAS + "</table>"
 C = lambda t: f"<p><label>{t}</label> <input></p>"
 LAAR = "<title>LAAR</title><h1>Crear Guías (prueba)</h1><p><label>Tipo de Servicio</label> <select><option><option>CARGA</select></p><p><label>Ciudad</label> <select><option><option>CUENCA - AZUAY<option>QUITO - PICHINCHA</select></p>" + \

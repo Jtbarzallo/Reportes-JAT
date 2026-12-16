@@ -332,7 +332,7 @@ namespace NavegadorJat
             }
             var u = actual?.Dir; bool hay = actual?.Web != null && actual.Mensaje == null;
             atras.Enabled = hay && actual.Web.CanGoBack; adelante.Enabled = hay && actual.Web.CanGoForward; imprimir.Enabled = menos.Enabled = mas.Enabled = hay; recargar.Enabled = actual?.Web != null;
-            direccion.Text = !hay || u == null || u.Scheme == "about" ? "" : "  " + u.Host + (u.IsDefaultPort ? "" : ":" + u.Port) + u.AbsolutePath;
+            direccion.Text = !hay || u == null || u.Scheme == "about" ? "" : "  " + u.Host;
             firma.Visible = !(hay && actual.Reporte);                            // Reporte JAT ya muestra la firma
             bool f = hay && Ajustes.EsOneView(u), g = hay && Ajustes.EsTransporte(u);
             jat.Text = f ? "JAT Facturas: pasar al Reporte" : "JAT Guía: llenar la guía"; jat.Visible = f || g;

@@ -30,6 +30,10 @@ Lluvia de ideas (guías): escribirlas solas sin preguntar (descartado por ahora:
 - [x] Lista "Facturación" de OneView (ListaFacturas.do): trae el No. de identificación; completa el RUC de los clientes
 - [x] Facturas PDF (botón Ride): RUC, dirección de la factura y correo. La dirección de envío no se pisa
 
+## v1.3.1 (16 dic 2026)
+- [x] Se instala solo en un lugar fijo y deja su icono en el Escritorio y en el menú Inicio (Jorge no encontraba el programa: el navegador lo abría desde una carpeta temporal)
+- [x] Si se abre la versión nueva con la anterior encendida, lo avisa
+
 ## v1.3.0 (16 dic 2026)
 - [x] Cotejar solo las facturas SIN guía contra toda la carpeta del año (pedido de Jorge), sin abrir los demás PDF
 - [x] Botón "Buscar guías en OneDrive" en el Reporte

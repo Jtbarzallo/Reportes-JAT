@@ -37,3 +37,6 @@
 ## 16 dic 2026: v1.3.0
 - Jorge ya abrió el programa en su PC. Pidió cotejar las que no tienen guía con la carpeta GUIAS SERVIENTREGA / AÑO 2026 de su OneDrive.
 - Se probó con 2000 nombres reales y 42 PDF reales (solo lectura): número, peso y bultos iguales a su Excel en todos los LAAR comparados; Servientrega igual salvo redondeo y 3 donde el Excel dice 1 kg.
+
+## 16 dic 2026: v1.3.1
+- "No encuentro el programa": no estaba en Descargas ni Escritorio; los datos sí (%LOCALAPPDATA%\ReporteJAT). Ahora se copia a %LOCALAPPDATA%\Programs\ReporteJAT y crea los iconos.

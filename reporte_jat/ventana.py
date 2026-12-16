@@ -1,5 +1,5 @@
 """Ventana pequeña que muestra que el programa está encendido."""
-import http.client, sys, threading, traceback, webbrowser
+import http.client, json, sys, threading, traceback, webbrowser
 
 from . import sistema
 from .servidor import App, crear
@@ -10,22 +10,34 @@ AZUL, DORADO, VERDE = "#0B2545", "#F2B705", "#0B7A3B"
 def ya_encendido():
     try:
         c = http.client.HTTPConnection("127.0.0.1", sistema.PUERTO, timeout=3)
-        c.request("GET", "/api/pulso", headers={"X-JAT": "1", "Host": f"127.0.0.1:{sistema.PUERTO}"})
-        r = c.getresponse(); r.read()
-        return r.getheader("Server", "").startswith("ReporteJAT")
-    except OSError:
-        return False
+        c.request("GET", "/api/yo", headers={"X-JAT": "1", "Host": f"127.0.0.1:{sistema.PUERTO}"})
+        r = c.getresponse(); d = r.read()
+        if not r.getheader("Server", "").startswith("ReporteJAT"):
+            return None
+        return json.loads(d).get("version", "0.0.0")
+    except (OSError, ValueError, http.client.HTTPException):
+        return None
 
 
 def principal():
     direccion = f"http://127.0.0.1:{sistema.PUERTO}/"
     oculto = "--oculto" in sys.argv
-    if ya_encendido():
+    otra = ya_encendido()
+    if otra and sistema._v(otra) >= sistema._v(sistema.VERSION):
         webbrowser.open(direccion)
         return
     import tkinter as tk
     from tkinter import messagebox
     v = tk.Tk(); v.withdraw(); v.title("Reporte JAT")
+    while otra:             # abrió la versión nueva con la anterior todavía encendida
+        if not messagebox.askretrycancel("Reporte JAT", f"La versión anterior ({otra}) sigue abierta.\n\nCierra su ventana y toca Reintentar."):
+            return
+        otra = ya_encendido()
+    try:
+        if sistema.instalarse():
+            return
+    except Exception:       # si no se pudo instalar, igual funciona desde donde está
+        sistema.anotar_error(traceback.format_exc())
     try:
         app = App()
         srv = crear(app)

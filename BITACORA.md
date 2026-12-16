@@ -26,3 +26,10 @@
 - Imprimir el reporte en papel. Jorge avisó que el .exe sigue bloqueado al descargar en su PC; falta ver el mensaje exacto.
 - Pidió que las facturas salgan solas de OneView usando su botón Imprimir, guardando los datos del cliente y lo de la lista.
 - Cotejo de guías PDF (`guias.py`, pypdf): la factura sale del nombre del archivo; el número de guía, del texto (LC… o 9 números que empiezan en 7). Solo lee, nunca modifica los PDF. Probado con PDF inventados; faltan los reales.
+
+## 16 dic 2026: v1.2.0
+- Jorge mandó la captura de la lista de facturas, una factura Ride, una guía de LAAR y una de Servientrega. Los lectores se ajustaron a esos formatos y los resultados coinciden con su Excel.
+- OneView tiene dos listas: Facturación (RUC y evento, sin valores; botones Ride e Imprimir) y Reporte diario de facturación (con valores). "A CREDITO" se guarda como CR.
+- En el Ride el teléfono sale cortado: solo se guarda si está completo.
+- Un Excel en línea conectado con una versión anterior recibe solo las columnas nuevas.
+- Falta: extracción automática. Hay que ver OneView con sesión iniciada (menú, Ride, cambio de página).

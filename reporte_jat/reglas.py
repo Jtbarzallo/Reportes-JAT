@@ -50,6 +50,9 @@ def fecha(v):
         return v.strftime("%Y-%m-%d") if v.year > 1990 else None
     s = limpio(v).lower()
     try:
+        if m := re.match(r"(\d{1,2})-([a-z]{3})[a-z]*\.?-(\d{4})", s):            # 15-Dec-2026, 15-dic-2026
+            abr = {"jan": 1, "apr": 4, "aug": 8, "dec": 12, "set": 9} | {x[:3]: i for i, x in enumerate(MESES, 1)}
+            return dt.date(int(m[3]), abr[m[2]], int(m[1])).isoformat() if m[2] in abr else None
         if m := re.match(r"(\d{4})-(\d{1,2})-(\d{1,2})", s):
             return dt.date(*map(int, m.groups())).isoformat()
         if m := re.match(r"(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4}|\d{2})\b", s):

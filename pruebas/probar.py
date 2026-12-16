@@ -162,7 +162,7 @@ pp = ped("/api/reporte?papel=1")[1]; ok("papel: todas y de vieja a nueva", len(p
 from reporte_jat import guias
 gc = os.path.join(d, "Guía Servientrega", "2026"); os.makedirs(gc)
 def pdf(nombre, texto):
-    c = f"BT /F1 12 Tf 50 700 Td ({texto}) Tj ET".encode(); o = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>", b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>", b"<</Length %d>>stream\n%s\nendstream" % (len(c), c), b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    c = ("BT /F1 12 Tf 14 TL 50 700 Td " + " T* ".join(f"({x}) Tj" for x in texto.split("\n")) + " ET").encode("latin-1"); o = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>", b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>", b"<</Length %d>>stream\n%s\nendstream" % (len(c), c), b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>"]
     s, pos = b"%PDF-1.4\n", []
     for k, x in enumerate(o, 1): pos.append(len(s)); s += b"%d 0 obj\n%s\nendobj\n" % (k, x)
     x = len(s); s += b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % q for q in pos) + b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % x
@@ -179,8 +179,28 @@ def coteja():
         time.sleep(.05)
 z = coteja(); ok("guía lista para poner", [(i["secuencial"][-5:], i["guia"], i["fecha"]) for i in z["poner"]] == [("31777", "730123456", hoy.isoformat())], z["poner"]); ok("coincide, distinta, sin factura", (z["coinciden"], [i["secuencial"][-1] for i in z["distintas"]], [i["archivo"] for i in z["sin_factura"]], z["egresos"]) == (1, ["2", "1"] if len(z["distintas"]) == 2 and z["distintas"][0]["secuencial"][-1] == "2" else [i["secuencial"][-1] for i in z["distintas"]], ["31777 OTRA EMPRESA.pdf"], 1), z); ok("ilegibles avisan", len(z["ilegibles"]) == 2, z["ilegibles"]); ok("venta online distinta", any(i["tabla"] == "online" for i in z["distintas"]))
 ok("cotejar no escribe nada", not app.base.linea(gx)["guia"]); ok("solo ver no pone guías", R("Leo", "/api/guias/poner", {"guias": z["poner"]})[0] == 403)
-ok("pone la guía", ped("/api/guias/poner", {"guias": z["poner"]})[1]["hechas"] == 1 and (app.base.linea(gx)["guia"], app.base.linea(gx)["fecha_guia"]) == ("730123456", hoy.isoformat())); ok("no pisa la de otra persona", ped("/api/guias/poner", {"guias": z["poner"]})[1]["saltadas"] and ped("/api/guias/poner", {"guias": [z["poner"][0] | {"guia": "X"}]})[0] == 400)
-z = coteja(); ok("luego coincide", z["coinciden"] == 2 and not z["poner"]); os.remove(os.path.join(gc, "31777 SONIDO ANDINO.pdf")); ok("avisa guía sin PDF", "FAC-000-001-101-000031777" in [i["secuencial"] for i in coteja()["sin_pdf"]]); ok("los PDF quedan intactos", all(open(os.path.join(gc, a), "rb").read() == antes_pdf[a] for a in os.listdir(gc)))
+ok("pone la guía", ped("/api/guias/poner", {"guias": z["poner"]})[1]["hechas"] == 1 and (app.base.linea(gx)["guia"], app.base.linea(gx)["fecha_guia"]) == ("730123456", hoy.isoformat())); app.base.cambiar("Ana", "despachos", gx, "guia", "LC77777777"); ok("no pisa la de otra persona", ped("/api/guias/poner", {"guias": z["poner"]})[1]["saltadas"] and ped("/api/guias/poner", {"guias": [z["poner"][0] | {"guia": "X"}]})[0] == 400)
+app.base.cambiar("Ana", "despachos", gx, "guia", "730123456"); z = coteja(); ok("luego coincide", z["coinciden"] == 2 and not z["poner"]); os.remove(os.path.join(gc, "31777 SONIDO ANDINO.pdf")); ok("avisa guía sin PDF", "FAC-000-001-101-000031777" in [i["secuencial"] for i in coteja()["sin_pdf"]]); ok("los PDF quedan intactos", all(open(os.path.join(gc, a), "rb").read() == antes_pdf[a] for a in os.listdir(gc)))
+# formatos reales de LAAR, Servientrega y la factura Ride, con datos inventados
+pdf("X laar.pdf", "REMITENTE: BODEGA\nLC56000001\nDESTINO: SONIDO ANDINO\nFAC-000-001-101-000031777\nPESO: 10.83 KG, PKGS: 0\nPIEZAS\n1/3\nCARGA - 12/15/2026 3:48:13 PM")
+l = guias.leer_pdf(os.path.join(gc, "X laar.pdf")); ok("LAAR: peso por pieza por piezas", (l["peso"], l["bultos"], l["guias"], l["fechas"], l["facturas"]) == (32.5, "3/3", ["LC56000001"], ["2026-12-15"], ["FAC-000-001-101-000031777"]), l)
+pdf("31777 SONIDO.pdf", "15-Dec-2026   4:36 p.m.Fecha emisión:\n*748000001*NORMAL\nDestino:\nQUITO SURPalet Lo cubre: Piezas:\n 2 CL QUITO\nNombre: SONIDO ANDINO\nV. Mercancía $287,93\nPeso (Liq): Peso (Kg):  8 \nCI / RUC: 1700000000001")
+l = guias.leer_pdf(os.path.join(gc, "31777 SONIDO.pdf")); ok("Servientrega: peso, piezas y fecha", (l["peso"], l["bultos"], l["guias"], l["fechas"]) == (8, "2/2", ["748000001"], ["2026-12-15"]), l)
+for c in ("guia", "peso", "bultos", "fecha_guia"): app.base.cambiar("J", "despachos", gx, c, None)
+os.remove(os.path.join(gc, "31777 SONIDO.pdf")); z = coteja(); ok("LAAR sin nombre útil: usa la factura escrita adentro", [(i["archivo"], i["peso"]) for i in z["poner"]] == [("X laar.pdf", 32.5)], z["poner"]); app.base.cambiar("J", "despachos", gx, "peso", 31); ped("/api/guias/poner", {"guias": z["poner"]}); x = app.base.linea(gx); ok("tu peso manda, lo vacío se llena", (x["guia"], x["peso"], x["bultos"]) == ("LC56000001", 31, "3/3"))
+app.base.cambiar("J", "despachos", gx, "bultos", None); z = coteja(); ok("completa solo lo que falta", [(i.get("peso"), i["bultos"], i.get("completa")) for i in z["poner"]] == [(None, "3/3", True)], z["poner"])
+app.base.cambiar("J", "despachos", gx, "guia", None); pdf("X laar.pdf", "LC56000001\nPARA PEDRO GOMEZ"); os.rename(os.path.join(gc, "X laar.pdf"), os.path.join(gc, "FAC-000-001-101-000031777.pdf")); z = coteja(); ok("PDF mal nombrado se marca", "otro nombre" in z["poner"][0].get("ojo", ""), z["poner"]); os.remove(os.path.join(gc, "FAC-000-001-101-000031777.pdf"))
+import base64
+RI = "R.U.C. 0190000000001\nFACTURA\nNo. 001-101-000031777\nFecha Emisión 01/12/2026\nRazón Social / Nombres y SONIDO ANDINO\nIdentificación 1700000000001\nTotal sin Impuestos 56.09\nTotal Descuento 0.00\nValor Total 64.50\nInformación\nDirecciónCALLE UNO y CALLE DOS QUITO -\nPICHINCHA\nTeléfono:\nEmail\n09984762\ncorreo-1@ejemplo.com\nConcepto"
+pdf("ride.pdf", RI); rd = base64.b64encode(open(os.path.join(gc, "ride.pdf"), "rb").read()).decode(); os.remove(os.path.join(gc, "ride.pdf"))
+ok("factura Ride", ped("/api/factura/pdf", {"pdf": rd})[1]["estado"] == "guardada"); c = app.base.q("SELECT * FROM clientes WHERE razon='SONIDO ANDINO'")[0]; ok("cliente nuevo con sus datos; teléfono cortado no entra", (c["ruc"], c["direccion"], c["ciudad"], c["correo"], c["telefono"]) == ("1700000000001", "CALLE UNO y CALLE DOS", "QUITO", "correo-1@ejemplo.com", None), c)
+ok("valores vacíos completados", (app.base.linea(gx)["total"], app.base.linea(gx)["impuesto"]) == (64.5, 8.41)); ok("otra vez no cambia nada", ped("/api/factura/pdf", {"pdf": rd})[1]["estado"] == "igual"); app.base.cambiar("J", "clientes", c["id"], "direccion", "LA BUENA"); app.base.cambiar("J", "clientes", c["id"], "correo", None); ped("/api/factura/pdf", {"pdf": rd}); c = app.base.q("SELECT * FROM clientes WHERE razon='SONIDO ANDINO'")[0]; ok("nunca pisa tu dirección de envío", (c["direccion"], c["correo"]) == ("LA BUENA", "correo-1@ejemplo.com"))
+ok("PDF que no es factura", ped("/api/factura/pdf", {"pdf": base64.b64encode(b"%PDF x").decode()})[1]["estado"] == "no_es" and ped("/api/factura/pdf", {"pdf": "??"})[0] == 400)
+app.base.cambiar("J", "clientes", c["id"], "ruc", "700000000001")
+LF = [["", "No. comprobante", "Secuencial", "Fecha de comprobante", "No. identificación", "Razón social", "Autorizado por el SRI", "Estado de recepción", "Estado de autorización", "Evento", "", ""], ["", "26202644", "FAC-000-001-101-\n000031777", "01/12/2026", "0700000000001", "SONIDO ANDINO", "", "", "", "A\nCREDITO", "Editar", "Eliminar"], ["", "26202645", "FAC-000-001-101-000031778", "16/12/2026", "0700000000009", "CLIENTE FLAMANTE", "sí", "RECIBIDA", "AUTORIZADO", "ANULADO", "Editar", "Eliminar"]]
+x = ped("/api/oneview/comparar", {"filas": LF})[1]; ok("lista Facturación de OneView", ([f["secuencial"][-5:] for f in x["nuevas"]], x["nuevas"][0]["evento"], len(x["clientes"])) == (["31778"], "ANULADO", 2), x)
+ped("/api/oneview/guardar", {"filas": LF}); ok("RUC con su cero y cliente nuevo", {c["ruc"] for c in app.base.q("SELECT ruc FROM clientes WHERE razon IN ('SONIDO ANDINO','CLIENTE FLAMANTE')")} == {"0700000000001", "0700000000009"}); x = ped("/api/oneview/comparar", {"filas": LF})[1]; ok("segunda vez nada nuevo", not (x["nuevas"] or x["cambiadas"] or x["clientes"]), x)
+with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE secuencial LIKE '%31778'"); con.execute("DELETE FROM clientes WHERE razon IN ('SONIDO ANDINO','CLIENTE FLAMANTE')"); app.base._reporte = None
 app.base.borrar("J", "despachos", app.base.crear("J", "despachos", {"factura_id": fx}))
 with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE id=?", (fx,)); app.base._reporte = None
 # Excel en línea, doble vía (aquí "el Excel" lo edita openpyxl como lo haría una persona)
@@ -249,6 +269,13 @@ excel_edita(vacia); S.ciclo(ya=True); ok("borrado masivo se detiene", "datos bor
 # apagón a media escritura, y pérdida de la foto
 S.e["escribiendo"] = True; S._guardar(); open(vr, "wb").write(b"a medias"); S2 = sinc.Sincronizador(B, app.datos, app.docs); ok("apagón a media escritura", S2.ciclo(ya=True) and ve(4, "gui") == "LC55"); app.sinc = S = S2
 os.remove(S.archivo); S = app.sinc = sinc.Sincronizador(B, app.datos, app.docs); a = [x["guia_f"] for x in B.reporte()]; S.ciclo(ya=True); ok("sin foto no se daña nada", [x["guia_f"] for x in B.reporte()] == a and not S.error and S.e.get("foto"), S.error)
+# Excel conectado con una versión anterior, sin la columna nueva
+def sin_col(w):
+    k = w["CLIENTES UNIFICADOS"]; n = [c.value for c in k[1]].index("DIRECCION FACTURA") + 1; k.delete_cols(n)
+S.ciclo(ya=True); excel_edita(sin_col); p = S.e["cols"]["clientes"].index("direccion_factura"); S.e["cols"] = {t: [c for c in l if c != "direccion_factura"] for t, l in S.e["cols"].items()}
+for k in ("foto", "prev"):
+    for v in (S.e.get(k) or {}).get("clientes", {}).values(): v.pop(p)
+cq = B.q("SELECT id FROM clientes LIMIT 1")[0]["id"]; B.cambiar("J", "clientes", cq, "direccion_factura", "FISCAL 1"); S.ciclo(ya=True); wv = openpyxl.load_workbook(vr)["CLIENTES UNIFICADOS"]; ok("una versión nueva agrega su columna sola", not S.error and "DIRECCION FACTURA" in [c.value for c in wv[1]] and B.q("SELECT direccion_factura d FROM clientes WHERE id=?", cq)[0]["d"] == "FISCAL 1", S.error)
 # azar: 25 rondas con los dos lados cambiando; al final deben quedar iguales
 import random; random.seed(7); esperado = {}
 for k in range(25):

@@ -7,7 +7,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from . import reglas
-from .modulos import FACTURA, SECCIONES
+from .modulos import FACTURA, PROPIAS, SECCIONES
 from .datos import Invalido
 
 REP, FAC = "reporte de facturacion", "tabla facturas"
@@ -102,7 +102,7 @@ def leer(ruta, avance=lambda t, p: None):
         cab = [reglas.clave(x) for x in next(filas, ())]
         pos = [(c, cab.index(reglas.clave(c.titulo)) if reglas.clave(c.titulo) in cab else None) for c in s["campos"]]
         for c, p in pos:
-            if p is None and c.id != "otros":
+            if p is None and c.id not in PROPIAS:
                 raros.append(f"{s['hoja']}: no encontré la columna “{c.titulo}”")
         for n, f in enumerate(filas, 2):
             d, sobra = {}, []

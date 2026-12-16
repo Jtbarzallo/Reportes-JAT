@@ -29,6 +29,7 @@ SECCIONES = {
             C("nombre", "Nombre", lista=False), C("apellido", "Apellido", lista=False),
             C("direccion", "Direccion", "largo", 380), C("telefono", "Telefono", ancho=150),
             C("ciudad", "Ciudad", ancho=150), C("correo", "Correo", ancho=230),
+            C("direccion_factura", "DIRECCION FACTURA", "largo", lista=False),
             C("notas", "Notas", "largo", lista=False), C("correccion", "Notas_Correccion", "largo", lista=False),
         ]},
     "series": {
@@ -69,6 +70,9 @@ SECCIONES = {
             C("otros", "DATOS SIN UBICAR", "largo", lista=False),
         ]},
 }
+
+# Columnas que el Excel original no tiene: no se avisa si faltan.
+PROPIAS = {"otros", "direccion_factura"}
 
 # Reporte de facturación: factura (viene de OneView) + despacho (lo que se llena en bodega).
 FACTURA = [

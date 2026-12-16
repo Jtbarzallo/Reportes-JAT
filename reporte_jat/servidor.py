@@ -344,6 +344,13 @@ class Pedido(BaseHTTPRequestHandler):
             b.borrar(quien, d["tabla"], int(d["id"])); return self._enviar(200, {"ok": 1})
         if ruta == "deshacer":
             b.deshacer(quien, int(d["id"])); return self._enviar(200, {"ok": 1})
+        if ruta == "factura/pdf":
+            import base64, binascii
+            try:
+                x = base64.b64decode(str(d["pdf"]), validate=True)
+            except binascii.Error:
+                raise Invalido("El PDF no llegó completo")
+            return self._enviar(200, oneview.guardar_ride(b, quien, x))
         if ruta == "guias/cotejar":
             app.guias.empezar(min(max(int(d.get("dias", 45)), 1), 800)); return self._enviar(200, {"ok": 1})
         if ruta == "guias/poner":

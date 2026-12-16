@@ -34,7 +34,10 @@ def _leer_celda(c, v):
     return round(d, 4) if isinstance(d, float) else d
 
 
-def leer_hojas(ruta):
+COLS = {t: [c.id for _, c in cols] for t, (_, cols) in HOJAS.items()}
+
+
+def leer_hojas(ruta, antes=None):
     """{tabla: [(número de fila, id, secuencial, [valores])]}"""
     try:
         w = openpyxl.load_workbook(ruta, read_only=True, data_only=True)
@@ -49,12 +52,14 @@ def leer_hojas(ruta):
                 raise Invalido(f"En el Excel en línea falta la hoja “{h}”. Alguien la borró o le cambió el nombre")
             filas = w[hojas[reglas.clave(h)]].iter_rows(values_only=True)
             cab = [reglas.clave(x) for x in next(filas, ())]
-            falta = [x for x, _ in cols if reglas.clave(x) not in cab] + ([excel.ID] if excel.ID not in cab else [])
+            # columna que el programa tiene y el Excel aún no, porque se escribió con una versión anterior
+            nueva = {c.id for _, c in cols} - set((antes or COLS)[t])
+            falta = [x for x, c in cols if reglas.clave(x) not in cab and c.id not in nueva] + ([excel.ID] if excel.ID not in cab else [])
             if t in ("facturas", "despachos") and "SECUENCIAL" not in cab:
                 falta.append("Secuencial")
             if falta:
                 raise Invalido(f"En la hoja “{h}” falta la columna “{falta[0]}”. Alguien la borró o le cambió el título")
-            pos, pid = [(c, cab.index(reglas.clave(x))) for x, c in cols], cab.index(excel.ID)
+            pos, pid = [(c, cab.index(reglas.clave(x)) if reglas.clave(x) in cab else None) for x, c in cols], cab.index(excel.ID)
             ps = cab.index("SECUENCIAL") if t in ("facturas", "despachos") else None
             lista, vistos = [], set()
             for n, f in enumerate(filas, 2):
@@ -155,13 +160,17 @@ class Sincronizador:
                 if not ya and (time.time() - self._desde < QUIETO or time.time() - self.escrito < CADA):
                     self.espera = "Hay cambios. Espero un minuto sin movimiento para no estorbar a quien esté escribiendo"
                     return False
+                viejas = self.e.get("cols") or COLS
+                if viejas != COLS:
+                    self._adaptar(viejas)
+                    self.version = None
                 hechos = 0
                 if cambio:
                     prev = self.e.get("prev") if time.time() - self.e.get("cuando", 0) < 600 else None
-                    hechos += self._entrar(leer_hojas(ruta), prev)
+                    hechos += self._entrar(leer_hojas(ruta, viejas), prev)
                 for c, firma in copias:
                     with contextlib.suppress(Invalido):     # una copia de otra cosa no es asunto nuestro
-                        hechos += self._entrar(leer_hojas(c), self.e.get("prev") or {}, copia=True)
+                        hechos += self._entrar(leer_hojas(c, viejas), self.e.get("prev") or {}, copia=True)
                     self.e["copias"][os.path.basename(c)] = firma
                 if hechos or self.version != self.base.version:
                     self._escribir(ruta, sello)
@@ -184,6 +193,14 @@ class Sincronizador:
             except OSError:
                 self.error = "No pude usar la carpeta de OneDrive. Sigo intentando"
             return False
+
+    def _adaptar(self, viejas):
+        """La foto se reordena a las columnas de esta versión."""
+        for k in ("foto", "prev"):
+            for t, filas in (self.e.get(k) or {}).items():
+                de = {c: i for i, c in enumerate(viejas.get(t, []))}
+                for i, v in filas.items():
+                    filas[i] = [v[de[c]] if c in de else None for c in COLS[t]]
 
     def _copias(self, ruta):
         """Si dos guardan a la vez, OneDrive crea otra copia con el nombre de la PC: también se lee."""
@@ -320,7 +337,7 @@ class Sincronizador:
             with open(ruta, "r+b") as f:               # por dentro del mismo archivo: el enlace no cambia
                 if self._sello(ruta) != sello:
                     raise Movido
-                self.e.update(escribiendo=True, prev=self.e.get("foto"), foto=foto)
+                self.e.update(cols=COLS, escribiendo=True, prev=self.e.get("foto"), foto=foto)
                 self._guardar()
                 f.write(datos); f.truncate(); f.flush(); os.fsync(f.fileno())
         finally:

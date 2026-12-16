@@ -24,6 +24,12 @@ Lo que hacía lento al Excel: recalculaba todas las fórmulas en cada cambio. Ah
 
 Lluvia de ideas (guías): escribirlas solas sin preguntar (descartado por ahora: un PDF mal nombrado pondría una guía equivocada); leer también peso y bultos (falta una muestra de cada transporte); leer fotos con OCR (pesado, se verá si hay muchas ilegibles); leer toda la carpeta siempre (lento: se leen los últimos 45 días y cada PDF una sola vez).
 
+## v1.2.0 (16 dic 2026), con muestras reales de Jorge
+- [x] Guías: también peso y bultos. LAAR escribe el peso de cada pieza (se multiplica por las piezas); Servientrega el total redondeado. El peso que ya está escrito manda
+- [x] Guía mal nombrada: avisa si el destinatario o la factura de adentro no coinciden
+- [x] Lista "Facturación" de OneView (ListaFacturas.do): trae el No. de identificación; completa el RUC de los clientes
+- [x] Facturas PDF (botón Ride): RUC, dirección de la factura y correo. La dirección de envío no se pisa
+
 ## Siguiente: sacar las facturas de OneView solo (pedido de Jorge, 15 dic 2026)
 - [ ] Cada cierto tiempo, con su sesión iniciada en la PC, leer la lista y traer las facturas nuevas
 - [ ] Abrir cada factura nueva por Imprimir y guardar los datos del cliente (RUC, dirección, teléfono, correo). NO quiere productos ni PDF
@@ -31,7 +37,7 @@ Lluvia de ideas (guías): escribirlas solas sin preguntar (descartado por ahora:
 - Lo aprendido con los egresos (JAT_Control_Suite_Movil/MEJORAS.md): no abrir la lista ni Imprimir por dirección directa ("Session Expired"); llegar por el menú; Imprimir muestra "Procesando" y abre una ventana nueva; poner fechas antes de buscar
 
 ## Ideas para después
-- [ ] Leer peso y bultos de las guías PDF (hacen falta muestras)
+- [x] Leer peso y bultos de las guías PDF
 - [ ] "Vendido hasta la fecha" calculado solo
 - [ ] Unir clientes repetidos
 - [ ] Reporte por transporte y mes

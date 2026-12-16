@@ -9,7 +9,9 @@ PRINCIPAL = "FAC-000-001-101-"          # las demás series van a Ventas online
 SEC = re.compile(r"^[A-Z]{2,4}-\d{3}(-\d{3})+-\d{4,}$")
 DINERO = ("base", "descuento", "subtotal", "impuesto", "total", "cancelado", "saldo")
 _OTROS = {"numero": "no", "no": "no", "n": "no", "nro": "no", "fecha": "fecha", "fecha comprobante": "fecha", "cliente": "cliente",
-          "razon social cliente": "cliente", "vendedor": "agente", "iva": "impuesto"}
+          "razon social cliente": "cliente", "vendedor": "agente", "iva": "impuesto", "no comprobante": "no", "no identificacion": "ruc", "identificacion": "ruc", "ruc": "ruc"}
+EVENTO = {"A CREDITO": "CR", "A CRÉDITO": "CR", "CREDITO": "CR", "A CONTADO": "CO", "CONTADO": "CO"}
+_CIERRA = {"editar", "eliminar", "detalles", "imprimir", "ride"}
 
 
 def _titulo(v):
@@ -33,7 +35,7 @@ def entender(filas):
     for f in filas:
         if not isinstance(f, list):
             continue
-        f = [reglas.limpio(x)[:300] for x in f[:60]]
+        f = [re.sub(r"(?<=\d-)\s+(?=\d)", "", reglas.limpio(x)[:300]) for x in f[:60]]      # el secuencial puede venir en dos líneas
         tit = [_CAB.get(_titulo(x)) for x in f]
         if "secuencial" in tit and len([x for x in tit if x]) >= 3:
             mapa = {}
@@ -55,6 +57,12 @@ def entender(filas):
             t = tipos[k].tipo
             d[k] = reglas.numero(v) if t == "numero" else reglas.fecha(v) if t == "fecha" else (" ".join(v.split()) or None)
         d["secuencial"] = f[i].upper()
+        d["evento"] = EVENTO.get((d["evento"] or "").upper(), d["evento"])
+        if (d["evento"] or "").lower() in _CIERRA:
+            d["evento"] = None
+        q = usar.get("ruc")
+        ruc = re.sub(r"\D", "", f[q + corre]) if q is not None and q + corre < len(f) else ""
+        d["ruc"] = ruc if len(ruc) in (10, 13) else None
         if d["secuencial"] in vistos:
             continue
         vistos.add(d["secuencial"])
@@ -93,6 +101,12 @@ def comparar(base, filas):
             r["otras"].append(s)
     r["nuevas"].sort(key=lambda d: d["secuencial"])
     numeros = sorted(int(d["secuencial"][-9:]) for d in r["nuevas"])
+    # clientes a los que les falta el RUC (o perdieron el cero inicial) y OneView sí lo trae
+    tienen = {}
+    for c in base.q("SELECT razon, ruc FROM clientes WHERE razon IS NOT NULL"):
+        tienen.setdefault(reglas.clave(c["razon"]), []).append(c["ruc"] or "")
+    r["clientes"] = [list(x) for x in sorted({(d["cliente"], d["ruc"]) for d in facturas if d["ruc"]})
+                     if any(not y or (len(y) < len(x[1]) and y.lstrip("0") == x[1].lstrip("0")) for y in tienen.get(reglas.clave(x[0]), [""]))]
     ultimo = max((int(s[-9:]) for s in hay if s.startswith(PRINCIPAL)), default=None)
     r["faltan"] = []
     if numeros and ultimo:             # avisa si se saltó alguna factura
@@ -104,6 +118,7 @@ def comparar(base, filas):
 def guardar(base, quien, filas):
     with base.candado:
         r = comparar(base, filas)
+        r["rucs"] = sum(datos_cliente(base, quien, n, ruc) for n, ruc in r["clientes"])
         if not (r["nuevas"] or r["online"] or r["cambiadas"]):
             return r
         with base.cambio() as con:
@@ -122,3 +137,90 @@ def guardar(base, quien, filas):
                     base._hist(con, quien, "facturas", d["id"], "oneview", f'{d["secuencial"]} · {d["cliente"]}', k, a, n)
             base._reporte = None
         return r
+
+
+# ------------------------------------------------------------ datos del cliente
+def datos_cliente(base, quien, nombre, ruc=None, direccion=None, ciudad=None, telefono=None, correo=None):
+    """Completa lo que falta del cliente; nunca cambia lo que ya está escrito. Si es nuevo, lo crea."""
+    k, hecho = reglas.clave(nombre), 0
+    if not k:
+        return 0
+    filas = [c for c in base.q("SELECT * FROM clientes WHERE razon IS NOT NULL") if reglas.clave(c["razon"]) == k]
+    if not filas:
+        base.crear(quien, "clientes", {"razon": nombre, "ruc": ruc, "direccion": direccion, "direccion_factura": direccion,
+                                       "ciudad": ciudad, "telefono": telefono, "correo": correo})
+        return 1
+    for c in filas:
+        # Excel le quita el cero inicial a los RUC: 703436337001 es 0703436337001
+        if ruc and (not c["ruc"] or (c["ruc"] != ruc and c["ruc"].lstrip("0") == ruc.lstrip("0") and len(c["ruc"]) < len(ruc))):
+            hecho |= base.cambiar(quien, "clientes", c["id"], "ruc", ruc)
+        for campo, v in (("correo", correo), ("direccion_factura", direccion)):
+            if v and not c[campo]:
+                hecho |= base.cambiar(quien, "clientes", c["id"], campo, v)
+    if direccion and not any(c["direccion"] for c in filas):      # la de envío solo se llena si no había ninguna
+        for campo, v in (("direccion", direccion), ("ciudad", ciudad), ("telefono", telefono)):
+            if v and not filas[0][campo]:
+                hecho |= base.cambiar(quien, "clientes", filas[0]["id"], campo, v)
+    return int(hecho)
+
+
+def leer_ride(datos):
+    """Factura autorizada (PDF del botón Ride) → datos. None si no es una factura."""
+    import io
+    from pypdf import PdfReader
+    try:
+        t = "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(datos)).pages[:10])
+    except Exception:
+        return None
+    n = re.search(r"No\.\s*(\d{3}-\d{3}-\d{9})\b", t)
+    if not n or "FACTURA" not in t:
+        return None
+    uno = lambda p: (m[1].strip() if (m := re.search(p, t)) else None)
+    info = t[t.find("Información\n"):] if "Información\n" in t else ""
+    info = info[:info.find("\nConcepto")] if "\nConcepto" in info else info[:600]
+    dire = (m[1] if (m := re.search(r"Dirección\s*(.+?)\s*Teléfono:", info, re.S)) else "").replace("\n", " ")
+    dire = " ".join(dire.split())
+    tel = [x for x in re.findall(r"(?m)^\s*(0\d{8,9})\s*$", info)]          # en el PDF el teléfono sale cortado: solo si está completo
+    cor = re.search(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", info)
+    plata = lambda p: reglas.numero(uno(p + r"\s*([\d.,]+)"))
+    d = {"numero": n[1], "ruc": uno(r"Identificación\s*(\d{10,13})"), "cliente": uno(r"Nombres y\s*(.+)"), "fecha": reglas.fecha(uno(r"Fecha Emisión\s*(\S+)")),
+         "direccion": dire or None, "telefono": tel[0] if tel else None, "correo": cor[0] if cor else None,
+         "subtotal": plata("Total sin Impuestos"), "descuento": plata("Total Descuento"), "total": plata("Valor Total")}
+    return d
+
+
+def separar_ciudad(dire, ciudades):
+    """'CALLE Y CALLE QUITO - PICHINCHA' → ('CALLE Y CALLE', 'QUITO')"""
+    if not dire:
+        return None, None
+    sin = re.sub(r"\s+-\s+[A-ZÑÁÉÍÓÚ ]+$", "", dire.upper())
+    for c in sorted(ciudades, key=len, reverse=True):
+        if c and sin.endswith(" " + c):
+            return dire[:len(sin) - len(c)].strip(" -,"), c
+    return dire, None
+
+
+def guardar_ride(base, quien, datos):
+    """Guarda los datos del cliente y completa los valores vacíos de la factura."""
+    d = leer_ride(datos)
+    if not d or not d["cliente"]:
+        return {"estado": "no_es", "numero": None}
+    with base.candado:
+        f = base.q("SELECT * FROM facturas WHERE secuencial=?", "FAC-000-" + d["numero"]) or base.q("SELECT * FROM facturas WHERE secuencial=?", "FAC-" + d["numero"])
+        online = [] if f else base.q("SELECT * FROM online WHERE serie IN (?,?)", "FAC-000-" + d["numero"], "FAC-" + d["numero"])
+        ciudades = {reglas.clave(c["ciudad"]) for c in base.q("SELECT DISTINCT ciudad FROM clientes") if len(c["ciudad"] or "") > 2}
+        dire, ciu = separar_ciudad(d["direccion"], ciudades)
+        if not f and not online:
+            return {"estado": "sin_factura", "numero": d["numero"]}
+        nombre = (f or online)[0]["cliente"] or d["cliente"]
+        n = datos_cliente(base, quien, nombre, d["ruc"], dire, ciu, d["telefono"], d["correo"])
+        if f:
+            imp = round(d["total"] - d["subtotal"], 2) if d["total"] is not None and d["subtotal"] is not None else None
+            for k, v in (("subtotal", d["subtotal"]), ("descuento", d["descuento"]), ("impuesto", imp), ("total", d["total"]), ("cliente", d["cliente"]), ("fecha", d["fecha"])):
+                if v is not None and f[0][k] is None:
+                    n |= base.cambiar(quien, "facturas", f[0]["id"], k, v)
+        else:
+            for k, v in (("cedula", d["ruc"]), ("direccion", dire), ("ciudad", ciu), ("correo", d["correo"]), ("telefono", d["telefono"]), ("valor", d["total"])):
+                if v is not None and online[0][k] in (None, ""):
+                    n |= base.cambiar(quien, "online", online[0]["id"], k, v)
+    return {"estado": "guardada" if n else "igual", "numero": d["numero"], "cliente": nombre}

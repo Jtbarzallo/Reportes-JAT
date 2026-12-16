@@ -237,6 +237,16 @@ os.remove(os.path.join(gc, "FAC-000-001-101-000031778 CASA LIRA.pdf")); ok("dice
 with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE id=?", (fy,)); app.base._reporte = None
 app.base.borrar("J", "despachos", app.base.crear("J", "despachos", {"factura_id": fx}))
 with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE id=?", (fx,)); app.base._reporte = None
+# trabajar como en Excel: pegar en tabla facturas, ver saltos, deshacer
+P0 = "FAC-000-001-101-000000"; linea = lambda n, c: ["9", f"{P0}{n:03d}", "16/12/2026", c, "AG A.", "CR", "", "10.00", "0.00", "10.00", "1.50", "11.50", "0.00", "11.50", "Detalles"]
+g = ped("/api/oneview/guardar", {"filas": [linea(20, "SALTO UNO"), linea(22, "SALTO DOS")]})[1]; t = ped("/api/facturas")[1]
+ok("tabla facturas en orden, con saltos", (t["filas"][-1]["secuencial"], t["ultima"], "FAC-000-001-101-000000021" in t["saltos"], "FAC-000-001-101-000000020" in t["saltos"]) == (P0 + "022", P0 + "022", True, False), t["saltos"][:5])
+e = ped("/api/reporte?orden=excel&desde=fin")[1]; ok("reporte como la hoja: lo nuevo abajo", e["filas"][-1]["cliente"] == "SALTO DOS" and e["filas"][0]["secuencial"] < e["filas"][-1]["secuencial"] and e["desde"] == 0)
+hoy_ = dt.date.today(); app.base.cambiar("J", "facturas", g["ids"][0], "fecha", hoy_.isoformat()); ok("una factura de hoy sale en De hoy aunque no tenga guía", "SALTO UNO" in [x["cliente"] for x in ped("/api/reporte?filtro=hoy")[1]["filas"]])
+app.base.cambiar("J", "despachos", next(x["id"] for x in app.base.reporte() if x["cliente"] == "SALTO DOS"), "peso", 3)
+ok("solo ver no quita", R("Leo", "/api/oneview/quitar", {"facturas": g["ids"], "online": []})[0] == 403); ok("deshacer lo pegado respeta lo ya llenado", ped("/api/oneview/quitar", {"facturas": g["ids"], "online": []})[1]["quitadas"] == 1 and [x["cliente"] for x in app.base.reporte() if "SALTO" in (x["cliente"] or "")] == ["SALTO DOS"])
+hq = next(x["id"] for x in ped("/api/historial")[1]["filas"] if x["accion"] == "borrar"); ok("y se recupera en Historial", ped("/api/deshacer", {"id": hq})[0] == 200 and "SALTO UNO" in [x["cliente"] for x in app.base.reporte()])
+with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE cliente LIKE 'SALTO%'"); app.base._reporte = None
 # Excel en línea, doble vía (aquí "el Excel" lo edita openpyxl como lo haría una persona)
 import shutil
 from reporte_jat import sinc

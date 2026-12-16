@@ -43,3 +43,8 @@
 
 ## 16 dic 2026: v1.3.2
 - "Trae las facturas, pero no las registra": el lector exigía el número de factura solo en su casilla. Se agregó un segundo lector tolerante. Falta confirmar con la página real.
+
+## 16 dic 2026: v1.4.0
+- "No funciona, debe funcionar igual que en Excel". Las facturas sí se registraban (6007 a 6011), pero el filtro "Enviadas hoy" escondía las que no tenían guía.
+- Se rehízo el flujo como su hoja: pegar en Tabla facturas, ver saltos, llenar en Reporte de facturación. Se guarda directo, sin pantalla previa, salvo que no se entienda lo pegado.
+- Falta confirmar el pegado con la página real de OneView en su PC.

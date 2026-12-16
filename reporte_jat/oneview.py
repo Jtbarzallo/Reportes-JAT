@@ -3,7 +3,7 @@ import re
 
 from . import reglas
 from .datos import Invalido
-from .modulos import FACTURA
+from .modulos import DESPACHO, FACTURA
 
 PRINCIPAL = "FAC-000-001-101-"          # las demás series van a Ventas online
 SEC = re.compile(r"^[A-Z]{2,4}-\d{3}(-\d{3})+-\d{4,}$")
@@ -188,6 +188,7 @@ def comparar(base, filas):
 def guardar(base, quien, filas):
     with base.candado:
         r = comparar(base, filas)
+        r["ids"], r["ids_online"] = [], []
         r["rucs"] = sum(datos_cliente(base, quien, n, ruc) for n, ruc in r["clientes"])
         if not (r["nuevas"] or r["online"] or r["cambiadas"]):
             return r
@@ -195,9 +196,11 @@ def guardar(base, quien, filas):
             for d in r["nuevas"]:
                 i = base.insertar(con, "facturas", d)
                 base.insertar(con, "despachos", {"factura_id": i})
+                r["ids"].append(i)
                 base._hist(con, quien, "facturas", i, "oneview", f'{d["secuencial"]} · {d["cliente"]}')
             for d in r["online"]:
                 i = base.insertar(con, "online", {"fecha": d["fecha"], "serie": d["secuencial"], "cliente": d["cliente"], "valor": d["total"]})
+                r["ids_online"].append(i)
                 base._hist(con, quien, "online", i, "oneview", d["secuencial"])
             for d in r["cambiadas"]:
                 f = base.q("SELECT * FROM facturas WHERE id=?", d["id"])[0]
@@ -207,6 +210,27 @@ def guardar(base, quien, filas):
                     base._hist(con, quien, "facturas", d["id"], "oneview", f'{d["secuencial"]} · {d["cliente"]}', k, a, n)
             base._reporte = None
         return r
+
+
+def quitar(base, quien, facturas, online):
+    """Deshace lo recién pegado. Las que ya tienen algo llenado en el reporte no se tocan."""
+    n = 0
+    with base.candado, base.cambio() as con:
+        for i in facturas:
+            f = base.q("SELECT * FROM facturas WHERE id=?", i)
+            llenas = any(d[c.id] for d in base.q("SELECT * FROM despachos WHERE factura_id=?", i) for c in DESPACHO)
+            if f and not llenas:
+                con.execute("DELETE FROM facturas WHERE id=?", (i,))
+                base._hist(con, quien, "facturas", i, "borrar", f'{f[0]["secuencial"]} · {f[0]["cliente"]}', antes=f[0])
+                n += 1
+        for i in online:
+            f = base.q("SELECT * FROM online WHERE id=?", i)
+            if f and not f[0]["guia"]:
+                con.execute("DELETE FROM online WHERE id=?", (i,))
+                base._hist(con, quien, "online", i, "borrar", f[0]["serie"], antes=f[0])
+                n += 1
+        base._reporte = None
+    return n
 
 
 # ------------------------------------------------------------ datos del cliente

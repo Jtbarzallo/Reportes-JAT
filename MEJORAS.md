@@ -30,6 +30,14 @@ Lluvia de ideas (guías): escribirlas solas sin preguntar (descartado por ahora:
 - [x] Lista "Facturación" de OneView (ListaFacturas.do): trae el No. de identificación; completa el RUC de los clientes
 - [x] Facturas PDF (botón Ride): RUC, dirección de la factura y correo. La dirección de envío no se pisa
 
+## v1.4.0 (16 dic 2026): igual que el Excel (pedido de Jorge)
+- [x] Pestaña "Tabla facturas" con las mismas columnas de la hoja; Ctrl + V pega las filas de OneView y quedan registradas de una vez
+- [x] Aviso de saltos de numeración siempre a la vista
+- [x] Deshacer lo recién pegado (no toca lo que ya se llenó)
+- [x] Reporte con las mismas columnas, orden y colores de la hoja, lo nuevo abajo
+- [x] Se maneja como Excel: flechas, Enter, Tab, F2, Supr, Esc, Ctrl + C, Ctrl + V de varias casillas, Ctrl + Z
+- [x] "De hoy" incluye las facturas de hoy aunque no tengan guía (antes las nuevas no se veían)
+
 ## v1.3.2 (16 dic 2026)
 - [x] Las facturas de OneView se reconocen aunque lleguen con texto al lado, sin columnas, en una casilla por línea o con guiones raros (Jorge: "trae las facturas pero no las registra")
 - [x] Si no entiende, lo dice en rojo y muestra lo que llegó (antes decía en verde "No hay nada nuevo")

@@ -108,24 +108,41 @@ class App:
         if a or b:
             filas = [r for r in filas if (r["fecha_guia"] or r["fecha"]) and a <= (r["fecha_guia"] or r["fecha"]) <= (b or "9")]
         hoy = dt.date.today().isoformat()
-        prueba = {"sin_guia": lambda r: r["sin_guia"], "hoy": lambda r: r["fecha_guia"] == hoy,
+        prueba = {"sin_guia": lambda r: r["sin_guia"], "hoy": lambda r: hoy in (r["fecha_guia"], r["fecha"]),
                   "alertas": lambda r: r["sin_guia"] and (r["avisos"] or r["observaciones"]), "revisar": lambda r: r["no_coincide"]}
         cuenta = {k: sum(1 for r in filas if f(r)) for k, f in prueba.items()} | {"todas": len(filas)}
         if p.get("filtro") in prueba:
             filas = [r for r in filas if prueba[p["filtro"]](r)]
         filas.sort(key=lambda r: (r["secuencial"], -r["id"]), reverse=True)
-        n, cuantas = int(p.get("desde", 0)), 100
+        n, cuantas = (0 if p.get("desde") == "fin" else int(p.get("desde", 0))), 100
+        if p.get("orden") == "excel":        # como en la hoja: la más nueva abajo, y se abre por el final
+            filas.reverse()
+            if p.get("desde") == "fin":
+                n = max(0, len(filas) - cuantas)
         if p.get("papel"):
             if len(filas) > 2000:
                 raise Invalido(f"Son {len(filas)} facturas, demasiadas para imprimir. Elige fechas o un filtro primero")
             n, cuantas = 0, 2000
-            filas.reverse()               # en papel, de la más antigua a la más nueva
-        return {"total": len(filas), "cuenta": cuenta, "kilos": round(sum(r["peso_f"] or 0 for r in filas), 1),
+            filas.sort(key=lambda r: (r["secuencial"], r["id"]))      # en papel, de la más antigua a la más nueva
+        return {"total": len(filas), "desde": n, "cuenta": cuenta, "kilos": round(sum(r["peso_f"] or 0 for r in filas), 1),
                 "filas": [self.publica(r) for r in filas[n:n + cuantas]], "version": self.base.version}
 
     @staticmethod
     def publica(r):
         return {k: v for k, v in r.items() if k not in ("_b", "busca")}
+
+    def facturas(self, p):
+        """La hoja “tabla facturas”, en orden, con los saltos de numeración."""
+        pal = reglas.busca(p.get("texto", "")).split()
+        todas = self.base.q("SELECT * FROM facturas ORDER BY secuencial")
+        num = sorted(int(f["secuencial"][-9:]) for f in todas if f["secuencial"].startswith(oneview.PRINCIPAL) and f["secuencial"][-9:].isdigit())
+        hay = set(num)
+        saltos = [n for n in range(num[0], num[-1]) if n not in hay] if num and num[-1] - num[0] < 200000 else []
+        filas = [f for f in todas if all(x in f["busca"] for x in pal)] if pal else todas
+        n = max(0, len(filas) - 100) if p.get("desde", "fin") == "fin" else int(p["desde"])
+        return {"total": len(filas), "desde": n, "filas": [{k: v for k, v in f.items() if k != "busca"} for f in filas[n:n + 100]],
+                "ultima": oneview.PRINCIPAL + f"{num[-1]:09d}" if num else "", "saltos": [oneview.PRINCIPAL + f"{x:09d}" for x in saltos[::-1]],
+                "recientes": sum(1 for x in saltos if x > num[-1] - 300), "version": self.base.version}
 
     def transportes(self):
         c = {}
@@ -263,6 +280,8 @@ class Pedido(BaseHTTPRequestHandler):
                 return self._enviar(200, {"version": b.version})
             if ruta == "reporte":
                 return self._enviar(200, app.reporte(p))
+            if ruta == "facturas":
+                return self._enviar(200, app.facturas(p))
             if ruta == "linea":
                 r = b.linea(int(p["id"]))
                 if not r:
@@ -324,6 +343,8 @@ class Pedido(BaseHTTPRequestHandler):
             return self._enviar(200, oneview.comparar(b, d["filas"] if "filas" in d else oneview.filas_de_texto(str(d["texto"]))))
         if ruta == "oneview/guardar":
             return self._enviar(200, oneview.guardar(b, quien, d["filas"] if "filas" in d else oneview.filas_de_texto(str(d["texto"]))))
+        if ruta == "oneview/quitar":
+            return self._enviar(200, {"quitadas": oneview.quitar(b, quien, [int(x) for x in d["facturas"]], [int(x) for x in d["online"]])})
         if ruta == "cambiar":
             t = d["tabla"]
             if t == "facturas" and d["campo"] not in ("cliente", "agente", "evento", "saldo", "fecha"):

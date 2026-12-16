@@ -281,7 +281,11 @@ class Base:
             with self.cambio() as con:
                 if con.execute(f"SELECT 1 FROM {h['tabla']} WHERE id=?", (h["fila"],)).fetchone():
                     raise Invalido("Esa fila ya existe")
+                if h["tabla"] == "facturas" and con.execute("SELECT 1 FROM facturas WHERE secuencial=?", (antes["secuencial"],)).fetchone():
+                    raise Invalido("Esa factura ya está otra vez en la tabla")
                 self.insertar(con, h["tabla"], antes, id=h["fila"])
+                if h["tabla"] == "facturas":
+                    self.insertar(con, "despachos", {"factura_id": h["fila"]})
                 self._hist(con, quien, h["tabla"], h["fila"], "deshacer", h["nombre"])
                 self._reporte = None
         else:

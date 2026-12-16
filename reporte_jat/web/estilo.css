@@ -69,7 +69,7 @@ textarea{min-height:84px;resize:vertical}
 .aviso-caja.rojo{background:var(--rosa);border-color:var(--rojo)}
 .aviso-caja.verde{background:var(--menta);border-color:var(--verde)}
 .his{border-top:1px solid var(--linea);padding:9px 0}
-#avisos{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:8px;align-items:center;width:min(640px,94vw)}
+#avisos{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:8px;align-items:center;width:min(640px,94vw)}
 #avisos div{background:var(--azul);color:#fff;font-weight:700;border-radius:10px;padding:13px 22px;font-size:1.06rem;box-shadow:0 4px 18px rgba(0,0,0,.35)}
 #avisos div.mal{background:var(--rojo)}#avisos div.bien{background:var(--verde)}
 .entrar{max-width:430px;margin:9vh auto;border:2px solid var(--linea);border-radius:14px;padding:30px}
@@ -91,3 +91,22 @@ select.campo{max-width:270px}.dos select.campo{max-width:none}
 #papel{font:400 8.5pt/1.18 "Segoe UI",Arial,sans-serif;color:#000}#papel h1{font-size:13pt;font-weight:600;margin:0}#papel p{margin:1mm 0 2mm}
 #papel th{position:static;background:none;color:#000;font-weight:600;font-size:8.5pt;padding:.6mm 1mm;border-bottom:1pt solid #000}#papel td{padding:.5mm 1mm;border-top:.3pt solid #000;font-weight:400}
 #papel td:nth-child(2),#papel td:nth-child(1){white-space:nowrap}#papel tr{break-inside:avoid}}
+
+/* hoja como Excel */
+.hoja{table-layout:fixed;border-collapse:separate;border-spacing:0}
+.hoja th{white-space:normal;vertical-align:middle;text-align:center;color:#FFC93C;font-size:.9rem;padding:8px;border-right:1px solid #35507A}
+.hoja td{border:0;border-right:1px solid var(--linea);border-bottom:1px solid var(--linea);padding:6px 8px;background:#fff;vertical-align:middle;cursor:cell;white-space:pre-line;line-height:1.28;font-size:.97rem}
+.hoja tbody tr:hover td{background:#fff}
+.hoja .fijo{position:sticky;z-index:1}.hoja th.fijo{z-index:3}
+.hoja td:focus{outline:3px solid #107C41;outline-offset:-3px}
+.hoja .lazo.sec{font-size:.95rem;white-space:nowrap}
+.hoja .avi{margin:0 0 4px}
+.hoja td.c-verdoso,.hoja tbody tr:hover td.c-verdoso{background:#DDF3D8}.hoja td.c-azulado,.hoja tbody tr:hover td.c-azulado{background:#D6E9F8}
+.hoja th.h-cielo{background:#00A6E0;color:#fff}.hoja th.h-rojo{color:#FF8A80}.hoja th.h-amarillo{background:#FFE600;color:#000}
+.hoja td.tr{text-align:center}.hoja td.x-servi,.hoja tbody tr:hover td.x-servi{background:#00803C;color:#fff}.hoja td.x-tecno,.hoja tbody tr:hover td.x-tecno{background:#153D64;color:#fff}
+.hoja td.x-laar,.hoja tbody tr:hover td.x-laar{background:#C9D3DF}.hoja td.x-solo,.hoja tbody tr:hover td.x-solo{background:var(--crema)}.hoja td.x-otro{font-size:.88rem}
+.hoja tr.anulada td,.hoja tbody tr.anulada:hover td{background:var(--rosa)}.hoja tr.nueva td.fijo{background:#C9F2D3}
+.hoja td.bien{box-shadow:inset 0 0 0 3px var(--verde)}.hoja td.mal{box-shadow:inset 0 0 0 3px var(--rojo)}
+.hoja td:has(.editor){padding:0}.editor{display:block;width:100%;border:3px solid #107C41;outline:0;padding:4px 6px;font-weight:700;background:#fff;color:#000;resize:none;overflow:hidden;min-height:38px;font-size:1.02rem}
+.punto{display:block;margin-bottom:4px}.punto i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+main:has(.hoja){padding-bottom:8px}.hoja .lazo.sec{overflow:visible}

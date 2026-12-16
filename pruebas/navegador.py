@@ -49,7 +49,7 @@ class W(BaseHTTPRequestHandler):
             self.send_response(302); self.send_header("Location", "https://malo.test/robado"); self.send_header("Content-Length", "0"); self.end_headers(); return
         t = ONE if "oneview" in h else LAAR if "laar" in h else "<title>MALO</title>MALO"
         b = ("<!doctype html><meta charset=utf-8>" + t).encode(); self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
-with open(r"C:\Windows\System32\drivers\etc\hosts", "a") as f: f.write("\n127.0.0.1 oneview.lavictoria.ec fenix.laarcourier.com servicli.servientrega.com.ec malo.test\n")
+with open(r"C:\Windows\System32\drivers\etc\hosts", "a") as f: f.write("\n127.0.0.1 oneview.lavictoria.ec fenix.laarcourier.com servicli.servientrega.com.ec malo.test 1drv.ms\n")
 from cryptography import x509; from cryptography.x509.oid import NameOID; from cryptography.hazmat.primitives import hashes, serialization as se; from cryptography.hazmat.primitives.asymmetric import ec
 import datetime as dt
 k = ec.generate_private_key(ec.SECP256R1()); nm = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "prueba")]); z = dt.datetime.now(dt.timezone.utc)
@@ -59,6 +59,11 @@ s1 = ThreadingHTTPServer(("127.0.0.1", 8080), W); s2 = ThreadingHTTPServer(("127
 cx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); cx.load_cert_chain(T + r"\c.pem"); s2.socket = cx.wrap_socket(s2.socket, server_side=True)
 for s in (s1, s2): threading.Thread(target=s.serve_forever, daemon=True).start()
 app = servidor.App(); srv = servidor.crear(app); threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+def clic(t):
+    b = boton(t); espera(lambda: b.exists() and b.is_enabled()); b.click_input()
+def escribe(casilla, t):
+    c = ventana().child_window(title=casilla, control_type="Edit"); espera(c.exists); c.set_edit_text(t)
 
 # ------------------------------------------------- mirar dentro de las páginas
 class Pag:
@@ -132,6 +137,16 @@ def todo():
         # letra grande, y se recuerda
         toca("LAAR"); toca("Letra más grande"); toca("Letra más grande"); a = espera(lambda: json.load(open(T + r"\n\ajustes.json", encoding="utf-8"))["zoom"].get("LAAR") == 120); ok("recuerda el tamaño de letra", a)
         ok("ajustes con respaldo", os.path.exists(T + r"\nd\Navegador JAT (respaldo).json"))
+        # enlace del Excel: solo acepta Microsoft, y se guarda
+        guardado = lambda: json.load(open(T + r"\n\ajustes.json", encoding="utf-8"))
+        clic("Excel en línea"); escribe("Enlace", "https://malo.test/x"); clic("Guardar"); ok("no acepta un enlace que no es de Excel", espera(lambda: boton("OK").exists()) and not guardado()["excel"]); clic("OK")
+        clic("Excel en línea"); escribe("Enlace", "https://1drv.ms/x/prueba"); clic("Guardar"); ok("guarda el enlace del Excel", espera(lambda: guardado()["excel"] == "https://1drv.ms/x/prueba")); ok("y lo abre", espera(lambda: pag("1drv.ms")))
+        # permitir una página y quitarla
+        toca("OneView"); one.click("#m"); texto("Esta página no es de Reporte JAT"); clic("Permitir esta página"); espera(lambda: boton("Agregar").exists()); foto(6); clic("Agregar")
+        ok("página permitida abre con su botón", espera(lambda: pag("malo.test")) and boton("malo.test").exists() and guardado()["extras"][0]["nombre"] == "malo.test")
+        clic("Menú"); time.sleep(1); foto(7); Desktop(backend="uia").window(title="Páginas permitidas", control_type="MenuItem", top_level_only=False).click_input(); espera(lambda: boton("Quitar").exists()); clic("Quitar")
+        ok("y se puede quitar", espera(lambda: not guardado()["extras"] and not pag("malo.test")))
+        toca("LAAR")
         # abrirlo otra vez no hace otro
         t = time.time(); ok("segunda copia se cierra y trae la primera", subprocess.run([EXE], timeout=20).returncode == 0 and nav.poll() is None); ok("queda en Reporte JAT", espera(lambda: not boton("JAT Guía: llenar la guía").exists()))
         # Reporte apagado y encendido

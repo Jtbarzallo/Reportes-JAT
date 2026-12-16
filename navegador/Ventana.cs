@@ -51,7 +51,7 @@ namespace NavegadorJat
             imprimir = Estilo.Boton("Imprimir", Estilo.Claro, Estilo.Azul, 13, () => actual?.Web?.ShowPrintUI(CoreWebView2PrintDialogKind.Browser));
             menos = Estilo.Boton("A−", Estilo.Claro, Estilo.Azul, 13, () => Zoom(-10)); menos.AccessibleName = "Letra más pequeña";
             mas = Estilo.Boton("A+", Estilo.Claro, Estilo.Azul, 13, () => Zoom(10)); mas.AccessibleName = "Letra más grande";
-            menu = Estilo.Boton("Ajustes", Estilo.Claro, Estilo.Azul, 13, AbrirMenu);
+            menu = Estilo.Boton("Menú", Estilo.Claro, Estilo.Azul, 13, AbrirMenu);
             var f = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 9, RowCount = 1, BackColor = Color.White, Padding = new Padding(4) };
             var todos = new Control[] { atras, adelante, recargar, direccion, jat, imprimir, menos, mas, menu };
             for (int i = 0; i < todos.Length; i++)

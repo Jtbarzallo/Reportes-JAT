@@ -62,3 +62,9 @@
 - El mensaje no dice de quién es: el favorito recuerda para qué documento llenó y qué número había antes, para no poner uno ajeno.
 - Los egresos van en Ventas online, como en su hoja. Valor de la mercancía: se propone el total de la factura redondeado; se puede cambiar.
 - Se probó en una copia, con recarga completa y sin recarga. Falta la página real.
+
+## 16 dic 2026: v1.8.0, Navegador JAT
+- Jorge pidió un navegador que trabaje solo con Reporte JAT y su entorno. Va en `navegador/`, se arma en GitHub y viaja dentro de ReporteJAT.exe.
+- No se tocó el código que llena las guías. JAT Facturas entrega las filas directo a la pestaña del Reporte (`jatRegistrar`); JAT Guía usa el mismo puente de antes, escondido.
+- Probado en Windows con páginas imitadas: registrar, no duplicar, imprimir en ventana nueva, bloquear páginas ajenas, guía de LAAR completa, apagar y encender Reporte JAT, diálogos. Servientrega y las páginas reales faltan.
+- Las claves las guarda el motor de Edge en esta PC, solo si la persona acepta. El programa no las ve ni las copia al respaldo.

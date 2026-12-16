@@ -117,7 +117,16 @@ def instalarse():
     local = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
     fijo = os.path.join(local, "Programs", "ReporteJAT", "ReporteJAT.exe")
     aqui = os.path.normcase(os.path.abspath(sys.executable)) == os.path.normcase(os.path.abspath(fijo))
-    if not aqui:
+    nota = os.path.join(os.path.dirname(fijo), "version.txt")
+    if aqui:
+        with open(nota, "w") as f:
+            f.write(VERSION)
+    try:
+        with open(nota) as f:
+            hay = f.read() if os.path.exists(fijo) else "0"
+    except OSError:
+        hay = "0"
+    if not aqui and _v(hay) <= _v(VERSION):          # un descargado viejo no reemplaza a uno más nuevo
         os.makedirs(os.path.dirname(fijo), exist_ok=True)
         shutil.copyfile(sys.executable, fijo + ".tmp")
         os.replace(fijo + ".tmp", fijo)

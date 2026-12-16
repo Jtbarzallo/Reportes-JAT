@@ -68,13 +68,17 @@ def texto(t): return espera(lambda: ventana().child_window(title=t, control_type
 
 t0 = time.time(); nav = subprocess.Popen([EXE])
 with sync_playwright() as pw:
-    cdp = espera(lambda: pw.chromium.connect_over_cdp("http://127.0.0.1:9333"), 60); ok("abre", cdp)
+    import urllib.request
+    lista = lambda: urllib.request.urlopen("http://127.0.0.1:9333/json/list", timeout=3).read().decode()
+    espera(lambda: "127.0.0.1:8770" in lista(), 60); print(f"Reporte visible en {time.time() - t0:.1f} s"); print(lista()[:800])
+    cdp = espera(lambda: pw.chromium.connect_over_cdp("http://127.0.0.1:9333"), 30); ok("abre", cdp)
+    if cdp: print([[p.url for p in c.pages] for c in cdp.contexts])
     if not cdp:
         print(espera.ultimo)
         foto(0); print(open(T + r"\n\errores.log").read() if os.path.exists(T + r"\n\errores.log") else "sin errores.log", nav.poll()); sys.exit(1)
     cx = cdp.contexts[0]
     pag = lambda x: next((p for p in cx.pages if x in p.url), None)
-    rep = espera(lambda: pag("127.0.0.1:8770")); espera(lambda: rep.locator("main").count()); print(f"Reporte visible en {time.time() - t0:.1f} s")
+    rep = espera(lambda: pag("127.0.0.1:8770")); espera(lambda: rep.locator("main").count())
     ok("Reporte sabe que está en el Navegador", "NavegadorJAT/" in rep.evaluate("navigator.userAgent"))
     rep.evaluate("location.hash='#oneview'"); ok("no pide arrastrar favoritos", espera(lambda: "botón amarillo" in rep.inner_text("main")) and "arrastra" not in rep.inner_text("main"))
     ok("solo carga lo que se usa", len(cx.pages) == 1, [p.url for p in cx.pages])

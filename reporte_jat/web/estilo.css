@@ -113,3 +113,13 @@ main:has(.hoja){padding-bottom:8px}.hoja .lazo.sec{overflow:visible}
 .hoja td.fijo{vertical-align:top;padding-top:8px}
 .campo.falta{border-color:var(--rojo);background:#FDECEC}.hoja .crear{display:block;margin:0 auto}
 @media(min-width:761px){body:has(#ficha:not([hidden])) #avisos{left:24%;width:42vw}}
+
+/* pedidos de WhatsApp */
+.msj{border:2px solid var(--linea);border-radius:12px;padding:14px 18px;margin-bottom:16px;max-width:1000px;background:#fff}
+.msj-texto{white-space:pre-line;overflow-wrap:anywhere;background:#E7F7E1;border-radius:10px;padding:10px 14px;margin:8px 0;font-size:1.05rem}
+.msj-fac{border-top:2px solid var(--linea);padding-top:10px;margin-top:10px}
+.msj-dato{display:grid;grid-template-columns:210px 1fr;gap:6px 12px;align-items:start;margin-top:8px}
+.msj-dato label{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.msj-dato input[type=checkbox]{width:26px;height:26px;flex:none;accent-color:var(--verde)}
+.msj-dato .campo{width:100%;font-weight:700}
+.msj-barra{position:sticky;top:0;background:#fff;padding:10px 0;z-index:5}
+@media(max-width:700px){.msj-dato{grid-template-columns:1fr}}

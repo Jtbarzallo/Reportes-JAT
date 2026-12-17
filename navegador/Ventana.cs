@@ -102,7 +102,7 @@ namespace NavegadorJat
         {
             var l = new List<Pestana> {
                 new Pestana { Nombre = "Reporte JAT", Inicio = aj.reporte, Reporte = true }, new Pestana { Nombre = "OneView", Inicio = Ajustes.OneView },
-                new Pestana { Nombre = "LAAR", Inicio = Ajustes.Laar }, new Pestana { Nombre = "Servientrega", Inicio = Ajustes.Servi }, new Pestana { Nombre = "Excel en línea", Inicio = aj.excel, Excel = true } };
+                new Pestana { Nombre = "LAAR", Inicio = Ajustes.Laar }, new Pestana { Nombre = "Servientrega", Inicio = Ajustes.Servi }, new Pestana { Nombre = "WhatsApp", Inicio = Ajustes.WhatsApp }, new Pestana { Nombre = "Excel en línea", Inicio = aj.excel, Excel = true } };
             l.AddRange(aj.extras.Select(x => new Pestana { Nombre = x.nombre, Inicio = x.url }));
             foreach (var p in l) { p.Fija = true; Agregar(p); }
             reporte = l[0]; actual = reporte;
@@ -304,9 +304,15 @@ namespace NavegadorJat
             jat.Enabled = false;
             try
             {
-                bool factura = Ajustes.EsOneView(p.Dir);
+                bool factura = Ajustes.EsOneView(p.Dir), msj = Ajustes.EsWhatsApp(p.Dir);
                 var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-                var codigo = js.Deserialize<string>(await reporte.Web.ExecuteScriptAsync(factura ? "favorito().slice(11)" : "decodeURIComponent(favoritoGuia().slice(11))"));
+                var codigo = js.Deserialize<string>(await reporte.Web.ExecuteScriptAsync(msj ? "lectorWhatsApp()" : factura ? "favorito().slice(11)" : "decodeURIComponent(favoritoGuia().slice(11))"));
+                if (msj)
+                {
+                    var m = await p.Web.ExecuteScriptAsync(codigo);               // null si no hay un chat abierto: la página ya lo dijo
+                    if (m.StartsWith("[")) { Mostrar(reporte); await reporte.Web.ExecuteScriptAsync("void jatMensajes(" + m + ")"); }
+                    return;
+                }
                 if (!factura) { await p.Web.ExecuteScriptAsync(codigo); return; }
                 var filas = await p.Web.ExecuteScriptAsync("(function(){var R=null;window.__jatNav=function(f){R=f;};try{" + codigo + ";}finally{delete window.__jatNav;}return R;})()");
                 if (!filas.StartsWith("[")) return;                              // no había facturas: la página ya lo dijo
@@ -335,9 +341,9 @@ namespace NavegadorJat
             atras.Enabled = hay && actual.Web.CanGoBack; adelante.Enabled = hay && actual.Web.CanGoForward; imprimir.Enabled = menos.Enabled = mas.Enabled = hay; recargar.Enabled = actual?.Web != null;
             direccion.Text = !hay || u == null || u.Scheme == "about" ? "" : "  " + u.Host;
             firma.Visible = !(hay && actual.Reporte);                            // Reporte JAT ya muestra la firma
-            bool f = hay && Ajustes.EsOneView(u), g = hay && Ajustes.EsTransporte(u);
-            jat.Text = f ? "JAT Facturas: pasar al Reporte" : "JAT Guía: llenar la guía"; jat.Visible = f || g;
-            direccion.Visible = !(f || g) || ClientSize.Width > 1150 * DeviceDpi / 96;          // en pantalla chica gana el botón
+            bool f = hay && Ajustes.EsOneView(u), g = hay && Ajustes.EsTransporte(u), m = hay && Ajustes.EsWhatsApp(u);
+            jat.Text = m ? "JAT WhatsApp: leer facturas" : f ? "JAT Facturas: pasar al Reporte" : "JAT Guía: llenar la guía"; jat.Visible = f || g || m;
+            direccion.Visible = !(f || g || m) || ClientSize.Width > 1150 * DeviceDpi / 96;          // en pantalla chica gana el botón
         }
 
         // ------------------------------------------------------------- ajustes
@@ -348,7 +354,7 @@ namespace NavegadorJat
             Op("Páginas permitidas", VerPaginas); Op("Enlace del Excel en línea", () => { var p = pestanas.First(q => q.Excel); if (PedirExcel(p)) { var t = Seguro(() => Ir(p, p.Inicio)); } });
             Op("Dirección de Reporte JAT", CambiarDireccion);
             if (actual?.Dir != null && actual.Dir.Scheme.StartsWith("http")) Op("Abrir esta página en mi navegador de siempre", () => Afuera(actual.Dir));
-            Op("Cerrar mis sesiones de las páginas", async () => { if (MessageBox.Show(this, "Tendrás que volver a entrar a OneView, LAAR y Servientrega, y se olvidan las claves guardadas en este navegador.\n\n¿Continuar?", "Navegador JAT", MessageBoxButtons.OKCancel) == DialogResult.OK) await Seguro(async () => { await reporte.Web.Profile.ClearBrowsingDataAsync(); foreach (var p in pestanas.Where(q => q.Web != null).ToList()) Recargar(p); }); });
+            Op("Cerrar mis sesiones de las páginas", async () => { if (MessageBox.Show(this, "Tendrás que volver a entrar a OneView, LAAR, Servientrega y WhatsApp, y se olvidan las claves guardadas en este navegador.\n\n¿Continuar?", "Navegador JAT", MessageBoxButtons.OKCancel) == DialogResult.OK) await Seguro(async () => { await reporte.Web.Profile.ClearBrowsingDataAsync(); foreach (var p in pestanas.Where(q => q.Web != null).ToList()) Recargar(p); }); });
             m.Show(menu, new Point(0, menu.Height));
         }
 
@@ -385,7 +391,7 @@ namespace NavegadorJat
                 var t = new TableLayoutPanel { AutoSize = true, ColumnCount = 2 }; f.Controls.Add(t);
                 void Fila(Control a, Control b = null) { int n = t.RowCount++; a.Margin = new Padding(3, 5, 18, 5); t.Controls.Add(a, 0, n); if (b != null) t.Controls.Add(b, 1, n); else t.SetColumnSpan(a, 2); }
                 Label L(string x, float z, bool n) => new Label { Text = x, Font = Estilo.Letra(z, n), AutoSize = true, MaximumSize = new Size(640 * DeviceDpi / 96, 0), UseMnemonic = false };
-                Fila(L("Páginas permitidas", 19, true)); Fila(L("Siempre: Reporte JAT, OneView, LAAR, Servientrega y el Excel en línea de Microsoft.", 13, false));
+                Fila(L("Páginas permitidas", 19, true)); Fila(L("Siempre: Reporte JAT, OneView, LAAR, Servientrega, WhatsApp y el Excel en línea de Microsoft.", 13, false));
                 Action despues = null;
                 if (aj.Principal)
                 {

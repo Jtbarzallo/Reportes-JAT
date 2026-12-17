@@ -274,7 +274,7 @@ class Base:
             raise Invalido("Ese cambio ya se deshizo")
         h = h[0]
         antes, despues = json.loads(h["antes"] or "null"), json.loads(h["despues"] or "null")
-        if h["accion"] == "cambiar":
+        if h["accion"] in ("cambiar", "whatsapp"):
             try:
                 self.cambiar(quien, h["tabla"], h["fila"], h["campo"], antes, antes=despues, motivo="deshacer")
             except Conflicto as e:

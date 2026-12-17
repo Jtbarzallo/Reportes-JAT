@@ -26,6 +26,7 @@ def espera(f, s=20):
         time.sleep(.3)
     return None
 def foto(n):
+    n = str(n)
     from PIL import ImageGrab
     b = io.BytesIO(); ImageGrab.grab().convert("RGB").save(b, "JPEG", quality=72); t = base64.b64encode(b.getvalue()).decode()
     for i in range(0, len(t), 2000): print(f"IMG{n}:" + t[i:i + 2000])
@@ -41,15 +42,18 @@ LAAR = "<title>LAAR</title><h1>Crear Guías (prueba)</h1><p><label>Tipo de Servi
        "".join(map(C, ["Nombre", "Cédula o Ruc", "Calle Principal", "Número de Calle", "Calle Secundaria", "Teléfono", "Celular", "Correo", "Referencia", "Comentario", "Cantidad", "Peso Kg", "Contenido"])) + \
        "".join(f"<label><input type=radio name=t>{t}</label>" for t in ("Grande", "Mediano", "Pequeño", "Mixto")) + \
        "<button id=g onclick=\"document.body.insertAdjacentHTML('beforeend','<pre>LC56000777\\nDESTINO: CLIENTE UNO\\nPIEZAS</pre>')\">GUIA</button>"
+_m = lambda q, t, cita="": f'<div class="copyable-text" data-pre-plain-text="[14:09, 16/12/2026] {q}: ">' + (f'<div class="quoted-mention"><span class="selectable-text">{cita}</span></div>' if cita else "") + f'<span class="selectable-text copyable-text"><span>{t}</span></span></div><span>14:09</span>'
+WA = "<title>WhatsApp</title><h1>WhatsApp de prueba</h1><button id=ch onclick=\"document.getElementById('main').hidden=0;document.getElementById('main').innerHTML=document.getElementById('t').innerHTML\">Chat Ventas</button><div id=main hidden></div><template id=t>" + \
+     _m("Ana Ventas", "Buenos días") + _m("Ana Ventas", "Factura 99620<br>Dirección: Av. Loja 3-45, Cuenca<br>3 bultos") + _m("Luis", "<b>99621</b> solo factura &lt;img src=x onerror=alert(1)&gt;") + _m("Luis", "son 2 cajas", "Pedro: factura 99623") + "</template>"
 class W(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
         h = (self.headers.get("Host") or "").split(":")[0]
         if self.path == "/sale":
             self.send_response(302); self.send_header("Location", "https://malo.test/robado"); self.send_header("Content-Length", "0"); self.end_headers(); return
-        t = ONE if "oneview" in h else LAAR if "laar" in h else "<title>MALO</title>MALO"
+        t = ONE if "oneview" in h else WA if "whatsapp" in h else LAAR if "laar" in h else "<title>MALO</title>MALO"
         b = ("<!doctype html><meta charset=utf-8>" + t).encode(); self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
-with open(r"C:\Windows\System32\drivers\etc\hosts", "a") as f: f.write("\n127.0.0.1 oneview.lavictoria.ec fenix.laarcourier.com servicli.servientrega.com.ec malo.test 1drv.ms\n")
+with open(r"C:\Windows\System32\drivers\etc\hosts", "a") as f: f.write("\n127.0.0.1 oneview.lavictoria.ec fenix.laarcourier.com servicli.servientrega.com.ec malo.test 1drv.ms web.whatsapp.com\n")
 from cryptography import x509; from cryptography.x509.oid import NameOID; from cryptography.hazmat.primitives import hashes, serialization as se; from cryptography.hazmat.primitives.asymmetric import ec
 import datetime as dt
 k = ec.generate_private_key(ec.SECP256R1()); nm = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "prueba")]); z = dt.datetime.now(dt.timezone.utc)
@@ -121,15 +125,22 @@ def todo():
             one.evaluate(f"document.querySelector('{q}').click()"); ok(f"bloquea página ajena por {n}", texto("Esta página no es de Reporte JAT") and not pag("malo"), [p.url for p in paginas()])
             if q == "#m": foto(3)
             toca("Volver"); ok("y OneView sigue ahí", espera(lambda: one.hay("#p")))
+        # pedidos de WhatsApp
+        clic("WhatsApp"); wa = espera(lambda: pag("web.whatsapp.com")); espera(lambda: wa.hay("#ch")); wa.click("#ch"); time.sleep(1); foto(8); toca("JAT WhatsApp: leer facturas")
+        ok("lee el chat y lo muestra en Reporte", espera(lambda: rep.evaluate("document.querySelectorAll('.msj-fac').length") == 3), rep.inner_text("main")); time.sleep(1); foto("88")
+        ok("no guardó nada todavía", not app.base.q("SELECT 1 FROM historial WHERE accion='whatsapp'")); ok("el texto no se ejecuta", not rep.hay(".msj img"))
+        rep.evaluate("document.querySelector('.msj-barra .oro').click()"); L = lambda c: next(x for x in app.base.reporte() if x["cliente"].startswith(c))
+        ok("guarda dirección y bultos", espera(lambda: L("CLIENTE UNO")["bultos"] == "3") and "Av. Loja 3-45" in L("CLIENTE UNO")["direccion_f"], L("CLIENTE UNO")); ok("solo factura", L("CLIENTE DOS")["transporte_f"] == "SOLO DOCUMENTO"); ok("respuesta citando la factura", L('CLIENTE "TRES"')["bultos"] == "2")
+        ok("no queda pendiente", espera(lambda: "No queda nada pendiente" in rep.inner_text("main")), rep.inner_text("main"))
         # guía en LAAR, de principio a fin
         d = app.base.q("SELECT d.id FROM despachos d JOIN facturas f ON f.id=d.factura_id WHERE f.cliente='CLIENTE UNO'")[0]["id"]
         datos = dict(id=d, tabla="despachos", nombre="CLIENTE UNO", ruc="0100000001", ciudad="CUENCA", calle="CALLE UNO", numero="1-23", secundaria="CALLE DOS", telefono="072000000", celular="0990000000", correo="a@b.c", contenido="INSTRUMENTOS MUSICALES", tamano="Mixto", comentario=P + "620", peso="32.5", bultos="3", transporte="LAAR COURIER")
         rep.evaluate("async d => { const p = await pedir('guia/preparar', d); pasosGuia(p.id, 'despachos', d.nombre, d.transporte, p.pdf); }", datos)
         toca("Reporte JAT"); ok("los pasos dicen botón amarillo", "botón amarillo JAT Guía" in rep.inner_text("#ficha") and "arrastra" not in rep.inner_text("#ficha"))
-        rep.click("text=Abrir LAAR"); la = espera(lambda: pag("fenix.laar")); espera(lambda: la.hay("#g")); ok("LAAR en su pestaña", len(paginas()) == 3)
+        rep.click("text=Abrir LAAR"); la = espera(lambda: pag("fenix.laar")); espera(lambda: la.hay("#g")); ok("LAAR en su pestaña", len(paginas()) == 4)
         toca("JAT Guía: llenar la guía"); lleno = espera(lambda: "Todo lleno" in la.inner_text("#jat-barra"), 40)
         ok("JAT Guía llena LAAR", lleno, la.inner_text("body")[-300:]); ok("con los datos correctos", la.evaluate("[...document.querySelectorAll('p input')].map(x=>x.value)")[10:13] == ["3", "32.50", "INSTRUMENTOS MUSICALES"], la.evaluate("[...document.querySelectorAll('p input')].map(x=>x.value)"))
-        ok("el puente se cerró solo", espera(lambda: len(paginas()) == 3, 35), [p.url for p in paginas()]); foto(4)
+        ok("el puente se cerró solo", espera(lambda: len(paginas()) == 4, 35), [p.url for p in paginas()]); foto(4)
         ok("nunca tocó GUIA", "LC56" not in la.inner_text("body")); la.click("#g"); la.click("text=Guardar en el Reporte")
         ok("el número pasa al Reporte", espera(lambda: app.base.linea(d)["guia_f"] == "LC56000777"))
         # el Reporte no se deja mandar por una página cualquiera

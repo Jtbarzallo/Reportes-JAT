@@ -68,3 +68,8 @@
 - No se tocó el código que llena las guías. JAT Facturas entrega las filas directo a la pestaña del Reporte (`jatRegistrar`); JAT Guía usa el mismo puente de antes, escondido.
 - Probado en Windows con páginas imitadas: registrar, no duplicar, imprimir en ventana nueva, bloquear páginas ajenas, guía de LAAR completa, apagar y encender Reporte JAT, diálogos. Servientrega y las páginas reales faltan.
 - Las claves las guarda el motor de Edge en esta PC, solo si la persona acepta. El programa no las ve ni las copia al respaldo.
+
+## 17 dic 2026: v1.9.0, pedidos de WhatsApp
+- Jorge pidió que el navegador tenga WhatsApp y que identifique qué facturas van a tal dirección, cuántos bultos, si es solo factura, etc.
+- `reporte_jat/mensajes.py` lee y propone; la persona revisa y guarda. Solo lee el chat abierto y solo cuando se toca el botón. No escribe ni envía nada en WhatsApp. Los mensajes no se guardan ni salen de la PC; lo guardado queda en el Reporte, con su respaldo de siempre.
+- Las frases se armaron sin mensajes reales: falta afinarlas con los de sus vendedores, y probar con su WhatsApp real.

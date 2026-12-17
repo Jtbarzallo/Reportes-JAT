@@ -4,7 +4,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import crear_guia, excel, oneview, reglas, sistema
+from . import crear_guia, excel, mensajes, oneview, reglas, sistema
 from .datos import Base, Conflicto, Invalido
 from .guias import Guias, buscar_carpetas
 from .sinc import Sincronizador, buscar_excel
@@ -446,6 +446,10 @@ class Pedido(BaseHTTPRequestHandler):
             return self._enviar(200, oneview.comparar(b, d["filas"] if "filas" in d else oneview.filas_de_texto(str(d["texto"]))))
         if ruta == "oneview/guardar":
             return self._enviar(200, oneview.guardar(b, quien, d["filas"] if "filas" in d else oneview.filas_de_texto(str(d["texto"]))))
+        if ruta == "mensajes/leer":
+            return self._enviar(200, mensajes.leer(b, d))
+        if ruta == "mensajes/guardar":
+            return self._enviar(200, mensajes.guardar(b, quien, list(d["cambios"])))
         if ruta == "oneview/quitar":
             return self._enviar(200, {"quitadas": oneview.quitar(b, quien, [int(x) for x in d["facturas"]], [int(x) for x in d["online"]])})
         if ruta == "cambiar":

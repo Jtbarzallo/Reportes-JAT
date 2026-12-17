@@ -26,6 +26,7 @@ jobs:
           python -c "from reporte_jat.sistema import VERSION as v; import sys; sys.exit(v != '$v')"
           if ($LASTEXITCODE -ne 0) { Write-Error "VERSION y sistema.py no coinciden"; exit 1 }
           "version=$v" >> $env:GITHUB_OUTPUT
+      - run: python pruebas/mensajes.py
       - name: Armar NavegadorJAT.exe (un solo archivo)
         shell: pwsh
         run: |

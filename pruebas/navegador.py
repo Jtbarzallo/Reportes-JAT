@@ -33,9 +33,9 @@ def foto(n):
 
 # ---------------------------------------------------------- páginas imitadas
 P = "FAC-000-001-101-000099"
-FILAS = "".join(f"<tr><td>{n}</td><td><a>{P}{n}</a></td><td>2026-12-16</td><td>{c}</td><td>AGENTE A.</td><td>CR</td><td></td><td>10.00</td><td>0.00</td><td>10.00</td><td>1.50</td><td>11.50</td><td>0.00</td><td>11.50</td><td>Detalles</td></tr>"
+FILAS = "".join(f"<tr><td>{n}</td><td><a>{P}{n}</a></td><td>2026-12-16</td><td>{c}</td><td>AGENTE A.</td><td>CR</td><td></td><td>10.00</td><td>0.00</td><td>10.00</td><td>1.50</td><td>11.50</td><td>0.00</td><td>11.50</td><td>Detalles <a href=# onclick=\"return imp({n})\">Imprimir</a></td></tr>"
                 for n, c in ((620, "CLIENTE UNO"), (621, "CLIENTE DOS"), (623, 'CLIENTE "TRES" & \'HIJOS\' ÑANDÚ')))
-ONE = "<title>OneView</title><h1>OneView de prueba</h1><button id=p onclick=\"var w=window.open('','_blank');w.document.write('<title>Recibo</title><h1>RECIBO 1</h1>')\">Imprimir</button> <a id=m href=https://malo.test/>ajena</a> <a id=s href=/sale>sale</a> <button id=v onclick=\"window.open('https://malo.test/v')\">v</button>" \
+ONE = "<title>OneView</title><script>function imp(n){setTimeout(function(){var w=window.open('','_blank');setTimeout(function(){w.document.write('<title>Fac '+n+'</title><h1>FACTURA DE PRUEBA '+n+'</h1><p>Teclado de prueba, una unidad, valor 11.50</p>');w.document.close()},600)},500);return false}</script><h1>OneView de prueba</h1><button id=p onclick=\"var w=window.open('','_blank');w.document.write('<title>Recibo</title><h1>RECIBO 1</h1>')\">Imprimir</button> <a id=m href=https://malo.test/>ajena</a> <a id=s href=/sale>sale</a> <button id=v onclick=\"window.open('https://malo.test/v')\">v</button>" \
       "<table border=1><tr><th>No.<th>Secuencial<th>Fecha de comprobante<th>Razón social<th>Agente<th>Evento<th>Secuencial recibo<th>Base imponible<th>Descuento<th>Subtotal<th>Impuesto<th>Total<th>Cancelado<th>Saldo<th></tr>" + FILAS + "</table>"
 C = lambda t: f"<p><label>{t}</label> <input></p>"
 LAAR = "<title>LAAR</title><h1>Crear Guías (prueba)</h1><p><label>Tipo de Servicio</label> <select><option><option>CARGA</select></p><p><label>Ciudad</label> <select><option><option>CUENCA - AZUAY<option>QUITO - PICHINCHA</select></p>" + \
@@ -120,6 +120,19 @@ def todo():
         # ventana de impresión de OneView
         toca("OneView"); one.click("#p"); rec = espera(lambda: next((p for p in paginas() if p.titulo == "Recibo"), None)); ok("la ventana de Imprimir se abre y se llena", rec and "RECIBO 1" in rec.inner_text("body"))
         ok("con su botón para cerrar", espera(lambda: boton("Cerrar Ventana").exists())); rec.evaluate("window.close()"); ok("y se cierra sola", espera(lambda: len(paginas()) == 2)); ok("vuelve a OneView", espera(lambda: boton("JAT Facturas: pasar al Reporte").exists()))
+        # fila por imprimir: desde Reporte, y tocando Imprimir en OneView
+        est = lambda n: next(iter(app.base.q("SELECT estado FROM impresas WHERE secuencial=?", f"{P}{n}")), {}).get("estado")
+        toca("Reporte JAT"); rep.evaluate("location.hash='#imprimir'"); ok("las nuevas entran en la fila", espera(lambda: rep.evaluate("document.querySelectorAll('.imp').length") == 3), rep.inner_text("main")); foto(20)
+        rep.evaluate(f"[...document.querySelectorAll('.imp[data-sec=\"{P}620\"] button')].find(b=>b.textContent==='Imprimir').click()")
+        rec = espera(lambda: next((p for p in paginas() if p.titulo == "Fac 620"), None)); ok("Imprimir desde la fila abre la factura", rec, [p.titulo for p in paginas()]); ok("queda como abierta, no como impresa", espera(lambda: est(620) == "abierta"), est(620))
+        ok("pregunta si salió el papel", texto("Factura 000099620: ¿salió bien el papel?")); time.sleep(4); foto(21)
+        toca("Sí, ya está impresa"); ok("queda impresa y vuelve a la fila", espera(lambda: est(620) == "impresa") and espera(lambda: rep.evaluate("document.querySelectorAll('.imp').length") == 2), est(620)); ok("la ventana se cierra", espera(lambda: len(paginas()) == 2))
+        toca("OneView"); one.evaluate("[...document.querySelectorAll('tr')].find(t=>t.textContent.includes('99621')).querySelector('a[onclick]').click()"); ok("tocada en OneView también cuenta", texto("Factura 000099621: ¿salió bien el papel?") and espera(lambda: est(621) == "abierta"))
+        time.sleep(3); toca("No salió"); ok("no salió: sigue en la fila", espera(lambda: est(621) is None)); ok("sigue en OneView", espera(lambda: boton("JAT Facturas: pasar al Reporte").exists()))
+        one.evaluate("[...document.querySelectorAll('tr')].find(t=>t.textContent.includes('99620')).querySelector('a[onclick]').click()"); ok("avisa si ya se imprimió", espera(lambda: ventana().child_window(title_re="OJO: ya la imprimiste.*", control_type="Text").exists())); foto(22); time.sleep(3); toca("Cerrar Fac 620" if boton("Cerrar Fac 620").exists() else "Cerrar Factura 000099620"); ok("y no pierde que ya salió", est(620) == "impresa")
+        one.evaluate("document.querySelectorAll('tr').forEach(t=>{if(t.textContent.includes('99623'))t.remove()})"); toca("Reporte JAT"); rep.evaluate(f"[...document.querySelectorAll('.imp[data-sec=\"{P}623\"] button')].find(b=>b.textContent==='Imprimir').click()")
+        ok("si no está a la vista, guía a la persona", espera(lambda: ventana().child_window(title_re="Abre la lista Facturación.*99623.*", control_type="Text").exists())); foto(23)
+        toca("Recargar"); time.sleep(2); toca("Ya está a la vista"); ok("y sigue desde ahí", texto("Factura 000099623: ¿salió bien el papel?")); time.sleep(3); toca("Sí, ya está impresa"); ok("fila de una", espera(lambda: est(623) == "impresa") and espera(lambda: rep.evaluate("document.querySelectorAll('.imp').length") == 1)); toca("OneView")
         # páginas ajenas
         for q, n in (("#m", "enlace"), ("#s", "redirección"), ("#v", "ventana")):
             one.evaluate(f"document.querySelector('{q}').click()"); ok(f"bloquea página ajena por {n}", texto("Esta página no es de Reporte JAT") and not pag("malo"), [p.url for p in paginas()])

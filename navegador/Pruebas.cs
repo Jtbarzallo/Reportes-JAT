@@ -19,6 +19,7 @@ namespace NavegadorJat
                 "file:///C:/Windows/win.ini", "javascript:alert(1)", "data:text/html,x", "about:config", "ftp://laarcourier.com/", "edge://settings", "https://1drv.ms.malo.com", "https://web.whatsapp.com.malo.com/", "http://web.whatsapp.com/", "https://wa.me/1", "", "nada" })
                 Ok("no debe abrir " + x, !a.Permitida(Ajustes.Dir(x)));
             Ok("puente solo transporte", Ajustes.EsTransporte(Ajustes.Dir(Ajustes.Servi)) && !Ajustes.EsTransporte(Ajustes.Dir(Ajustes.OneView)) && !Ajustes.EsTransporte(Ajustes.Dir("https://malolaarcourier.com/")));
+            Ok("factura", Ajustes.Factura("imprimir:FAC-000-001-101- 000031645 ") == "FAC-000-001-101-000031645" && Ajustes.Factura("EGR-000-001-101-000031645") == null && Ajustes.Factura("');alert(1)//") == null && Ajustes.Factura(null) == null);
             a.extras.Add(new Pagina { nombre = "SRI", url = "https://srienlinea.sri.gob.ec/" });
             Ok("página agregada", a.Permitida(Ajustes.Dir("https://srienlinea.sri.gob.ec/x")) && !a.Permitida(Ajustes.Dir("https://otra.gob.ec/")));
             foreach (var x in new[] { "192.168.1.20", "192.168.1.20:8770", "http://192.168.1.20:8770", " http://192.168.1.20:8770/#reporte " })

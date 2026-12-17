@@ -414,6 +414,17 @@ ok("10 a la vez sin perder nada", not er and ped("/api/lista?tabla=servicio")[1]
 for _ in range(8): z = ped("/api/entrar", {"nombre": "Ana", "clave": "mala"})
 ok("clave mala", z[0] == 401); ok("frena a quien adivina", ped("/api/entrar", {"nombre": "Ana", "clave": "1234"})[0] == 403)
 ped("/api/usuario/quitar", {"id": next(u["id"] for u in ped("/api/ajustes")[1]["usuarios"] if u["nombre"] == "Ana")}); ok("quitado ya no entra", R("Ana", "/api/reporte")[0] == 401)
+# fila por imprimir
+from reporte_jat import impresion
+P_ = "FAC-000-001-101-00009"; hy = dt.date.today().isoformat(); I_ = lambda: [x["secuencial"][-4:] for x in ped("/api/imprimir")[1]["filas"] if x["secuencial"].startswith(P_)]
+ped("/api/oneview/guardar", {"filas": [["1", P_ + n, hy, "IMP " + n, "A", e_, "", "1", "0", "1", "0", "1", "0", "1"] for n, e_ in (("0001", "CR"), ("0002", "CR"), ("0003", "ANULADO"), ("0004", "CR"))]})
+ok("las nuevas entran solas; la anulada no", I_() == ["0001", "0002", "0004"], ped("/api/imprimir")[1]["filas"]); ok("las viejas no llenan la fila", all((x["fecha"] or hy) >= (dt.date.today() - dt.timedelta(days=7)).isoformat() for x in ped("/api/imprimir")[1]["filas"]))
+mi = lambda l, e_: ped("/api/imprimir/marcar", {"facturas": [P_ + n for n in l], "estado": e_}); v0 = ped("/api/pulso")[1]["imprimir"]
+mi(["0001"], "abierta"); ok("abierta sigue en la fila", I_() == ["0001", "0002", "0004"] and ped("/api/pulso")[1]["imprimir"] == v0); mi(["0001", "0002"], "impresa"); ok("impresas salen y quedan anotadas", I_() == ["0004"] and ped("/api/pulso")[1]["imprimir"] == v0 - 2 and {x["secuencial"][-4:] for x in ped("/api/imprimir")[1]["hechas"]} >= {"0001", "0002"})
+ok("abrirla otra vez avisa y no la borra", mi(["0001"], "abierta")[1]["antes"]["estado"] == "impresa" and I_() == ["0004"]); mi(["0002"], "pendiente"); mi(["0004"], "no"); ok("vuelve a la fila, y la que no hace falta sale", I_() == ["0002"])
+ok("se ve en Tabla facturas", [bool(x["impresa"]) for x in ped("/api/facturas?texto=IMP%20000")[1]["filas"]] == [True, False, False, False]); ok("marcar mal no entra", mi(["9999"], "impresa")[0] == 400 and mi(["0002"], "x")[0] == 400 and R("Leo", "/api/imprimir/marcar", {"facturas": [P_ + "0002"], "estado": "impresa"})[0] in (401, 403))
+app.respaldo_completo(obligar=True); import glob as gl_; ult = max(gl_.glob(os.path.join(d, "docs", "Respaldos", "*.db")), key=os.path.getmtime); cx_ = sqlite3.connect(ult); ok("queda en el respaldo", cx_.execute("SELECT estado FROM impresas WHERE secuencial=?", (P_ + "0001",)).fetchone() == ("impresa",)); cx_.close()
+with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE cliente LIKE 'IMP 000%'"); con.execute("DELETE FROM impresas WHERE secuencial LIKE ?", (P_ + "%",)); app.base._reporte = None
 # actualizaciones (sin internet: se imita a GitHub)
 from reporte_jat import sistema
 bv, iv = sistema.buscar_version, sistema.instalar_version; hay_ = {"version": "99.0.0", "url": "x", "peso": 1, "huella": "", "novedades": "Algo"}; act = lambda: ped("/api/actualizacion")[1]

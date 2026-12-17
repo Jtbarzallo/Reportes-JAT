@@ -32,6 +32,8 @@ namespace NavegadorJat
         readonly Button atras, adelante, recargar, jat, imprimir, menos, mas, menu;
         readonly Timer reloj = new Timer { Interval = 1500 }; bool probando, encendi;
         public bool Fallo;
+        // Factura que se está imprimiendo: cuál, desde cuándo, y si se pidió desde la fila de Reporte JAT.
+        string facImp; DateTime horaImp; bool desdeFila; Label avisoImp;
 
         static string ExeReporte => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "ReporteJAT", "ReporteJAT.exe");
 
@@ -159,6 +161,11 @@ namespace NavegadorJat
             s.AreDevToolsEnabled = false; s.IsPasswordAutosaveEnabled = true; s.IsStatusBarEnabled = false;
             if (p.Reporte) s.UserAgent += " NavegadorJAT/" + Programa.Version;        // así Reporte JAT sabe que no hacen falta los favoritos
             if (aj.zoom.TryGetValue(p.Nombre, out int z)) p.Vista.ZoomFactor = z / 100.0;
+            if (p.Reporte || DeOneView(p))
+            {
+                if (!p.Reporte) await w.AddScriptToExecuteOnDocumentCreatedAsync(VigilaImprimir);
+                w.WebMessageReceived += async (o, e) => await Seguro(() => Aviso(p, e));
+            }
             w.NavigationStarting += (o, e) =>
             {
                 var u = Ajustes.Dir(e.Uri);
@@ -195,15 +202,120 @@ namespace NavegadorJat
             {
                 // El puente que pasa los datos de la guía trabaja escondido y se cierra solo.
                 bool puente = aj.EsReporte(u) && u.Fragment == "#guia" && Ajustes.EsTransporte(p.Dir);
-                var n = new Pestana { Nombre = "Ventana", Oculta = puente, Vuelta = p };
+                // ¿La abrió el botón Imprimir de una factura? Solo si se tocó hace poco.
+                var fac = !puente && facImp != null && DeOneView(p) && (DateTime.Now - horaImp).TotalSeconds < 120 ? facImp : null; bool fila = desdeFila;
+                if (fac != null) { facImp = null; desdeFila = false; }
+                var n = new Pestana { Nombre = fac == null ? "Ventana" : "Factura " + fac.Substring(19), Oculta = puente, Vuelta = p };
                 Agregar(n);
                 if (!puente) Mostrar(n);
                 await Preparar(n);
+                if (fac != null) BarraImprimir(n, fac, fila);
                 e.NewWindow = n.Web; e.Handled = true;
+                if (fac != null) AbrirImpresora(n);
                 if (puente) { var t = new Timer { Interval = 30000, Enabled = true }; t.Tick += (o, x) => { t.Dispose(); Cerrar(n); }; }
             }
             catch (Exception x) { Programa.Anotar(x); e.Handled = true; }
             finally { d.Complete(); }
+        }
+
+        // --------------------------------------------- imprimir facturas de OneView
+        static bool DeOneView(Pestana p) => p != null && (p.Inicio != null && Ajustes.EsOneView(Ajustes.Dir(p.Inicio)) || Ajustes.EsOneView(p.Dir) || !p.Fija && DeOneView(p.Vuelta));
+
+        // Avisa qué factura se mandó a imprimir, la toque la persona o Reporte JAT. No cambia nada de la página.
+        const string VigilaImprimir = @"(function(){
+if(window.__jatVe)return;window.__jatVe=1;
+try{var P=window.print;window.print=function(){window.__jatImp=1;return P.apply(window,arguments);};}catch(e){}
+document.addEventListener('click',function(e){try{
+var b=e.target&&e.target.closest&&e.target.closest('a,button,input,img,[onclick]');if(!b)return;
+var t=[b.textContent,b.value,b.title,b.alt].join(' ');if(t.length>80||!/imprimir|\bride\b/i.test(t))return;
+var f=b.closest('tr'),m=f&&/FAC-\d{3}-\d{3}-\d{3}-\d{9}(?!\d)/.exec(f.textContent.replace(/\s+/g,''));
+if(m)(window.top.chrome||window.chrome).webview.postMessage('abrio:'+m[0]);
+}catch(x){}},true);})();";
+
+        // Busca la factura en la lista que está a la vista y toca su botón Imprimir.
+        const string TocaImprimir = @"(function(S){var r='sin-fila';
+function ver(d){var l=d.querySelectorAll('tr');for(var i=0;i<l.length;i++){var f=l[i];if(f.querySelector('tr')||f.textContent.replace(/\s+/g,'').indexOf(S)<0)continue;
+r='sin-boton';var b=[].filter.call(f.querySelectorAll('a,button,input,img,[onclick]'),function(x){return /imprimir/i.test([x.textContent,x.value,x.title,x.alt].join(' '))&&!x.querySelector('a,button,input,img');})[0];
+if(b){b.scrollIntoView({block:'center'});r='ok';setTimeout(function(){b.click();},150);return true;}}
+var m=d.querySelectorAll('iframe,frame');for(var j=0;j<m.length;j++){try{if(m[j].contentDocument&&ver(m[j].contentDocument))return true;}catch(e){}}return false;}
+ver(document);return r;})('FAC')";
+
+        Task EnReporte(string js) => reporte.Web == null || reporte.Mensaje != null ? Task.CompletedTask : (Task)reporte.Web.ExecuteScriptAsync("typeof jatImpresa==='function'&&void " + js);
+
+        async Task Aviso(Pestana p, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            string t; try { t = e.TryGetWebMessageAsString(); } catch (ArgumentException) { return; }
+            if (t == null || t.Length > 200) return;
+            var fac = Ajustes.Factura(t);
+            if (p.Reporte)
+            {
+                if (!aj.EsReporte(Ajustes.Dir(e.Source))) return;
+                if (t.StartsWith("imprimir:") && fac != null) await ImprimirFactura(fac);
+                else if (t.StartsWith("ya-impresa:") && avisoImp != null && !avisoImp.IsDisposed) { avisoImp.Text = "OJO: ya la imprimiste el " + t.Substring(11) + ". " + avisoImp.Text; avisoImp.ForeColor = Color.DarkRed; }
+            }
+            else if (t.StartsWith("abrio:") && fac != null)
+            {
+                if (facImp != fac) desdeFila = false;
+                facImp = fac; horaImp = DateTime.Now; if (p.Fija) QuitarTira(p);
+                await EnReporte("jatAbierta('" + fac + "')");
+            }
+        }
+
+        async Task ImprimirFactura(string fac)
+        {
+            var one = pestanas.First(q => q.Fija && q.Inicio == Ajustes.OneView);
+            string r = "sin-fila";
+            if (one.Web != null && one.Mensaje == null) r = new JavaScriptSerializer().Deserialize<string>(await one.Web.ExecuteScriptAsync(TocaImprimir.Replace("('FAC')", "('" + fac + "')"))) ?? r;
+            facImp = fac; desdeFila = true; horaImp = DateTime.Now;
+            if (r == "ok") { Mostrar(one); return; }
+            // No está a la vista: se lleva a OneView con el número copiado. Al tocar Imprimir allá, sigue igual.
+            try { Clipboard.SetText(fac); } catch (System.Runtime.InteropServices.ExternalException) { }
+            await Ir(one);
+            Tira(one, (r == "sin-boton" ? "Esta lista no tiene el botón Imprimir. Abre la lista Facturación" : "Abre la lista Facturación donde salga") + " la " + fac + " y toca Imprimir. El número está copiado.", Gris("Ya está a la vista", async () => await Seguro(() => ImprimirFactura(fac))));
+        }
+
+        FlowLayoutPanel Tira(Pestana p, string texto, params Button[] botones)
+        {
+            QuitarTira(p);
+            var f = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, BackColor = Estilo.Dorado, Padding = new Padding(8, 6, 8, 6), Name = "tira" };
+            f.Controls.Add(new Label { Text = texto, Font = Estilo.Letra(14), ForeColor = Color.Black, AutoSize = true, UseMnemonic = false, Anchor = AnchorStyles.Left, Margin = new Padding(3, 6, 14, 6) });
+            f.Controls.AddRange(botones); f.Controls.Add(Gris("✕", () => Luego(() => QuitarTira(p))));
+            p.Caja.Controls.Add(f); f.SendToBack(); return f;
+        }
+        static void QuitarTira(Pestana p) { if (p.Caja.IsDisposed) return; foreach (Control c in p.Caja.Controls.Find("tira", false)) c.Dispose(); }
+
+        void BarraImprimir(Pestana n, string fac, bool fila)
+        {
+            void Fin(bool si) => Luego(async () => await Seguro(async () =>
+            {
+                Cerrar(n); if (fila) Mostrar(reporte);
+                await EnReporte("jatImpresa('" + fac + "'," + (si ? "true" : "false") + "," + (fila ? "true" : "false") + ")");
+            }));
+            var sale = Estilo.Boton("Sí, ya está impresa", Estilo.Verde, Color.White, 15, () => Fin(true));
+            var f = Tira(n, "Factura " + fac.Substring(19) + ": ¿salió bien el papel?", sale, Gris("No salió", () => Fin(false)), Gris("Imprimir otra vez", () => n.Web?.ShowPrintUI(CoreWebView2PrintDialogKind.Browser)));
+            avisoImp = (Label)f.Controls[0];
+        }
+
+        /// <summary>Cuando la factura termina de cargar, abre la impresora, salvo que la página ya lo haya hecho.</summary>
+        void AbrirImpresora(Pestana n)
+        {
+            const string ver = "(function(){if(window.__jatImp)return 'ya';var t=document.body?document.body.innerText.trim():'';if(/session expired|sesi.n expirada/i.test(t))return 'ya';if(document.contentType==='application/pdf')return 'listo';return document.readyState==='complete'&&(t.length>40||document.querySelector('embed,object,iframe'))&&!/^procesando/i.test(t)?'listo':'no';})()";
+            int seguidas = 0, veces = 0; bool ocupado = false; var t = new Timer { Interval = 700, Enabled = true };
+            t.Tick += async (s, e) =>
+            {
+                if (ocupado) return;
+                if (n.Caja.IsDisposed || n.Web == null || ++veces > 60) { t.Dispose(); return; }
+                ocupado = true;
+                try
+                {
+                    var r = await n.Web.ExecuteScriptAsync(ver);
+                    if (r == "\"ya\"") { t.Dispose(); return; }
+                    seguidas = r == "\"listo\"" ? seguidas + 1 : 0;
+                    if (seguidas >= 2 && actual == n) { t.Dispose(); n.Web.ShowPrintUI(CoreWebView2PrintDialogKind.Browser); }
+                }
+                catch (Exception x) when (x is InvalidOperationException || x is System.Runtime.InteropServices.COMException || x is NullReferenceException) { t.Dispose(); }       // cerraron la ventana mientras tanto
+                finally { ocupado = false; }
+            };
         }
 
         // ------------------------------------------------------------ mensajes

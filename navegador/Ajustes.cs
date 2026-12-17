@@ -41,6 +41,12 @@ namespace NavegadorJat
             return Web(u) && r != null && u.Scheme == r.Scheme && u.Port == r.Port && Sitio(u) == Sitio(r);
         }
         public static bool EsOneView(Uri u) => Web(u) && Es(Sitio(u), "lavictoria.ec");
+        // FAC-000-001-101-000031645, aunque venga con espacios o dentro de otro texto
+        public static string Factura(string t)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(System.Text.RegularExpressions.Regex.Replace(t ?? "", @"\s+", ""), @"FAC-\d{3}-\d{3}-\d{3}-\d{9}(?!\d)");
+            return m.Success ? m.Value : null;
+        }
         public static bool EsTransporte(Uri u) => Web(u) && (Es(Sitio(u), "laarcourier.com") || Es(Sitio(u), "servientrega.com.ec"));
         public static bool EsWhatsApp(Uri u) => Web(u) && u.Scheme == "https" && Sitio(u) == "web.whatsapp.com";
         public static bool EsMicrosoft(Uri u) => Web(u) && Microsoft.Any(d => Es(Sitio(u), d));

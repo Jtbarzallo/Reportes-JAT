@@ -48,7 +48,7 @@ const hacer = f => async (...a) => { try { return await f(...a); } catch (e) { f
 const ocupado = (f) => hacer(async ev => { const b = ev.currentTarget; b.disabled = true; try { await f(ev); } finally { b.disabled = false; } });
 
 // ------------------------------------------------------------------ marco
-const VISTAS = () => ({facturas: "Tabla facturas", reporte: "Reporte de facturación", guias: "Guías PDF", ...(E.yo.solo_ver ? {} : {whatsapp: "WhatsApp"}), ...Object.fromEntries(Object.entries(E.info.secciones).map(([k, s]) => [k, s.titulo])), historial: "Historial",
+const VISTAS = () => ({facturas: "Tabla facturas", reporte: "Reporte de facturación", imprimir: "Por imprimir", guias: "Guías PDF", ...(E.yo.solo_ver ? {} : {whatsapp: "WhatsApp"}), ...Object.fromEntries(Object.entries(E.info.secciones).map(([k, s]) => [k, s.titulo])), historial: "Historial",
   ...(E.yo.jefe ? {ajustes: "Ajustes"} : {}), oneview: "Traer de OneView"});
 
 function olas() {
@@ -117,7 +117,7 @@ async function mostrar() {
   E.vista = VISTAS()[v] ? v : "reporte"; E.alFin = false; E.desde = v === "reporte" || v === "series" || !VISTAS()[v] ? "fin" : 0;
   marco();
   if (E.info.vacio && (E.vista === "reporte" || E.vista === "facturas")) return pintarVacio();
-  await ({facturas: pintarFacturas, reporte: pintarReporte, guias: pintarGuias, whatsapp: pintarWhatsApp, historial: pintarHistorial, ajustes: pintarAjustes, oneview: pintarOneView}[E.vista] || pintarSeccion)();
+  await ({facturas: pintarFacturas, reporte: pintarReporte, imprimir: pintarImprimir, guias: pintarGuias, whatsapp: pintarWhatsApp, historial: pintarHistorial, ajustes: pintarAjustes, oneview: pintarOneView}[E.vista] || pintarSeccion)();
 }
 addEventListener("hashchange", hacer(mostrar));
 
@@ -296,7 +296,7 @@ addEventListener("paste", hacer(async e => {
 const COL_FACTURAS = [
   {id: "no", t: "No.", w: 110, fijo: 1, n: 1, c: "cielo", ver: r => r.no || ""}, {id: "sec", t: "Secuencial", w: 272, fijo: 1, ver: r => h("b", {}, r.secuencial)},
   {id: "fecha", t: "Fecha de comprobante", w: 125, n: 1, ver: r => fecha(r.fecha)}, {id: "cliente", t: "Razón social", w: 360, e: 1, c: "amarillo", ver: r => h("b", {}, r.cliente || "")},
-  {id: "agente", t: "Agente", w: 150, ver: r => r.agente || ""}, {id: "evento", t: "Evento", w: 100, ver: r => r.evento || ""}, {id: "recibo", t: "Secuencial recibo", w: 120, ver: r => r.recibo || ""},
+  {id: "impresa", t: "Impresa", w: 150, ver: r => r.impresa ? h("b", {style: "color:var(--verde)"}, "✓ " + cuandoCorto(r.impresa)) : ""}, {id: "agente", t: "Agente", w: 150, ver: r => r.agente || ""}, {id: "evento", t: "Evento", w: 100, ver: r => r.evento || ""}, {id: "recibo", t: "Secuencial recibo", w: 120, ver: r => r.recibo || ""},
   ...[["base", "Base imponible"], ["descuento", "Descuento"], ["subtotal", "Subtotal"], ["impuesto", "Impuesto"], ["total", "Total"], ["cancelado", "Cancelado"], ["saldo", "Saldo"]].map(([id, t]) => ({id, t, w: 112, n: 1, ver: r => r[id] == null ? "" : NUM2.format(r[id])})),
 ];
 async function pintarFacturas() {
@@ -331,6 +331,47 @@ function resumenRecien(d) {
       n + o > 0 && h("button.b", {onclick: ocupado(async () => { if (!confirm(`¿Quitar las ${n + o} que acabas de traer?`)) return; const q = await pedir("oneview/quitar", {facturas: d.ids, online: d.ids_online}); E.recien = null; E.nuevas = null; avisar(`${q.quitadas} quitadas`, "bien"); await pintarFacturas(); })}, "Deshacer"),
       h("button.b", {onclick: () => { E.recien = null; llenar($("#recien")); ajustar(); }}, "Entendido")));
 }
+// --------------------------------------------------- fila por imprimir
+const cuandoCorto = t => fecha(t).slice(0, 5) + " " + t.slice(11, 16), cortoSec = s => s.slice(-9).replace(/^0+/, "");
+async function marcarImpresion(l, estado, dicho) {
+  const r = await pedir("imprimir/marcar", {facturas: l, estado}); l.forEach(s => E.marcas?.delete(s));
+  if (dicho) avisar(dicho, "bien"); if (E.vista === "imprimir") await pintarImprimir(); return r;
+}
+// En el Navegador JAT toca Imprimir en OneView por ti. En otro navegador copia el número y abre OneView.
+async function imprimirFactura(sec) {
+  if (EN_NAVEGADOR && window.chrome?.webview) return window.chrome.webview.postMessage("imprimir:" + sec);
+  window.open(ONEVIEW_WEB, "_blank"); try { await navigator.clipboard.writeText(sec); } catch { }
+  await marcarImpresion([sec], "abierta", "Número copiado: pégalo en OneView y toca Imprimir");
+}
+// Las llama el Navegador JAT.
+window.jatAbierta = hacer(async sec => {
+  const r = await marcarImpresion([sec], "abierta");
+  if (r.antes) window.chrome?.webview?.postMessage("ya-impresa:" + cuandoCorto(r.antes.cuando) + (r.antes.quien ? " por " + r.antes.quien : ""));
+});
+window.jatImpresa = hacer(async (sec, si, irAFila) => {
+  if (si) await marcarImpresion([sec], "impresa", "Impresa: " + cortoSec(sec)); else await marcarImpresion([sec], "pendiente", "Sigue en la fila: " + cortoSec(sec));
+  if (irAFila && E.vista !== "imprimir") ir("imprimir");
+});
+async function pintarImprimir() {
+  const d = await pedir("imprimir"); if (E.vista !== "imprimir") return;
+  const puede = !E.yo.solo_ver, M = E.marcas ||= new Set(), hay = new Set(d.filas.map(r => r.secuencial)); [...M].forEach(s => hay.has(s) || M.delete(s));
+  E.version = d.version; E.porImprimir = d.filas.length; pintarRevisar();
+  const sig = d.filas.find(r => r.estado !== "abierta"), hoy = new Date().toLocaleDateString("sv"), deHoy = d.hechas.filter(x => x.estado === "impresa" && x.cuando.startsWith(hoy)).length;
+  const barra = h("div.fila", {style: "margin:14px 0"}), pintarBarra = () => llenar(barra, h("button.b.chico", {onclick: () => { if (M.size === hay.size) M.clear(); else hay.forEach(s => M.add(s)); pintarImprimir(); }}, M.size === hay.size ? "Desmarcar todas" : "Marcar todas"),
+    M.size > 0 && h("button.b.lleno", {onclick: ocupado(() => marcarImpresion([...M], "impresa", "Marcadas como impresas"))}, `Ya imprimí las marcadas (${M.size})`),
+    M.size > 0 && h("button.b.chico", {onclick: ocupado(() => marcarImpresion([...M], "no", "Quitadas de la fila"))}, "No hace falta imprimirlas"));
+  const una = r => h("div.lugar.imp" + (r.estado === "abierta" ? ".abierta" : ""), {"data-sec": r.secuencial},
+    puede && h("input", {type: "checkbox", checked: M.has(r.secuencial), "aria-label": "Marcar " + r.secuencial, style: "width:26px;height:26px;flex:none", onchange: e => { e.target.checked ? M.add(r.secuencial) : M.delete(r.secuencial); pintarBarra(); }}),
+    h("b.num", {}, cortoSec(r.secuencial)), h("div", {}, h("b", {}, r.cliente || "SIN NOMBRE"), "\n" + fecha(r.fecha) + (r.nota ? " · " + r.nota : ""), r.estado === "abierta" && h("b", {style: "display:block;margin-top:4px"}, `La abriste el ${cuandoCorto(r.cuando)}. ¿Salió el papel?`)),
+    puede && (r.estado === "abierta" ? [h("button.b.lleno", {onclick: ocupado(() => marcarImpresion([r.secuencial], "impresa", "Impresa: " + cortoSec(r.secuencial)))}, "Sí, ya está"), h("button.b", {onclick: ocupado(() => imprimirFactura(r.secuencial))}, "Imprimir otra vez")]
+      : [h("button.b.oro", {onclick: ocupado(() => imprimirFactura(r.secuencial))}, "Imprimir"), h("button.b", {onclick: ocupado(() => marcarImpresion([r.secuencial], "impresa", "Impresa: " + cortoSec(r.secuencial)))}, "Ya la imprimí")]));
+  pintarBarra();
+  llenar($("main"), h("h2", {}, d.filas.length ? `Faltan ${d.filas.length} por imprimir` : "No falta ninguna por imprimir"), h("div", {style: "font-weight:600"}, `Impresas hoy: ${deHoy}. Las facturas nuevas entran solas en esta fila.`),
+    puede && sig && h("button.b.oro", {style: "font-size:1.3rem;padding:16px 26px;margin-top:14px", onclick: ocupado(() => imprimirFactura(sig.secuencial))}, `Imprimir la siguiente: ${cortoSec(sig.secuencial)} ${sig.cliente || ""}`),
+    puede && d.filas.length > 0 && barra, d.filas.map(una),
+    d.hechas.length > 0 && [h("h3", {}, "Ya impresas"), h("div.caja", {style: "min-height:0;max-height:480px"}, h("table", {}, h("thead", {}, h("tr", {}, ["Factura", "Cliente", "Cuándo", "Quién", ""].map(t => h("th", {}, t)))),
+      h("tbody", {}, d.hechas.map(x => h("tr", {}, h("td", {}, h("b", {}, cortoSec(x.secuencial))), h("td", {}, h("b", {}, x.cliente || "")), h("td", {style: "white-space:nowrap"}, x.estado === "no" ? "No hacía falta" : "✓ " + cuandoCorto(x.cuando)), h("td", {}, x.quien), h("td", {}, puede && h("button.b.chico", {onclick: ocupado(() => marcarImpresion([x.secuencial], "pendiente", "De vuelta en la fila"))}, "Volver a la fila")))))))]);
+}
 // Papel: letra fina y muchas líneas por hoja. El tamaño lo decide la impresora; el navegador muestra la vista previa.
 async function imprimirReporte() {
   const f = E.rep, d = await pedir("reporte?" + new URLSearchParams({...f, filtro: f.filtro === "todas" ? "" : f.filtro, papel: 1}));
@@ -359,7 +400,7 @@ function cerrarFicha(callado) {
 $("#velo").onclick = () => cerrarFicha();
 addEventListener("keydown", e => { if (e.key === "Escape" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) cerrarFicha(); });
 const recargar = async () => { E.quieto = !!E.alFin; if (E.alFin) E.desde = "fin"; try { await recargar_(); } finally { E.quieto = false; } };
-const recargar_ = () => E.vista === "facturas" ? cargarFacturas() : E.vista === "reporte" ? (E.info.vacio ? null : cargarReporte()) : E.info.secciones[E.vista] ? cargarSeccion() : null;
+const recargar_ = () => E.vista === "facturas" ? cargarFacturas() : E.vista === "reporte" ? (E.info.vacio ? null : cargarReporte()) : E.vista === "imprimir" ? pintarImprimir() : E.info.secciones[E.vista] ? cargarSeccion() : null;
 function abrir(...x) { const a = $("#ficha"), y = a.hidden ? 0 : a.scrollTop; llenar(a, x); a.hidden = $("#velo").hidden = false; a.scrollTop = y; }
 const cabeza = (t, s) => h("div.cab", {}, h("div", {}, s && h("span.sec", {}, s), h("strong", {}, t)), h("button.b", {onclick: () => cerrarFicha()}, "Cerrar"));
 
@@ -826,6 +867,7 @@ async function pintarGuias(cotejarYa) {
 }
 function pintarRevisar() {
   const a = document.querySelector('nav a[href="#guias"]'); if (a) a.textContent = "Guías PDF" + (E.porRevisar ? ` (${E.porRevisar} por revisar)` : "");
+  const i = document.querySelector('nav a[href="#imprimir"]'); if (i) i.textContent = "Por imprimir" + (E.porImprimir ? ` (${E.porImprimir})` : "");
 }
 async function seguirGuias() {
   const t = h("b", {}, "Leyendo las guías…"), p = h("i", {style: "width:2%"});
@@ -1085,17 +1127,17 @@ async function pintarAjustes() {
 
 // ---------------------------------------------------------------- inicio
 async function arrancar() {
-  const d = await pedir("yo"); E.info = d; E.yo = d.yo;
+  const d = await pedir("yo"); E.info = d; E.yo = d.yo; E.porImprimir = d.imprimir;
   if (d.recuperada) avisar("La base estaba dañada y se recuperó del respaldo " + d.recuperada, "mal");
   await mostrar(); mirarAct();
 }
 // Trae lo que cambien los demás, sin interrumpir a quien está escribiendo.
 setInterval(async () => {
-  if (!E.yo || document.hidden || !$("#ficha").hidden || E.info.vacio || !(E.vista === "reporte" || E.vista === "facturas" || E.info.secciones[E.vista])) return;
+  if (!E.yo || document.hidden || !$("#ficha").hidden || E.info.vacio || !(E.vista === "reporte" || E.vista === "facturas" || E.vista === "imprimir" || E.info.secciones[E.vista])) return;
   if ($("#caja")?.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
   try {
     const d = await pedir("pulso");
-    if (d.guias !== E.porRevisar) { E.porRevisar = d.guias; pintarRevisar(); }
+    if (d.guias !== E.porRevisar || d.imprimir !== E.porImprimir) { E.porRevisar = d.guias; E.porImprimir = d.imprimir; pintarRevisar(); }
     if (E.cortado) { E.cortado = 0; avisar("Conexión recuperada", "bien"); }
     if (d.version !== E.version) await recargar();
   } catch (e) { if (e.red && !E.cortado) { E.cortado = 1; fallo(e); } }

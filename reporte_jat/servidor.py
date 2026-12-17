@@ -4,7 +4,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import crear_guia, excel, mensajes, oneview, reglas, sistema
+from . import crear_guia, excel, impresion, mensajes, oneview, reglas, sistema
 from .datos import Base, Conflicto, Invalido
 from .guias import AUTO, Guias, buscar_carpetas
 from .sinc import Sincronizador, buscar_excel
@@ -29,11 +29,20 @@ class App:
         self.por_crear = {}                    # guía preparada por cada persona, hasta que el transporte da el número
         self.candado_tarea = threading.Lock()
         self.vivo, self.cotejar_ya = True, False
+        self._por_imprimir = (None, 0)
         self.act = {"estado": "nada"}          # actualizaciones: nada, buscando, aldia, hay, bajando, cerrando o mal
         self._hallada, self._act_visto, self.debe_cerrar = None, 0, False
         self.candado_act = threading.Lock()
         self.guias = Guias(self.base, self.datos)
         self.sinc = Sincronizador(self.base, self.datos, self.docs)
+
+    def por_imprimir(self):
+        """Cuántas faltan. Se recuerda mientras nada cambie: la pantalla lo pregunta cada 4 segundos."""
+        v = self.base.version
+        if self._por_imprimir[0] != v:
+            n = len(impresion.fila(self.base))
+            self._por_imprimir = (self.base.version, n)
+        return self._por_imprimir[1]
 
     def cotejar_solo(self):
         try:
@@ -194,7 +203,8 @@ class App:
         saltos = [n for n in range(num[0], num[-1]) if n not in hay] if num and num[-1] - num[0] < 200000 else []
         filas = [f for f in todas if all(x in f["busca"] for x in pal)] if pal else todas
         n = max(0, len(filas) - 100) if p.get("desde", "fin") == "fin" else int(p["desde"])
-        return {"total": len(filas), "desde": n, "filas": [{k: v for k, v in f.items() if k != "busca"} for f in filas[n:n + 100]],
+        papel = {x["secuencial"]: x for x in self.base.q("SELECT * FROM impresas WHERE estado='impresa'")}
+        return {"total": len(filas), "desde": n, "filas": [{k: v for k, v in f.items() if k != "busca"} | {"impresa": (papel.get(f["secuencial"]) or {}).get("cuando")} for f in filas[n:n + 100]],
                 "ultima": oneview.PRINCIPAL + f"{num[-1]:09d}" if num else "", "saltos": [oneview.PRINCIPAL + f"{x:09d}" for x in saltos[::-1]],
                 "recientes": sum(1 for x in saltos if x > num[-1] - 300), "version": self.base.version}
 
@@ -413,14 +423,16 @@ class Pedido(BaseHTTPRequestHandler):
 
         if metodo == "GET":
             if ruta == "yo":
-                return self._enviar(200, {"yo": yo, "version": sistema.VERSION, "vacio": not b.q("SELECT 1 FROM facturas LIMIT 1"),
+                return self._enviar(200, {"yo": yo, "version": sistema.VERSION, "imprimir": app.por_imprimir(), "vacio": not b.q("SELECT 1 FROM facturas LIMIT 1"),
                     "secciones": {k: {"titulo": s["titulo"], "uno": s["uno"], "exige": s["exige"], "clave": s["clave"], "campos": [c.publico() for c in s["campos"]]} for k, s in SECCIONES.items()},
                     "factura": [c.publico() for c in FACTURA], "despacho": [c.publico() for c in DESPACHO],
                     "transportes": app.transportes(), "recuperada": b.recuperada if yo["jefe"] else None})
             if ruta == "pulso":
-                return self._enviar(200, {"version": b.version, "guias": app.guias.por_revisar()})
+                return self._enviar(200, {"version": b.version, "guias": app.guias.por_revisar(), "imprimir": app.por_imprimir()})
             if ruta == "reporte":
                 return self._enviar(200, app.reporte(p))
+            if ruta == "imprimir":
+                return self._enviar(200, {"filas": impresion.fila(b), "hechas": impresion.hechas(b), "version": b.version})
             if ruta == "facturas":
                 return self._enviar(200, app.facturas(p))
             if ruta == "linea":
@@ -503,6 +515,8 @@ class Pedido(BaseHTTPRequestHandler):
         if ruta == "oneview/guardar":
             app.cotejar_ya = True
             return self._enviar(200, oneview.guardar(b, quien, d["filas"] if "filas" in d else oneview.filas_de_texto(str(d["texto"]))))
+        if ruta == "imprimir/marcar":
+            return self._enviar(200, impresion.marcar(b, quien, list(d["facturas"]), d.get("estado")))
         if ruta == "mensajes/leer":
             return self._enviar(200, mensajes.leer(b, d))
         if ruta == "mensajes/guardar":

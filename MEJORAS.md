@@ -30,6 +30,20 @@ Lluvia de ideas (guías): escribirlas solas sin preguntar (descartado por ahora:
 - [x] Lista "Facturación" de OneView (ListaFacturas.do): trae el No. de identificación; completa el RUC de los clientes
 - [x] Facturas PDF (botón Ride): RUC, dirección de la factura y correo. La dirección de envío no se pisa
 
+## v1.11.0 (17 dic 2026): formulario para llenar datos, con notas de WhatsApp
+Pedido de Jorge: "las facturas pendientes de ingresar datos, como un formulario, y que busque notas de WhatsApp"
+- [x] Pestaña Llenar datos: una factura a la vez, con lo que le falta, letra grande y Enter para avanzar
+- [x] Notas de WhatsApp al lado: las de Alertas JAT llegan solas; las de un chat, con Buscar en WhatsApp y JAT WhatsApp
+- [x] Une por número de factura, por cédula o RUC, por nombre completo, y el mensaje siguiente de la misma persona
+- [x] Lo que dice la nota se pone en amarillo para revisarlo; nada se guarda hasta tocar Guardar
+- [x] SOLO FAC y retiro en bodega con un toque, con las frases que más se usan
+- [x] Si otra persona cambia la factura mientras tanto, avisa y no pisa
+- [x] Historial de Alertas JAT unido (pendiente de v1.9.0)
+- [ ] Confirmar el buscador con el WhatsApp real
+- [ ] Ventas online en el mismo formulario, si Jorge lo pide
+
+Lluvia de ideas: leer todos los chats solo (descartado otra vez: entra en chats privados y WhatsApp puede bloquear la cuenta); guardar lo de la nota sin preguntar (descartado: un mensaje mal entendido manda mercadería a otro lado); mostrar todas en una tabla (ya existe y es donde se pierde).
+
 ## v1.10.0 (17 dic 2026): fila de facturas por imprimir
 Pedido de Jorge: "necesito que se pongan en fila las facturas pendientes de imprimir, debes darme la opción de imprimir; me pierdo, no sé cuál ya imprimí"
 - [x] Pestaña Por imprimir con cuántas faltan; las facturas nuevas entran solas y las anuladas no

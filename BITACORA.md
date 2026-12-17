@@ -95,3 +95,9 @@
 - Al estrenarla quedan en la fila solo las de los últimos 7 días que siguen sin guía; las demás se dan por impresas.
 - El Navegador JAT toca el Imprimir de la fila en OneView y abre la ventana de impresión. Cuidado: en la tabla de OneView la fecha va pegada al número de factura al leer el texto.
 - Probado en Windows con un OneView imitado. Falta el OneView real.
+
+## 17 dic 2026: v1.11.0, Llenar datos
+- `llenado.py`: qué le falta a cada factura, notas y guardado. Las notas quedan en la tabla `notas` de la misma base (entra en los respaldos). Cambia lo dicho en v1.9.0: ahora sí se guardan los mensajes, pero solo los que se unen a una factura.
+- Se leyó en solo lectura el historial real de Alertas JAT: los vendedores pegan FAC-…, fecha, RUC y cliente, y debajo "ENVIAR HOY", "Ocupar 1 solo bulto". En los grupos, quien escribe va delante del texto.
+- Alertas JAT solo guarda lo que llega mientras está abierto y con avisos. Para lo demás: Buscar en WhatsApp escribe el número en el buscador de la lista de chats, nunca dentro de un chat.
+- Faltan datos: peso y bultos (y dirección si no hay). Las SOLO FAC, retiradas y anuladas no entran. Se miran los últimos 45 días.

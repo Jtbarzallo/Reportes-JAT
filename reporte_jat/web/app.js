@@ -372,8 +372,8 @@ async function pintarLlenar(id) {
     h("div.dos", {}, campo("peso", "Peso total en kg", {modo: "decimal"}), campo("bultos", "Bultos", {modo: "numeric"})), tr,
     h("div.dos", {}, campo("direccion", "Dirección", {largo: 1, ancho: 1}), campo("ciudad", "Ciudad"), campo("guia", "Número de guía", {guia: "Si ya la tienes"}), campo("observaciones", "Observaciones", {largo: 1, ancho: 1})),
     r.lugares.length > 1 && h("div", {style: "margin:8px 0"}, h("b", {}, "Direcciones de este cliente:"), r.lugares.map(l => h("div.lugar", {style: "margin-top:6px"}, h("div", {}, l.direccion + "\n" + l.ciudad), rapido("Usar", () => { poner("direccion", l.direccion); poner("ciudad", l.ciudad); })))),
-    h("div", {style: "margin:12px 0"}, h("b", {}, "No lleva guía:"), h("div.fila", {style: "margin-top:6px;gap:8px"}, rapido("Retira en bodega", () => poner("guia", "RETIRO DIRECTO DE BODEGA")), (d.frecuentes.length ? d.frecuentes : ["SOLO FACTURA"]).map(t => rapido(t, () => soloFac(t))))),
-    h("div.fila", {style: "margin-top:16px"}, boton, h("button.b.lleno", {type: "button", onclick: ocupado(guardar(() => fichaGuia(r.id)))}, "Guardar y crear guía"), h("button.b", {type: "button", onclick: ir_(k + 1)}, "Saltar"), rapido("Agregar series", () => fichaSeries(r.id))));
+    h("div.fila", {style: "margin-top:16px"}, boton, h("button.b.lleno", {type: "button", onclick: ocupado(guardar(() => fichaGuia(r.id)))}, "Guardar y crear guía"), h("button.b", {type: "button", onclick: ir_(k + 1)}, "Saltar"), rapido("Agregar series", () => fichaSeries(r.id))),
+    h("div", {style: "margin:12px 0"}, h("b", {}, "No lleva guía:"), h("div.fila", {style: "margin-top:6px;gap:8px"}, rapido("Retira en bodega", () => poner("guia", "RETIRO DIRECTO DE BODEGA")), (d.frecuentes.length ? d.frecuentes : ["SOLO FACTURA"]).map(t => rapido(t, () => soloFac(t))))));
   const buscar = hacer(async () => {
     E.buscaWA = r.id; const n = cortoSec(r.secuencial);
     if (EN_NAVEGADOR && window.chrome?.webview) return window.chrome.webview.postMessage("whatsapp:" + r.secuencial);

@@ -1,8 +1,8 @@
-Fila de facturas por imprimir.
+Formulario para llenar datos, con notas de WhatsApp.
 
-- Pestaña Por imprimir: las facturas nuevas entran solas y dice cuántas faltan.
-- Imprimir la siguiente: en el Navegador JAT abre la factura de OneView y la impresora.
-- Pregunta si salió bien el papel. Solo con Sí queda como impresa, con día y hora.
-- Avisa si una ya estaba impresa.
+- Pestaña Llenar datos: te pasa una por una las facturas a las que les falta peso, bultos o dirección.
+- Al lado salen las notas de WhatsApp de esa factura. Lo que dicen se pone en amarillo para que lo revises.
+- Buscar en WhatsApp busca el número; abre el chat y toca JAT WhatsApp.
+- Solo factura y retiro en bodega, con un toque.
 
 Descarga ReporteJAT.exe: el navegador ya viene adentro.

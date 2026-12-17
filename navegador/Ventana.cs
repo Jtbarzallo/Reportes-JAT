@@ -205,7 +205,7 @@ namespace NavegadorJat
                 // ¿La abrió el botón Imprimir de una factura? Solo si se tocó hace poco.
                 var fac = !puente && facImp != null && DeOneView(p) && (DateTime.Now - horaImp).TotalSeconds < 120 ? facImp : null; bool fila = desdeFila;
                 if (fac != null) { facImp = null; desdeFila = false; }
-                var n = new Pestana { Nombre = fac == null ? "Ventana" : "Factura " + fac.Substring(19), Oculta = puente, Vuelta = p };
+                var n = new Pestana { Nombre = fac == null ? "Ventana" : "Factura " + fac.Substring(16).TrimStart('0'), Oculta = puente, Vuelta = p };
                 Agregar(n);
                 if (!puente) Mostrar(n);
                 await Preparar(n);
@@ -228,7 +228,7 @@ try{var P=window.print;window.print=function(){window.__jatImp=1;return P.apply(
 document.addEventListener('click',function(e){try{
 var b=e.target&&e.target.closest&&e.target.closest('a,button,input,img,[onclick]');if(!b)return;
 var t=[b.textContent,b.value,b.title,b.alt].join(' ');if(t.length>80||!/imprimir|\bride\b/i.test(t))return;
-var f=b.closest('tr'),m=f&&/FAC-\d{3}-\d{3}-\d{3}-\d{9}(?!\d)/.exec(f.textContent.replace(/\s+/g,''));
+var f=b.closest('tr'),m=f&&/FAC-\d{3}-\d{3}-\d{3}-\d{9}/.exec(f.textContent.replace(/\s+/g,''));
 if(m)(window.top.chrome||window.chrome).webview.postMessage('abrio:'+m[0]);
 }catch(x){}},true);})();";
 
@@ -292,7 +292,7 @@ ver(document);return r;})('FAC')";
                 await EnReporte("jatImpresa('" + fac + "'," + (si ? "true" : "false") + "," + (fila ? "true" : "false") + ")");
             }));
             var sale = Estilo.Boton("Sí, ya está impresa", Estilo.Verde, Color.White, 15, () => Fin(true));
-            var f = Tira(n, "Factura " + fac.Substring(19) + ": ¿salió bien el papel?", sale, Gris("No salió", () => Fin(false)), Gris("Imprimir otra vez", () => n.Web?.ShowPrintUI(CoreWebView2PrintDialogKind.Browser)));
+            var f = Tira(n, "Factura " + fac.Substring(16).TrimStart('0') + ": ¿salió bien el papel?", sale, Gris("No salió", () => Fin(false)), Gris("Imprimir otra vez", () => n.Web?.ShowPrintUI(CoreWebView2PrintDialogKind.Browser)));
             avisoImp = (Label)f.Controls[0];
         }
 

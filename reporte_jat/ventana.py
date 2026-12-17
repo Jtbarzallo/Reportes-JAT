@@ -104,24 +104,27 @@ def principal():
         app.base.cerrar()
         v.destroy()
 
-    def actualizar(x):
-        nuevo.configure(state="disabled", text="Descargando…"); v.update()
-        try:
-            if sistema.instalar_version(x[1]):
-                return cerrar(False)
-        except Exception:
-            sistema.anotar_error(traceback.format_exc())
-        nuevo.configure(state="normal", text="No se pudo. Tocar para intentar otra vez")
+    def tocar():
+        if app.act["estado"] == "hay" or app.act.get("version") and app.act["estado"] == "mal":
+            try:
+                app.actualizar()
+            except Exception as e:
+                messagebox.showinfo("Reporte JAT", str(e), parent=v)
+        elif app.act["estado"] not in ("buscando", "bajando", "cerrando"):
+            app.act = {"estado": "buscando"}
+            threading.Thread(target=app.buscar_act, args=(True,), daemon=True).start()
 
-    hallada = []
-    threading.Thread(target=lambda: hallada.append(sistema.buscar_version()), daemon=True).start()
+    nuevo.configure(command=tocar); nuevo.pack(fill="x", pady=(14, 0))
 
     def mirar():
-        if not hallada:
-            return v.after(1000, mirar)
-        if hallada[0]:
-            nuevo.configure(text=f"Actualizar a la versión {hallada[0][0]}", command=lambda: actualizar(hallada[0]))
-            nuevo.pack(fill="x", pady=(14, 0))
+        if app.debe_cerrar:
+            return cerrar(False)
+        a = app.act; e, n = a["estado"], a.get("version")
+        t = {"buscando": "Buscando…", "aldia": "Estás al día. Buscar otra vez", "hay": f"Actualizar a la versión {n}", "bajando": f"Descargando… {a.get('avance', 0)} %",
+             "cerrando": "Reiniciando…", "mal": "No se pudo. Tocar para intentar otra vez"}.get(e, "Buscar actualizaciones")
+        if nuevo["text"] != t:
+            nuevo.configure(text=t, bg=VERDE if n else "#EEF2F7", fg="white" if n else "black")
+        v.after(500, mirar)
 
     mirar()
     p = tk.Frame(v, bg="white", padx=28); p.pack(fill="x", pady=(0, 16))

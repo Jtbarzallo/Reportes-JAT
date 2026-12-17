@@ -79,3 +79,8 @@
 - Cliente nuevo: se registra con la cédula (10 números); una empresa, con su RUC. Los registrados antes con RUC se encuentran con Buscar por RUC.
 - Cuidado al programar: `favoritoGuia` viaja en una sola línea, así que adentro no se puede usar `//` para comentar; solo `/* */`. La prueba `pruebas/servientrega.py` lo detecta.
 - Probado en una copia de la página. Falta la página real.
+
+## 17 dic 2026: v1.9.2, botón Actualizaciones
+- Jorge pidió el botón. Antes solo salía en la ventana pequeña, al encender y si había versión nueva: casi no se veía.
+- El reemplazo del .exe esperaba 30 segundos; si el respaldo tardaba más, la actualización se perdía. Ahora espera hasta 5 minutos.
+- En GitHub Actions se prueba de verdad en Windows: el programa baja la versión publicada, se cierra, se reemplaza y vuelve a abrir.

@@ -393,5 +393,23 @@ ok("10 a la vez sin perder nada", not er and ped("/api/lista?tabla=servicio")[1]
 for _ in range(8): z = ped("/api/entrar", {"nombre": "Ana", "clave": "mala"})
 ok("clave mala", z[0] == 401); ok("frena a quien adivina", ped("/api/entrar", {"nombre": "Ana", "clave": "1234"})[0] == 403)
 ped("/api/usuario/quitar", {"id": next(u["id"] for u in ped("/api/ajustes")[1]["usuarios"] if u["nombre"] == "Ana")}); ok("quitado ya no entra", R("Ana", "/api/reporte")[0] == 401)
+# actualizaciones (sin internet: se imita a GitHub)
+from reporte_jat import sistema
+bv, iv = sistema.buscar_version, sistema.instalar_version; hay_ = {"version": "99.0.0", "url": "x", "peso": 1, "huella": "", "novedades": "Algo"}; act = lambda: ped("/api/actualizacion")[1]
+def falla(*a): raise OSError("sin internet")
+sistema.buscar_version = falla; ok("sin internet lo dice", ped("/api/actualizacion/buscar", {})[1]["estado"] == "mal"); ok("sin versión nueva no instala", ped("/api/actualizacion/instalar", {})[0] == 400)
+sistema.buscar_version = lambda: None; ok("al día", (ped("/api/actualizacion/buscar", {})[1]["estado"], act()["actual"]) == ("aldia", sistema.VERSION)); ok("sola, no pregunta a cada rato", (setattr(sistema, "buscar_version", falla), app.buscar_act()["estado"])[1] == "aldia")
+sistema.buscar_version = lambda: hay_; ok("hay nueva", (ped("/api/actualizacion/buscar", {})[1]["estado"], act()["version"]) == ("hay", "99.0.0"))
+ped("/api/usuario", {"nombre": "Leo2", "clave": "1234"}); G["Leo2"] = "jat=" + app.base.entrar("Leo2", "1234"); ok("un compañero no actualiza", all(R("Leo2", "/api/actualizacion" + x, c)[0] in (401, 403) for x, c in (("", None), ("/buscar", {}), ("/instalar", {}))))
+sistema.instalar_version = falla; ped("/api/actualizacion/instalar", {}); time.sleep(.3); ok("si falla la descarga sigue igual", act()["estado"] == "mal" and not app.debe_cerrar)
+app.tarea = {"estado": "trabajando"}; ok("no interrumpe al traer el Excel", ped("/api/actualizacion/instalar", {})[0] == 400); app.tarea = {"estado": "nada"}
+pasos = []; sistema.instalar_version = lambda x, av: (pasos.append(1), av(50), time.sleep(.4)); ped("/api/actualizacion/instalar", {}); ok("dos toques, una descarga", ped("/api/actualizacion/instalar", {})[1]["estado"] == "bajando" and len(pasos) == 1)
+time.sleep(3.3); ok("al terminar pide cerrar", act()["estado"] == "cerrando" and app.debe_cerrar); sistema.buscar_version, sistema.instalar_version = bv, iv
+import hashlib, pathlib
+ex = pathlib.Path(d, "nuevo.exe"); ex.write_bytes(os.urandom(1_200_000)); hu = "sha256:" + hashlib.sha256(ex.read_bytes()).hexdigest(); dst = os.path.join(d, "bajado.exe")
+def baja(**k):
+    try: sistema.bajar({"url": ex.as_uri(), "peso": 1_200_000, "huella": hu} | k, dst); return os.path.exists(dst)
+    except OSError: return "mal" if not os.path.exists(dst) else "quedó"
+ok("descarga completa sirve; cortada o cambiada se borra", (baja(), baja(peso=1_300_000), baja(huella="sha256:00")) == (True, "mal", "mal"))
 s.shutdown(); app.base.cerrar()
 print(f"{bien} pruebas bien, {mal} mal"); sys.exit(bool(mal))

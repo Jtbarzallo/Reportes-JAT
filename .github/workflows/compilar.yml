@@ -84,6 +84,20 @@ jobs:
           if (-not $ok) { Write-Error "El navegador no encendió Reporte JAT"; exit 1 }
           Get-Process ReporteJAT, NavegadorJAT -ErrorAction SilentlyContinue | Stop-Process
           Write-Host "OK"
+      - name: Prueba del botón Actualizar (baja de verdad la versión publicada y se reemplaza)
+        shell: pwsh
+        run: |
+          $c = @{"X-JAT"="1"}; $u = "http://127.0.0.1:8770/api/"; $fijo = "$env:LOCALAPPDATA\Programs\ReporteJAT\ReporteJAT.exe"
+          function Version { try { (Invoke-RestMethod ($u + "yo") -Headers $c -TimeoutSec 3).version } catch { "" } }
+          $env:REPORTE_JAT_PRUEBA_VERSION = "0.0.1"; Start-Process $fijo -ArgumentList "--oculto"; Remove-Item Env:REPORTE_JAT_PRUEBA_VERSION
+          foreach ($i in 1..40) { Start-Sleep 1; if ((Version) -eq "0.0.1") { break } }
+          $b = Invoke-RestMethod ($u + "actualizacion/buscar") -Method Post -Body "{}" -Headers $c; $b | Out-String | Write-Host
+          if ($b.estado -ne "hay") { Write-Error "No encontró la versión publicada"; exit 1 }
+          Invoke-RestMethod ($u + "actualizacion/instalar") -Method Post -Body "{}" -Headers $c | Out-Null
+          $v = ""; foreach ($i in 1..120) { Start-Sleep 1; $v = Version; if ($v -eq $b.version) { break } }
+          if ($v -ne $b.version) { try { Invoke-RestMethod ($u + "actualizacion") -Headers $c | Out-String | Write-Host } catch {}; Get-Content "$env:LOCALAPPDATA\ReporteJAT\errores.log" -ErrorAction SilentlyContinue; Write-Error "No se actualizó: $v"; exit 1 }
+          Get-Process ReporteJAT, NavegadorJAT -ErrorAction SilentlyContinue | Stop-Process
+          Write-Host "Se actualizó solo a $v"
       - name: Imagen de la ventana en Windows (sin datos)
         continue-on-error: true
         shell: pwsh

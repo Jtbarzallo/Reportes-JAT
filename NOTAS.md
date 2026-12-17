@@ -1,7 +1,7 @@
-Servientrega: los clientes se buscan y se registran por cédula o RUC.
+Botón Actualizaciones.
 
-- Para Servientrega la cédula o RUC ahora es obligatoria; si falta, se marca en rojo.
-- JAT Guía tiene tres botones: Buscar por cédula, Buscar por RUC y Registrar nuevo.
-- Si sale alguien con el mismo nombre pero otra cédula, pregunta antes de llenar.
+- Está siempre arriba, junto a Sacar Excel. Se pone verde cuando hay una versión nueva.
+- Toca Actualizar ahora: hace un respaldo, se cierra y se abre solo.
+- También está en la ventana pequeña de Reporte JAT.
 
 Descarga ReporteJAT.exe: el navegador ya viene adentro.

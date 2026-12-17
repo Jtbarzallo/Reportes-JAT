@@ -1,7 +1,7 @@
 """Cosas de Windows: carpetas, abrir con Windows, dirección en la red y actualizaciones."""
-import json, os, re, socket, subprocess, sys, tempfile, time, urllib.request
+import hashlib, json, os, re, socket, subprocess, sys, tempfile, time, urllib.request
 
-NOMBRE, VERSION, REPO = "Reporte JAT", "1.9.1", "Jtbarzallo/Reportes-JAT"
+NOMBRE, VERSION, REPO = "Reporte JAT", os.environ.get("REPORTE_JAT_PRUEBA_VERSION") or "1.9.2", "Jtbarzallo/Reportes-JAT"
 PUERTO = int(os.environ.get("REPORTE_JAT_PUERTO", 8770))
 WIN = sys.platform == "win32"
 EMPACADO = getattr(sys, "frozen", False)
@@ -105,7 +105,7 @@ def acceso_directo(lnk, destino):
 
 
 def entorno_limpio():
-    return {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEI"))} | {"PYINSTALLER_RESET_ENVIRONMENT": "1"}
+    return {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEI", "REPORTE_JAT_PRUEBA"))} | {"PYINSTALLER_RESET_ENVIRONMENT": "1"}
 
 
 def instalarse():
@@ -223,36 +223,52 @@ def _v(s):
 
 
 def buscar_version():
-    """(versión, dirección del .exe) si hay una más nueva; si no, None."""
+    """Los datos de la versión más nueva, o None si ya está al día. Sin internet da OSError."""
+    cab = {"User-Agent": "ReporteJAT"}
     try:
-        pet = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest", headers={"User-Agent": "ReporteJAT"})
-        with urllib.request.urlopen(pet, timeout=15) as r:
+        with urllib.request.urlopen(urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest", headers=cab), timeout=15) as r:
             d = json.load(r)
-        if _v(d["tag_name"]) > _v(VERSION):
-            for a in d["assets"]:
-                if a["name"].lower() == "reportejat.exe":
-                    return d["tag_name"].lstrip("v"), a["browser_download_url"]
-    except Exception:
+        if _v(d["tag_name"]) <= _v(VERSION):
+            return None
+        a = next(a for a in d["assets"] if a["name"].lower() == "reportejat.exe")
+        return {"version": d["tag_name"].lstrip("v"), "url": a["browser_download_url"], "peso": a.get("size"), "huella": a.get("digest") or "", "novedades": (d.get("body") or "").strip()}
+    except (OSError, ValueError, KeyError, StopIteration):
         pass
-    return None
+    # segundo camino: GitHub limita las consultas de cada red; su página siempre lleva a la última versión
+    with urllib.request.urlopen(urllib.request.Request(f"https://github.com/{REPO}/releases/latest", headers=cab), timeout=15) as r:
+        v = r.geturl().rstrip("/").rpartition("/")[2]
+    if _v(v) == (0,):
+        raise OSError("GitHub no dijo cuál es la última versión")
+    return None if _v(v) <= _v(VERSION) else {"version": v.lstrip("v"), "url": f"https://github.com/{REPO}/releases/download/{v}/ReporteJAT.exe", "peso": None, "huella": "", "novedades": ""}
 
 
-def instalar_version(url):
+def bajar(x, nuevo, avance=lambda p: None):
+    """Baja el .exe y comprueba que llegó completo e igual al publicado. Si no, lo borra y da OSError."""
+    h, n = hashlib.sha256(), 0
+    try:
+        with urllib.request.urlopen(urllib.request.Request(x["url"], headers={"User-Agent": "ReporteJAT"}), timeout=60) as r, open(nuevo, "wb") as f:
+            total = x.get("peso") or int(r.headers.get("Content-Length") or 0)
+            while b := r.read(1 << 16):
+                f.write(b); h.update(b); n += len(b)
+                avance(min(99, n * 100 // total) if total else 0)
+        if n < 1_000_000 or total and n != total or x.get("huella", "").startswith("sha256:") and x["huella"][7:].lower() != h.hexdigest():
+            raise OSError(f"La descarga llegó incompleta o cambiada: {n} de {total}")
+    except BaseException:
+        if os.path.exists(nuevo):
+            os.remove(nuevo)
+        raise
+
+
+def instalar_version(x, avance=lambda p: None):
     """Baja el .exe nuevo; al cerrarse este programa se reemplaza y se abre otra vez."""
     if not (WIN and EMPACADO):
-        return False
+        raise OSError("Solo se actualiza solo el ReporteJAT.exe de Windows")
     actual, nuevo = sys.executable, os.path.join(os.path.dirname(sys.executable), "ReporteJAT.nuevo.exe")
-    pet = urllib.request.Request(url, headers={"User-Agent": "ReporteJAT"})
-    with urllib.request.urlopen(pet, timeout=60) as r, open(nuevo, "wb") as f:
-        while b := r.read(1 << 16):
-            f.write(b)
-    if os.path.getsize(nuevo) < 1_000_000:
-        os.remove(nuevo)
-        return False
+    bajar(x, nuevo, avance)
     cmd = os.path.join(tempfile.gettempdir(), "actualizar_reportejat.cmd")
+    # espera hasta 5 minutos: antes de cerrarse, el programa termina su respaldo
     with open(cmd, "w", encoding="utf-8", newline="") as f:
-        f.write("@echo off\r\nchcp 65001 >nul\r\nsetlocal enabledelayedexpansion\r\nset n=0\r\n:esperar\r\ntimeout /t 1 /nobreak >nul\r\n"
-                f'move /y "{nuevo}" "{actual}" >nul 2>&1\r\nif errorlevel 1 (\r\n  set /a n+=1\r\n  if !n! lss 30 goto esperar\r\n)\r\n'
+        f.write("@echo off\r\nchcp 65001 >nul\r\nsetlocal enabledelayedexpansion\r\nset n=0\r\n:esperar\r\nping -n 2 127.0.0.1 >nul\r\n"
+                f'move /y "{nuevo}" "{actual}" >nul 2>&1\r\nif errorlevel 1 (\r\n  set /a n+=1\r\n  if !n! lss 300 goto esperar\r\n)\r\n'
                 f'start "" "{actual}"\r\ndel "%~f0"\r\n')
     subprocess.Popen(["cmd.exe", "/c", cmd], creationflags=0x08000000, env=entorno_limpio())
-    return True

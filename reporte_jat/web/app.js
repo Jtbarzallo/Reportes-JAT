@@ -62,8 +62,46 @@ function marco() {
   llenar($("#app"), h("header", {}, h("div.barra", {}, h("h1", {}, "Reporte JAT"),
     !E.yo.solo_ver && h("button.b.oro", {onclick: () => ir("oneview")}, "Traer facturas de OneView"),
     h("button.b", {onclick: ocupado(sacarExcel)}, "Sacar Excel"),
+    E.yo.jefe && h("button.b", {id: "act", onclick: hacer(fichaActualizar)}, "Actualizaciones"),
     h("span.yo", {}, E.yo.nombre + (E.yo.solo_ver ? " (solo ver)" : "")),
     !E.yo.jefe && h("button.b.chico", {onclick: hacer(async () => { await pedir("salir", {}); location.reload(); })}, "Salir")), nav), h("main"), pie());
+  pintarAct();
+}
+// ---------------------------------------------------------- actualizaciones
+function pintarAct() {
+  const b = $("#act"), n = E.act?.estado === "hay"; if (!b) return;
+  b.textContent = n ? "Actualizar a la " + E.act.version : "Actualizaciones"; b.classList.toggle("nueva", n);
+}
+async function mirarAct() { if (E.yo?.jefe && !document.hidden) try { E.act = await pedir("actualizacion"); pintarAct(); } catch { } }
+setInterval(mirarAct, 60000);
+async function fichaActualizar() {
+  const caja = h("div", {id: "act-caja"}), navViejo = /NavegadorJAT\/([\d.]+)/.exec(navigator.userAgent)?.[1];
+  const poner = (t, tipo, ...mas) => llenar(caja, h("div.aviso-caja" + tipo, {style: "font-size:1.25rem"}, t), ...mas);
+  const bBuscar = t => h("button.b", {style: "margin-top:16px", onclick: hacer(buscar)}, t);
+  const bInstalar = t => h("button.b.oro", {style: "font-size:1.25rem;padding:14px 24px;margin-top:16px", onclick: hacer(instalar)}, t);
+  const ver = a => {
+    E.act = a; pintarAct();
+    if (a.estado === "hay") poner("Hay una versión nueva: " + a.version, "", bInstalar("Actualizar ahora"), h("p", {}, "Se hace un respaldo, se cierra y se abre solo. Tarda cerca de un minuto. Mientras tanto tus compañeros no pueden entrar."), a.novedades && [h("h3", {}, "Qué trae"), h("div", {style: "white-space:pre-line"}, a.novedades.replace(/\*\*/g, ""))]);
+    else if (a.estado === "aldia") poner("Ya tienes la última versión.", ".verde", navViejo && navViejo !== a.actual && h("p", {}, h("b", {}, "Cierra el Navegador JAT y ábrelo otra vez"), " para que también quede actualizado."), bBuscar("Buscar otra vez"));
+    else if (a.estado === "mal") poner(a.error, ".rojo", a.version ? bInstalar("Intentar otra vez") : bBuscar("Intentar otra vez"));
+    else if (a.estado === "bajando") poner(`Descargando la versión ${a.version}: ${a.avance} %`, "", h("progress", {max: 100, value: a.avance, style: "width:100%;height:26px;margin-top:14px"}), h("p", {}, "No apagues la computadora."));
+    else if (a.estado === "cerrando") poner(`Instalando la versión ${a.version}…`, "", h("p", {}, "El programa se cierra y se abre solo. Esta página vuelve cuando termine."));
+    else poner("Buscando…", "");
+  };
+  async function buscar() { poner("Buscando…", ""); ver(await pedir("actualizacion/buscar", {})); }
+  async function instalar() { ver(await pedir("actualizacion/instalar", {})); seguir(); }
+  async function seguir() {
+    const antes = E.info.version, fin = Date.now() + 6 * 60000; let ultimo;
+    while (Date.now() < fin) {
+      await new Promise(s => setTimeout(s, 1000));
+      try { const a = await pedir("actualizacion"); if (a.actual !== antes) return location.reload(); ultimo = a.estado; if (caja.isConnected) ver(a); if (a.estado === "mal") return; }
+      catch (e) { if (!e.red) throw e; if (caja.isConnected && ultimo !== "red") { ultimo = "red"; ver({estado: "cerrando", version: E.act?.version || ""}); } }
+    }
+    if (caja.isConnected) poner("Está tardando mucho. Abre Reporte JAT desde su icono del Escritorio.", ".rojo");
+  }
+  abrir(cabeza("Actualizaciones", "Tienes la versión " + E.info.version), caja);
+  const a = await pedir("actualizacion"); if (a.estado === "bajando" || a.estado === "cerrando") { ver(a); return seguir(); }
+  await buscar();
 }
 async function sacarExcel() {
   avisar("Preparando el Excel…");
@@ -1045,7 +1083,7 @@ async function pintarAjustes() {
 async function arrancar() {
   const d = await pedir("yo"); E.info = d; E.yo = d.yo;
   if (d.recuperada) avisar("La base estaba dañada y se recuperó del respaldo " + d.recuperada, "mal");
-  await mostrar();
+  await mostrar(); mirarAct();
 }
 // Trae lo que cambien los demás, sin interrumpir a quien está escribiendo.
 setInterval(async () => {

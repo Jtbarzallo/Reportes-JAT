@@ -30,6 +30,16 @@ Lluvia de ideas (guías): escribirlas solas sin preguntar (descartado por ahora:
 - [x] Lista "Facturación" de OneView (ListaFacturas.do): trae el No. de identificación; completa el RUC de los clientes
 - [x] Facturas PDF (botón Ride): RUC, dirección de la factura y correo. La dirección de envío no se pisa
 
+## v1.9.2 (17 dic 2026): botón Actualizaciones
+Pedido de Jorge: "pon el botón de actualizaciones en el programa"
+- [x] Botón Actualizaciones siempre visible arriba en Reporte JAT, y en la ventana pequeña. En verde si hay versión nueva
+- [x] Muestra qué trae, el avance de la descarga, y la página vuelve sola al terminar. Antes de cerrarse hace respaldo
+- [x] Comprueba que la descarga llegó completa e igual a la publicada; si no, el programa sigue igual
+- [x] Solo en la computadora principal: los compañeros no tienen nada que instalar
+- [x] Si el navegador quedó en la versión anterior, pide cerrarlo y abrirlo
+
+Lluvia de ideas: actualizar solo, sin preguntar (descartado: dejaría sin programa a los compañeros a media jornada); mirar cada minuto en GitHub (descartado: pone límite; se mira cada 6 horas y al tocar el botón).
+
 ## v1.9.1 (17 dic 2026): Servientrega por cédula
 Pedido de Jorge: "para registrar clientes de Servientrega se hace con el número de cédula; no sirve poniendo la razón social y el nombre"
 - [x] Para Servientrega la cédula o RUC es obligatoria y se revisa que esté completa

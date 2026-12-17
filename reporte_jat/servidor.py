@@ -29,8 +29,50 @@ class App:
         self.por_crear = {}                    # guía preparada por cada persona, hasta que el transporte da el número
         self.candado_tarea = threading.Lock()
         self.vivo = True
+        self.act = {"estado": "nada"}          # actualizaciones: nada, buscando, aldia, hay, bajando, cerrando o mal
+        self._hallada, self._act_visto, self.debe_cerrar = None, 0, False
+        self.candado_act = threading.Lock()
         self.guias = Guias(self.base, self.datos)
         self.sinc = Sincronizador(self.base, self.datos, self.docs)
+
+    # ------------------------------------------------------- actualizaciones
+    def buscar_act(self, obligar=False):
+        """Mira si hay versión nueva. Sola, una vez cada 6 horas; con el botón, siempre."""
+        with self.candado_act:
+            if self.act["estado"] in ("bajando", "cerrando") or not obligar and time.time() - self._act_visto < 6 * 3600:
+                return self.act
+            self._act_visto = time.time()
+            try:
+                x = self._hallada = sistema.buscar_version()
+                self.act = {"estado": "hay", "version": x["version"], "novedades": x["novedades"]} if x else {"estado": "aldia"}
+            except Exception as e:
+                sistema.anotar_error(f"buscar versión: {e!r}")
+                self._act_visto = time.time() - 5.5 * 3600          # sin internet: vuelve a mirar en media hora
+                self.act = {"estado": "mal", "error": "No pude revisar si hay una versión nueva. Mira si hay internet e intenta otra vez"}
+            return self.act
+
+    def actualizar(self):
+        """Baja la versión nueva y pide cerrar el programa; al cerrarse se reemplaza y se abre solo."""
+        with self.candado_act:
+            if self.act["estado"] in ("bajando", "cerrando"):
+                return self.act
+            if not self._hallada:
+                raise Invalido("No hay una versión nueva")
+            if self.tarea["estado"] == "trabajando":
+                raise Invalido("Espera a que termine lo que se está trayendo")
+            x, self.act = self._hallada, {"estado": "bajando", "version": self._hallada["version"], "avance": 0}
+
+        def bajar():
+            try:
+                sistema.instalar_version(x, lambda p: self.act.update(avance=p))
+                self.act = {"estado": "cerrando", "version": x["version"]}
+                time.sleep(2.5)                  # para que la pantalla alcance a saberlo
+                self.debe_cerrar = True
+            except Exception as e:
+                sistema.anotar_error(f"actualizar: {e!r}")
+                self.act = {"estado": "mal", "version": x["version"], "novedades": x["novedades"], "error": "No se pudo descargar. Tu programa sigue igual. Intenta otra vez"}
+        threading.Thread(target=bajar, daemon=True).start()
+        return self.act
 
     # ------------------------------------------------------------ respaldos
     def respaldo_completo(self, obligar=False):
@@ -72,6 +114,8 @@ class App:
                 self.sinc.ciclo()
             except Exception:
                 sistema.anotar_error(traceback.format_exc())
+            if n % 12 == 1:
+                threading.Thread(target=self.buscar_act, daemon=True).start()
             if n % 60 == 0:
                 try:
                     self.respaldo_completo()
@@ -415,6 +459,8 @@ class Pedido(BaseHTTPRequestHandler):
                     os.remove(tmp)
             if ruta == "tarea":
                 jefe(); return self._enviar(200, app.tarea)
+            if ruta == "actualizacion":
+                jefe(); return self._enviar(200, app.act | {"actual": sistema.VERSION})
             if ruta == "guias":
                 return self._enviar(200, {"carpeta": b.ajuste("carpeta_guias"), **app.guias.estado, "resultado": app.guias.resultado})
             if ruta == "guias/buscar":
@@ -512,6 +558,10 @@ class Pedido(BaseHTTPRequestHandler):
             if not n:
                 raise Invalido("Escribe tu nombre")
             b.poner_ajuste("mi_nombre", n); return self._enviar(200, {"ok": 1})
+        if ruta == "actualizacion/buscar":
+            return self._enviar(200, app.buscar_act(obligar=True) | {"actual": sistema.VERSION})
+        if ruta == "actualizacion/instalar":
+            return self._enviar(200, app.actualizar() | {"actual": sistema.VERSION})
         if ruta == "usuario":
             b.poner_usuario(d.get("nombre"), d.get("clave"), bool(d.get("solo_ver"))); return self._enviar(200, {"ok": 1})
         if ruta == "usuario/quitar":

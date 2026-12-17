@@ -123,3 +123,5 @@ main:has(.hoja){padding-bottom:8px}.hoja .lazo.sec{overflow:visible}
 .msj-dato .campo{width:100%;font-weight:700}
 .msj-barra{position:sticky;top:0;background:#fff;padding:10px 0;z-index:5}
 @media(max-width:700px){.msj-dato{grid-template-columns:1fr}}
+
+.b.nueva{background:#16A34A;border-color:#16A34A;color:#fff}

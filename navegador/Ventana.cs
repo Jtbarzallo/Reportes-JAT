@@ -1,0 +1,405 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Net.Sockets;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace NavegadorJat
+{
+    /// <summary>Una pestaña. Las fijas (Reporte, OneView…) tienen inicio; las que abre una página se pueden cerrar.</summary>
+    sealed class Pestana
+    {
+        public string Nombre, Inicio;
+        public bool Fija, Reporte, Excel, Oculta, Descargo;
+        public Button Boton; public Panel Caja; public WebView2 Vista; public Mensaje Mensaje;
+        public Pestana Vuelta;                            // a cuál se regresa al cerrarla
+        public CoreWebView2 Web => Vista?.CoreWebView2;
+        public Uri Dir => Web == null ? null : Ajustes.Dir(Web.Source);
+    }
+
+    sealed class Ventana : Form
+    {
+        readonly Ajustes aj; CoreWebView2Environment motor;
+        readonly List<Pestana> pestanas = new List<Pestana>(); Pestana actual, reporte;
+        readonly FlowLayoutPanel barra; readonly Panel centro; readonly Label direccion; readonly Firma firma;
+        readonly Button atras, adelante, recargar, jat, imprimir, menos, mas, menu;
+        readonly Timer reloj = new Timer { Interval = 1500 }; bool probando, encendi;
+        public bool Fallo;
+
+        static string ExeReporte => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "ReporteJAT", "ReporteJAT.exe");
+
+        public Ventana(Ajustes a)
+        {
+            aj = a;
+            Text = "Navegador JAT"; BackColor = Color.White; MinimumSize = new Size(900, 560); Size = new Size(1280, 800);
+            StartPosition = FormStartPosition.CenterScreen; WindowState = FormWindowState.Maximized;
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
+
+            barra = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, BackColor = Estilo.Azul, Padding = new Padding(6, 6, 6, 0), AccessibleName = "Páginas" };
+            atras = Estilo.Boton("←", Estilo.Claro, Estilo.Azul, 15, () => actual?.Web?.GoBack()); atras.AccessibleName = "Atrás";
+            adelante = Estilo.Boton("→", Estilo.Claro, Estilo.Azul, 15, () => actual?.Web?.GoForward()); adelante.AccessibleName = "Adelante";
+            recargar = Estilo.Boton("Recargar", Estilo.Claro, Estilo.Azul, 13, () => Recargar(actual));
+            direccion = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Font = Estilo.Letra(12, false), ForeColor = Color.Black, AutoEllipsis = true, UseMnemonic = false };
+            jat = Estilo.Boton("JAT Guía", Estilo.Dorado, Estilo.Azul, 15, async () => await Seguro(BotonJat)); jat.Visible = false;
+            imprimir = Estilo.Boton("Imprimir", Estilo.Claro, Estilo.Azul, 13, () => actual?.Web?.ShowPrintUI(CoreWebView2PrintDialogKind.Browser));
+            menos = Estilo.Boton("A−", Estilo.Claro, Estilo.Azul, 13, () => Zoom(-10)); menos.AccessibleName = "Letra más pequeña";
+            mas = Estilo.Boton("A+", Estilo.Claro, Estilo.Azul, 13, () => Zoom(10)); mas.AccessibleName = "Letra más grande";
+            menu = Estilo.Boton("Menú", Estilo.Claro, Estilo.Azul, 13, AbrirMenu);
+            var f = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 9, RowCount = 1, BackColor = Color.White, Padding = new Padding(4) };
+            var todos = new Control[] { atras, adelante, recargar, direccion, jat, imprimir, menos, mas, menu };
+            for (int i = 0; i < todos.Length; i++)
+            {
+                f.ColumnStyles.Add(i == 3 ? new ColumnStyle(SizeType.Percent, 100) : new ColumnStyle(SizeType.AutoSize));
+                if (i != 3) todos[i].Anchor = AnchorStyles.None;
+                f.Controls.Add(todos[i], i, 0);
+            }
+            centro = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
+            firma = new Firma { Dock = DockStyle.Bottom, Height = 26 * DeviceDpi / 96 };
+            Controls.Add(centro); Controls.Add(firma); Controls.Add(f); Controls.Add(barra);      // el último va más arriba
+
+            ArmarFijas(); Pintar();
+            SizeChanged += (s, e) => Pintar();
+            reloj.Tick += async (s, e) => await Seguro(Esperar);
+            Shown += async (s, e) => await Seguro(Empezar);
+        }
+
+        async Task Seguro(Func<Task> f)
+        {
+            try { await f(); }
+            catch (Exception e)
+            {
+                Programa.Anotar(e);
+                if (motor == null) { Fallo = true; Close(); return; }        // no arrancó el motor: Reporte JAT abre el navegador de siempre
+                if (!IsDisposed) MessageBox.Show(this, "Algo falló y quedó anotado. Intenta otra vez.", "Navegador JAT");
+            }
+        }
+
+        async Task Empezar()
+        {
+            var op = new CoreWebView2EnvironmentOptions { Language = "es" };
+            var extra = Environment.GetEnvironmentVariable("NAVEGADOR_JAT_PRUEBA");      // solo lo usan las pruebas automáticas
+            if (!string.IsNullOrEmpty(extra)) op.AdditionalBrowserArguments = extra;
+            motor = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Ajustes.Carpeta, "perfil"), op);
+            await Ir(reporte);
+        }
+
+        public void AlFrente()
+        {
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Maximized;
+            TopMost = true; TopMost = false; Activate();
+            if (motor != null) Mostrar(reporte);
+        }
+
+        // ------------------------------------------------------------ pestañas
+        void ArmarFijas()
+        {
+            var l = new List<Pestana> {
+                new Pestana { Nombre = "Reporte JAT", Inicio = aj.reporte, Reporte = true }, new Pestana { Nombre = "OneView", Inicio = Ajustes.OneView },
+                new Pestana { Nombre = "LAAR", Inicio = Ajustes.Laar }, new Pestana { Nombre = "Servientrega", Inicio = Ajustes.Servi }, new Pestana { Nombre = "Excel en línea", Inicio = aj.excel, Excel = true } };
+            l.AddRange(aj.extras.Select(x => new Pestana { Nombre = x.nombre, Inicio = x.url }));
+            foreach (var p in l) { p.Fija = true; Agregar(p); }
+            reporte = l[0]; actual = reporte;
+        }
+
+        void Agregar(Pestana p)
+        {
+            p.Caja = new Panel { Dock = DockStyle.Fill, Visible = false, BackColor = Color.White }; centro.Controls.Add(p.Caja);
+            if (p.Oculta) return;
+            p.Boton = Estilo.Boton(p.Nombre, Estilo.Azul2, Color.White, 14, null); p.Boton.Margin = new Padding(0, 0, 5, 0); p.Boton.Padding = new Padding(8, 4, 8, 6);
+            p.Boton.Click += async (s, e) => await Seguro(() => p.Fija ? Ir(p) : Hecho(() => Mostrar(p)));
+            p.Boton.MouseUp += (s, e) => { if (e.Button == MouseButtons.Middle && !p.Fija) Cerrar(p); };
+            pestanas.Add(p); barra.Controls.Add(p.Boton);
+            if (!p.Fija)
+            {
+                var x = Estilo.Boton("✕", Estilo.Azul2, Color.White, 12, () => Cerrar(p)); x.AccessibleName = "Cerrar " + p.Nombre; x.Margin = new Padding(-5, 0, 5, 0); x.Dock = DockStyle.Fill;
+                p.Boton.Tag = x; barra.Controls.Add(x);
+            }
+        }
+        static Task Hecho(Action a) { a(); return Task.CompletedTask; }
+
+        void Mostrar(Pestana p)
+        {
+            actual = p;
+            foreach (var q in pestanas) q.Caja.Visible = q == p;
+            p.Vista?.Focus(); Pintar();
+        }
+
+        void Cerrar(Pestana p)
+        {
+            if (p.Caja.IsDisposed) return;
+            int i = pestanas.IndexOf(p); pestanas.Remove(p);
+            if (p.Boton != null) { (p.Boton.Tag as Control)?.Dispose(); p.Boton.Dispose(); }
+            p.Caja.Dispose();                                  // también apaga la página
+            if (actual == p) Mostrar(p.Vuelta != null && pestanas.Contains(p.Vuelta) ? p.Vuelta : pestanas[Math.Max(0, Math.Min(i, pestanas.Count) - 1)]);
+        }
+
+        /// <summary>Va a una página fija. Solo se carga la primera vez que se toca: así abre rápido y gasta menos.</summary>
+        async Task Ir(Pestana p, string url = null)
+        {
+            if (p.Excel && p.Inicio == "" && url == null && !PedirExcel(p)) return;
+            Mostrar(p);
+            bool nueva = p.Web == null;
+            if (nueva) await Preparar(p);
+            if (url == null && !nueva) return;
+            if (p.Reporte) await AbrirReporte(); else { Quitar(p); p.Web.Navigate(url ?? p.Inicio); }
+        }
+
+        async Task Preparar(Pestana p)
+        {
+            p.Vista = new WebView2 { Dock = DockStyle.Fill }; p.Caja.Controls.Add(p.Vista);
+            await p.Vista.EnsureCoreWebView2Async(motor);
+            var w = p.Web; var s = w.Settings;
+            s.AreDevToolsEnabled = false; s.IsPasswordAutosaveEnabled = true; s.IsStatusBarEnabled = false;
+            if (p.Reporte) s.UserAgent += " NavegadorJAT/" + Programa.Version;        // así Reporte JAT sabe que no hacen falta los favoritos
+            if (aj.zoom.TryGetValue(p.Nombre, out int z)) p.Vista.ZoomFactor = z / 100.0;
+            w.NavigationStarting += (o, e) =>
+            {
+                var u = Ajustes.Dir(e.Uri);
+                if (aj.Permitida(u)) { if (p.Mensaje != null && !p.Reporte) Quitar(p); return; }
+                e.Cancel = true; if (p.Oculta) Luego(() => Cerrar(p)); else Luego(() => Bloquear(p, e.Uri));
+            };
+            w.NavigationCompleted += (o, e) =>
+            {
+                bool descargo = p.Descargo; p.Descargo = false;
+                if (e.IsSuccess) { if (p.Reporte) Quitar(p); }
+                else if (e.HttpStatusCode == 0 && !descargo && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && e.WebErrorStatus != CoreWebView2WebErrorStatus.Unknown) Luego(() => SinConexion(p));
+                Pintar();
+            };
+            w.SourceChanged += (o, e) => Pintar(); w.HistoryChanged += (o, e) => Pintar();
+            w.DocumentTitleChanged += (o, e) => { if (!p.Fija && !p.Oculta && w.DocumentTitle != "" && w.DocumentTitle != "about:blank") { p.Boton.Text = Corto(w.DocumentTitle); } };
+            w.DownloadStarting += (o, e) => p.Descargo = true;
+            w.PermissionRequested += (o, e) => { if (e.PermissionKind == CoreWebView2PermissionKind.Notifications || e.PermissionKind == CoreWebView2PermissionKind.Geolocation) e.State = CoreWebView2PermissionState.Deny; };
+            w.WindowCloseRequested += (o, e) => { if (!p.Fija) Luego(() => Cerrar(p)); };
+            w.ProcessFailed += (o, e) => Luego(() => Caida(p, e.ProcessFailedKind));
+            w.NewWindowRequested += async (o, e) => await NuevaVentana(p, e);
+        }
+        void Luego(Action a) { if (!IsDisposed && IsHandleCreated) BeginInvoke(a); }
+        static string Corto(string t) => t.Length > 22 ? t.Substring(0, 21).TrimEnd() + "…" : t;
+
+        async Task NuevaVentana(Pestana p, CoreWebView2NewWindowRequestedEventArgs e)
+        {
+            var u = Ajustes.Dir(string.IsNullOrEmpty(e.Uri) ? "about:blank" : e.Uri);
+            if (!aj.Permitida(u)) { e.Handled = true; Luego(() => Bloquear(p, e.Uri)); return; }
+            // Desde Reporte JAT, “Abrir LAAR” va a la pestaña LAAR en vez de amontonar ventanas.
+            var fija = p.Reporte ? pestanas.FirstOrDefault(q => q.Fija && !q.Reporte && q.Inicio != "" && Ajustes.Dir(q.Inicio).Host == u.Host) : null;
+            if (fija != null) { e.Handled = true; var url = e.Uri; Luego(async () => await Seguro(() => Ir(fija, url))); return; }
+            var d = e.GetDeferral();
+            try
+            {
+                // El puente que pasa los datos de la guía trabaja escondido y se cierra solo.
+                bool puente = aj.EsReporte(u) && u.Fragment == "#guia" && Ajustes.EsTransporte(p.Dir);
+                var n = new Pestana { Nombre = "Ventana", Oculta = puente, Vuelta = p };
+                Agregar(n);
+                if (!puente) Mostrar(n);
+                await Preparar(n);
+                e.NewWindow = n.Web; e.Handled = true;
+                if (puente) { var t = new Timer { Interval = 30000, Enabled = true }; t.Tick += (o, x) => { t.Dispose(); Cerrar(n); }; }
+            }
+            catch (Exception x) { Programa.Anotar(x); e.Handled = true; }
+            finally { d.Complete(); }
+        }
+
+        // ------------------------------------------------------------ mensajes
+        void Poner(Pestana p, Mensaje m)
+        {
+            Quitar(p); p.Mensaje = m; p.Caja.Controls.Add(m); m.BringToFront();
+            if (p.Vista != null) p.Vista.Visible = false;
+            Pintar();
+        }
+        void Quitar(Pestana p)
+        {
+            if (p.Mensaje == null) return;
+            var m = p.Mensaje; p.Mensaje = null; if (p.Vista != null) p.Vista.Visible = true;
+            Luego(() => m.Dispose());
+        }
+        static Button Oro(string t, Action a) => Estilo.Boton(t, Estilo.Dorado, Estilo.Azul, 15, a);
+        static Button Gris(string t, Action a) => Estilo.Boton(t, Estilo.Claro, Color.Black, 15, a);
+
+        void Bloquear(Pestana p, string url)
+        {
+            if (p.Caja.IsDisposed) return;
+            var u = Ajustes.Dir(url); bool web = u != null && (u.Scheme == "http" || u.Scheme == "https");
+            var b = new List<Button> { Oro("Volver", () => { bool vacia = p.Dir == null || p.Dir.Scheme == "about"; Quitar(p); if (!p.Fija && vacia) Cerrar(p); else if (vacia) Recargar(p); }) };
+            if (web) b.Add(Gris("Abrir en mi navegador de siempre", () => { Afuera(u); bool vacia = p.Dir == null || p.Dir.Scheme == "about"; Quitar(p); if (!p.Fija && vacia) Cerrar(p); }));
+            if (web && aj.Principal) b.Add(Gris("Permitir esta página", () => { Quitar(p); AgregarPagina(u.Host, u.GetLeftPart(UriPartial.Authority) + "/", url); }));
+            Poner(p, new Mensaje("Esta página no es de Reporte JAT", (web ? u.Host : "Esa dirección") + "\n\nEl Navegador JAT solo abre las páginas del trabajo.", b.ToArray()));
+        }
+        static void Afuera(Uri u) { if (u != null && (u.Scheme == "http" || u.Scheme == "https")) Process.Start(new ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true }); }
+
+        void SinConexion(Pestana p)
+        {
+            if (p.Caja.IsDisposed) return;
+            if (p.Reporte) { Apagado(); return; }
+            Poner(p, new Mensaje("No se pudo abrir " + p.Nombre, "Revisa el internet. Si las demás páginas sí abren, puede que esta esté fuera de servicio.", Oro("Intentar otra vez", () => Recargar(p))));
+        }
+        void Caida(Pestana p, CoreWebView2ProcessFailedKind k)
+        {
+            if (p.Caja.IsDisposed || k != CoreWebView2ProcessFailedKind.BrowserProcessExited && k != CoreWebView2ProcessFailedKind.RenderProcessExited && k != CoreWebView2ProcessFailedKind.RenderProcessUnresponsive) return;
+            if (k == CoreWebView2ProcessFailedKind.BrowserProcessExited) Poner(p, new Mensaje("El navegador se detuvo", "Lo guardado en Reporte JAT está a salvo.", Oro("Abrir de nuevo", () => { Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--espera") { UseShellExecute = false }); Environment.Exit(0); })));
+            else Poner(p, new Mensaje(p.Nombre + " se detuvo", "Lo guardado en Reporte JAT está a salvo.", Oro("Abrir de nuevo", () => Recargar(p))));
+        }
+        void Recargar(Pestana p)
+        {
+            if (p?.Web == null) return;
+            if (p.Reporte) { var t = Seguro(AbrirReporte); return; }
+            bool vacia = p.Fija && (p.Dir == null || p.Dir.Scheme == "about" || p.Mensaje != null && !aj.Permitida(p.Dir));
+            Quitar(p); if (vacia) p.Web.Navigate(p.Inicio); else p.Web.Reload();
+        }
+
+        // ------------------------------------------- Reporte JAT: espera y enciende
+        async Task<bool> Contesta()
+        {
+            var u = Ajustes.Dir(aj.reporte);
+            using (var c = new TcpClient())
+            {
+                var t = c.ConnectAsync(u.Host, u.Port);
+                if (await Task.WhenAny(t, Task.Delay(1500)) != t) { var _ = t.ContinueWith(x => x.Exception); return false; }
+                try { await t; return true; } catch (SocketException) { return false; }
+            }
+        }
+        async Task AbrirReporte()
+        {
+            if (await Contesta())
+            {
+                reloj.Stop(); Quitar(reporte);
+                if (aj.EsReporte(reporte.Dir)) reporte.Web.Reload(); else reporte.Web.Navigate(aj.reporte);
+                return;
+            }
+            if (aj.Principal && File.Exists(ExeReporte) && !encendi)
+            {
+                encendi = true; Process.Start(new ProcessStartInfo(ExeReporte, "--oculto") { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(ExeReporte) });
+                Poner(reporte, new Mensaje("Encendiendo Reporte JAT…", "Espera unos segundos.")); reloj.Start(); return;
+            }
+            Apagado();
+        }
+        void Apagado()
+        {
+            var b = new List<Button>();
+            if (aj.Principal && File.Exists(ExeReporte)) b.Add(Oro("Encender Reporte JAT", async () => { encendi = false; await Seguro(AbrirReporte); }));
+            b.Add(Gris("Cambiar la dirección", CambiarDireccion));
+            Poner(reporte, new Mensaje("Reporte JAT está apagado", aj.Principal && File.Exists(ExeReporte) ? "Enciéndelo y se abre solo." : "Lo busqué en " + aj.reporte + "\n\nRevisa que esté encendido en la computadora principal. Cuando conteste, se abre solo.\nSi esa no es su dirección, cámbiala: está en la ventana de Reporte JAT de esa computadora.", b.ToArray()));
+            reloj.Start();
+        }
+        async Task Esperar()
+        {
+            if (probando || reporte.Web == null) return;
+            probando = true;
+            try { if (reporte.Mensaje == null) reloj.Stop(); else if (await Contesta()) { encendi = false; await AbrirReporte(); } }
+            finally { probando = false; }
+        }
+
+        // --------------------------------------------------- los dos botones JAT
+        async Task BotonJat()
+        {
+            var p = actual; if (p?.Web == null) return;
+            if (reporte.Web == null || reporte.Mensaje != null || await reporte.Web.ExecuteScriptAsync("typeof jatRegistrar==='function'") != "true")
+            { MessageBox.Show(this, "Primero abre Reporte JAT en su pestaña y vuelve a intentar.", "Navegador JAT"); return; }
+            jat.Enabled = false;
+            try
+            {
+                bool factura = Ajustes.EsOneView(p.Dir);
+                var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                var codigo = js.Deserialize<string>(await reporte.Web.ExecuteScriptAsync(factura ? "favorito().slice(11)" : "decodeURIComponent(favoritoGuia().slice(11))"));
+                if (!factura) { await p.Web.ExecuteScriptAsync(codigo); return; }
+                var filas = await p.Web.ExecuteScriptAsync("(function(){var R=null;window.__jatNav=function(f){R=f;};try{" + codigo + ";}finally{delete window.__jatNav;}return R;})()");
+                if (!filas.StartsWith("[")) return;                              // no había facturas: la página ya lo dijo
+                Mostrar(reporte);
+                await reporte.Web.ExecuteScriptAsync("void jatRegistrar(" + filas + ")");
+            }
+            finally { jat.Enabled = true; }
+        }
+
+        void Zoom(int d)
+        {
+            if (actual?.Vista == null) return;
+            int z = Math.Max(50, Math.Min(250, (int)Math.Round(actual.Vista.ZoomFactor * 10) * 10 + d)); actual.Vista.ZoomFactor = z / 100.0;
+            if (actual.Fija) { aj.zoom[actual.Nombre] = z; aj.Guardar(); }
+        }
+
+        void Pintar()
+        {
+            if (IsDisposed) return;
+            foreach (var p in pestanas)
+            {
+                bool si = p == actual; p.Boton.BackColor = si ? Estilo.Dorado : Estilo.Azul2; p.Boton.ForeColor = si ? Estilo.Azul : Color.White;
+                if (p.Boton.Tag is Button x) { x.BackColor = p.Boton.BackColor; x.ForeColor = p.Boton.ForeColor; }
+            }
+            var u = actual?.Dir; bool hay = actual?.Web != null && actual.Mensaje == null;
+            atras.Enabled = hay && actual.Web.CanGoBack; adelante.Enabled = hay && actual.Web.CanGoForward; imprimir.Enabled = menos.Enabled = mas.Enabled = hay; recargar.Enabled = actual?.Web != null;
+            direccion.Text = !hay || u == null || u.Scheme == "about" ? "" : "  " + u.Host;
+            firma.Visible = !(hay && actual.Reporte);                            // Reporte JAT ya muestra la firma
+            bool f = hay && Ajustes.EsOneView(u), g = hay && Ajustes.EsTransporte(u);
+            jat.Text = f ? "JAT Facturas: pasar al Reporte" : "JAT Guía: llenar la guía"; jat.Visible = f || g;
+            direccion.Visible = !(f || g) || ClientSize.Width > 1150 * DeviceDpi / 96;          // en pantalla chica gana el botón
+        }
+
+        // ------------------------------------------------------------- ajustes
+        void AbrirMenu()
+        {
+            var m = new ContextMenuStrip { Font = Estilo.Letra(13, false), ShowImageMargin = false };
+            void Op(string t, Action a) => m.Items.Add(t, null, (s, e) => a());
+            Op("Páginas permitidas", VerPaginas); Op("Enlace del Excel en línea", () => { var p = pestanas.First(q => q.Excel); if (PedirExcel(p)) { var t = Seguro(() => Ir(p, p.Inicio)); } });
+            Op("Dirección de Reporte JAT", CambiarDireccion);
+            if (actual?.Dir != null && actual.Dir.Scheme.StartsWith("http")) Op("Abrir esta página en mi navegador de siempre", () => Afuera(actual.Dir));
+            Op("Cerrar mis sesiones de las páginas", async () => { if (MessageBox.Show(this, "Tendrás que volver a entrar a OneView, LAAR y Servientrega, y se olvidan las claves guardadas en este navegador.\n\n¿Continuar?", "Navegador JAT", MessageBoxButtons.OKCancel) == DialogResult.OK) await Seguro(async () => { await reporte.Web.Profile.ClearBrowsingDataAsync(); foreach (var p in pestanas.Where(q => q.Web != null).ToList()) Recargar(p); }); });
+            m.Show(menu, new Point(0, menu.Height));
+        }
+
+        bool PedirExcel(Pestana p)
+        {
+            var r = Pregunta.Hacer(this, "Excel en línea", "Pega el enlace que compartes con los compañeros de ventas. Solo se pide una vez.", "Guardar", ("Enlace", p.Inicio));
+            if (r == null) return false;
+            var url = Ajustes.ArreglarPagina(r[0]);
+            if (url == null || !Ajustes.EsMicrosoft(Ajustes.Dir(url))) { MessageBox.Show(this, "Ese no parece un enlace de OneDrive o Excel. Cópialo otra vez desde Compartir.", "Navegador JAT"); return false; }
+            p.Inicio = aj.excel = url; aj.Guardar(); return true;
+        }
+        void CambiarDireccion()
+        {
+            var r = Pregunta.Hacer(this, "Dirección de Reporte JAT", "Está en la ventana de Reporte JAT de la computadora principal. Ejemplo: 192.168.1.20:8770\nEn la computadora principal es 127.0.0.1", "Guardar", ("Dirección", aj.reporte));
+            if (r == null) return;
+            var d = Ajustes.ArreglarReporte(r[0]);
+            if (d == null) { MessageBox.Show(this, "Esa dirección no está completa.", "Navegador JAT"); return; }
+            aj.reporte = reporte.Inicio = d; aj.Guardar(); Mostrar(reporte); var t = Seguro(AbrirReporte);
+        }
+        void AgregarPagina(string nombre, string url, string abrir = null)
+        {
+            var r = Pregunta.Hacer(this, "Agregar una página", "Tendrá su propio botón arriba.", "Agregar", ("Nombre", nombre), ("Dirección", url));
+            if (r == null) return;
+            var d = Ajustes.ArreglarPagina(r[1]); var n = Corto(r[0]);
+            if (d == null || n == "") { MessageBox.Show(this, "Falta el nombre o la dirección no está completa.", "Navegador JAT"); return; }
+            if (pestanas.Any(q => q.Fija && string.Equals(q.Nombre, n, StringComparison.CurrentCultureIgnoreCase))) { MessageBox.Show(this, "Ya hay una página con ese nombre.", "Navegador JAT"); return; }
+            aj.extras.Add(new Pagina { nombre = n, url = d }); aj.Guardar();
+            var p = new Pestana { Nombre = n, Inicio = d, Fija = true }; Agregar(p); var t = Seguro(() => Ir(p, abrir ?? d));
+        }
+        void VerPaginas()
+        {
+            using (var f = new Form { Text = "Navegador JAT", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, StartPosition = FormStartPosition.CenterParent, BackColor = Color.White, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(22), ShowInTaskbar = false })
+            {
+                var t = new TableLayoutPanel { AutoSize = true, ColumnCount = 2 }; f.Controls.Add(t);
+                void Fila(Control a, Control b = null) { int n = t.RowCount++; a.Margin = new Padding(3, 5, 18, 5); t.Controls.Add(a, 0, n); if (b != null) t.Controls.Add(b, 1, n); else t.SetColumnSpan(a, 2); }
+                Label L(string x, float z, bool n) => new Label { Text = x, Font = Estilo.Letra(z, n), AutoSize = true, MaximumSize = new Size(640 * DeviceDpi / 96, 0), UseMnemonic = false };
+                Fila(L("Páginas permitidas", 19, true)); Fila(L("Siempre: Reporte JAT, OneView, LAAR, Servientrega y el Excel en línea de Microsoft.", 13, false));
+                Action despues = null;
+                if (aj.Principal)
+                {
+                    foreach (var x in aj.extras.ToList()) Fila(L(x.nombre + "\n" + x.url, 13, true), Gris("Quitar", () => { despues = () => QuitarPagina(x); f.Close(); }));
+                    Fila(Oro("Agregar una página", () => { despues = () => AgregarPagina("", ""); f.Close(); }), Gris("Cerrar", f.Close));
+                }
+                else { Fila(L("Las demás se agregan solo en la computadora principal.", 13, false)); Fila(Gris("Cerrar", f.Close)); }
+                f.ShowDialog(this); despues?.Invoke();
+            }
+        }
+        void QuitarPagina(Pagina x)
+        {
+            aj.extras.Remove(x); aj.Guardar();
+            var p = pestanas.FirstOrDefault(q => q.Fija && q.Nombre == x.nombre && q.Inicio == x.url); if (p != null) Cerrar(p);
+        }
+    }
+}

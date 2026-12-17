@@ -1,7 +1,8 @@
-Guías de Servientrega, egresos y ventas online.
+Navegador JAT: un navegador solo para el trabajo.
 
-- El favorito JAT Guía ahora sirve para LAAR y Servientrega. Arrástralo de nuevo y borra el anterior.
-- En Servientrega te ayuda a buscar o crear al destinatario y llena el envío. Tú revisas y tocas Guardar.
-- El número se guarda solo en el programa.
-- Para egresos: Ventas online, Crear guía de egreso u otro.
-- Botón para copiar el nombre del PDF.
+- Pestañas fijas: Reporte JAT, OneView, LAAR, Servientrega y Excel en línea.
+- JAT Facturas y JAT Guía ahora son botones amarillos. Ya no hay que arrastrar favoritos.
+- No abre otras páginas, salvo las que tú permitas.
+- Se abre solo con Reporte JAT. Si prefieres, sigue el botón para tu navegador de siempre.
+
+Descarga ReporteJAT.exe: el navegador ya viene adentro.

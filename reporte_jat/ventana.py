@@ -1,5 +1,5 @@
 """Ventana pequeña que muestra que el programa está encendido."""
-import http.client, json, sys, threading, traceback, webbrowser
+import http.client, json, subprocess, sys, threading, traceback, webbrowser
 
 from . import sistema
 from .servidor import App, crear
@@ -19,12 +19,36 @@ def ya_encendido():
         return None
 
 
+def abrir(direccion, esperar=False):
+    """Abre el Navegador JAT. Si no está o falla al empezar, abre el navegador de siempre."""
+    try:
+        exe = sistema.navegador()
+        p = exe and subprocess.Popen([exe], env=sistema.entorno_limpio())
+    except Exception:
+        sistema.anotar_error(traceback.format_exc())
+        p = None
+    if not p:
+        return webbrowser.open(direccion)
+
+    def cuidar():
+        try:
+            if p.wait(timeout=12):
+                sistema.anotar_error(f"El Navegador JAT se cerró con {p.returncode}")
+                webbrowser.open(direccion)
+        except subprocess.TimeoutExpired:
+            pass                                 # sigue abierto: todo bien
+    if esperar:
+        cuidar()
+    else:
+        threading.Thread(target=cuidar, daemon=True).start()
+
+
 def principal():
     direccion = f"http://127.0.0.1:{sistema.PUERTO}/"
     oculto = "--oculto" in sys.argv
     otra = ya_encendido()
     if otra and sistema._v(otra) >= sistema._v(sistema.VERSION):
-        webbrowser.open(direccion)
+        abrir(direccion, esperar=True)
         return
     import tkinter as tk
     from tkinter import messagebox
@@ -55,7 +79,9 @@ def principal():
     tk.Label(c, text="● Encendido", bg="white", fg=VERDE, font=(f, 18, "bold")).pack(anchor="w")
     tk.Label(c, text="Déjalo abierto mientras tú o tus compañeros lo usen.", bg="white", fg="black", font=(f, 13)).pack(anchor="w", pady=(0, 14))
     tk.Button(c, text="Abrir el reporte", bg=DORADO, fg=AZUL, font=(f, 17, "bold"), relief="flat", padx=20, pady=8,
-              cursor="hand2", command=lambda: webbrowser.open(direccion)).pack(fill="x")
+              cursor="hand2", command=lambda: abrir(direccion)).pack(fill="x")
+    tk.Button(c, text="Abrir en mi navegador de siempre", bg="#EEF2F7", fg="black", font=(f, 13), relief="flat", pady=4,
+              cursor="hand2", command=lambda: webbrowser.open(direccion)).pack(fill="x", pady=(8, 0))
     tk.Label(c, text="Tus compañeros entran desde su navegador a:", bg="white", fg="black", font=(f, 13)).pack(anchor="w", pady=(18, 0))
     dirs = tk.Entry(c, font=(f, 17, "bold"), fg=AZUL, relief="solid", bd=1, justify="center")
     dirs.insert(0, sistema.mi_direccion()); dirs.configure(state="readonly", readonlybackground="white"); dirs.pack(fill="x", ipady=6)
@@ -110,5 +136,5 @@ def principal():
     if oculto:
         v.iconify()
     else:
-        webbrowser.open(direccion)
+        abrir(direccion)
     v.mainloop()

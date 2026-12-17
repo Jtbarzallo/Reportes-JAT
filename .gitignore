@@ -4,8 +4,13 @@ build/
 dist/
 *.spec
 icono.ico
+navegador/bin/
+navegador/obj/
 # nunca subir datos de clientes
 *.xlsx
 *.db
 *.db-*
 *.log
+salida_nav/
+nav/
+pruebas.txt

@@ -1,7 +1,7 @@
 """Cosas de Windows: carpetas, abrir con Windows, dirección en la red y actualizaciones."""
 import json, os, re, socket, subprocess, sys, tempfile, time, urllib.request
 
-NOMBRE, VERSION, REPO = "Reporte JAT", "1.7.0", "Jtbarzallo/Reportes-JAT"
+NOMBRE, VERSION, REPO = "Reporte JAT", "1.8.0", "Jtbarzallo/Reportes-JAT"
 PUERTO = int(os.environ.get("REPORTE_JAT_PUERTO", 8770))
 WIN = sys.platform == "win32"
 EMPACADO = getattr(sys, "frozen", False)
@@ -149,6 +149,43 @@ def instalarse():
         poner_con_windows(True, fijo)
     subprocess.Popen([fijo, *sys.argv[1:]], env=entorno_limpio(), cwd=os.path.dirname(fijo))
     return True
+
+
+def navegador():
+    """Deja el Navegador JAT junto al programa, con su icono, y devuelve dónde quedó. None si no se puede usar."""
+    if not (WIN and EMPACADO):
+        return None
+    import filecmp, shutil
+    traido = os.path.join(sys._MEIPASS, "NavegadorJAT.exe")
+    fijo = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Programs", "ReporteJAT", "NavegadorJAT.exe")
+    if os.path.exists(traido) and not (os.path.exists(fijo) and filecmp.cmp(traido, fijo, shallow=False)):
+        try:
+            os.makedirs(os.path.dirname(fijo), exist_ok=True)
+            shutil.copyfile(traido, fijo + ".tmp")
+            if os.path.exists(fijo):            # puede estar abierto: Windows deja cambiarle el nombre, no borrarlo
+                os.replace(fijo, f"{fijo}.{int(time.time())}.viejo")
+            os.replace(fijo + ".tmp", fijo)
+        except OSError as e:
+            anotar_error(f"navegador: {e!r}")
+    for x in os.listdir(os.path.dirname(fijo)) if os.path.isdir(os.path.dirname(fijo)) else ():
+        if x.startswith("NavegadorJAT.exe.") and x.endswith(".viejo"):
+            try:
+                os.remove(os.path.join(os.path.dirname(fijo), x))
+            except OSError:
+                pass                             # sigue abierto: se borra la próxima vez
+    if not os.path.exists(fijo):
+        return None
+    marca = os.path.join(carpeta_datos(), "icono_navegador")
+    if not os.path.exists(marca):                # una sola vez: si la persona lo borra, no vuelve
+        for c in (_carpeta_windows("Desktop", os.path.expanduser(r"~\Desktop")), _carpeta_windows("Programs", os.path.join(os.environ.get("APPDATA", ""), r"Microsoft\Windows\Start Menu\Programs"))):
+            try:
+                if os.path.isdir(c):
+                    acceso_directo(os.path.join(c, "Navegador JAT.lnk"), fijo)
+            except OSError as e:
+                anotar_error(f"icono navegador: {e!r}")
+        os.makedirs(carpeta_datos(), exist_ok=True)
+        open(marca, "w").close()
+    return fijo
 
 
 _CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"

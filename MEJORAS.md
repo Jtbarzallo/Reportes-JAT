@@ -30,6 +30,21 @@ Lluvia de ideas (guías): escribirlas solas sin preguntar (descartado por ahora:
 - [x] Lista "Facturación" de OneView (ListaFacturas.do): trae el No. de identificación; completa el RUC de los clientes
 - [x] Facturas PDF (botón Ride): RUC, dirección de la factura y correo. La dirección de envío no se pisa
 
+## v1.8.0 (16 dic 2026): Navegador JAT (pedido de Jorge: "un navegador web que trabaje solo con Reportes JAT y su entorno")
+- [x] Navegador propio con pestañas fijas: Reporte JAT, OneView, LAAR, Servientrega, Excel en línea. Letra grande, A+ y A− por página
+- [x] JAT Facturas y JAT Guía son botones: ya no hay que arrastrar favoritos. Usan los mismos códigos que ya funcionaban
+- [x] Cualquier otra página se detiene (enlace, redirección o ventana) y ofrece abrirla en el navegador de siempre o permitirla (solo en la PC principal)
+- [x] Si Reporte JAT está apagado lo enciende; cuando contesta, se abre solo
+- [x] Si el navegador falla, Reporte JAT abre el de siempre; en su ventana hay un botón para usar cualquiera de los dos
+- [x] Ajustes con respaldo en Documentos › Reporte JAT
+- [ ] Confirmar con OneView, LAAR, Servientrega y el Excel en línea reales
+- [ ] Guardar el PDF de la guía directo en la carpeta de OneDrive, con su nombre
+- [ ] Traer las facturas solo, cada cierto tiempo: ahora es posible porque la sesión de OneView vive en este navegador
+- [ ] Compañeros: instalador con icono y actualización propia
+- [ ] Al actualizar con el navegador abierto, usar la versión nueva sin tener que cerrarlo
+
+Lluvia de ideas: extensión de Edge (descartada: hay que instalarla a mano y no limita las páginas); meter las páginas dentro de Reporte JAT (OneView y los transportes no siempre lo permiten y se pierde la sesión); Chromium propio (150 MB y habría que actualizarlo); el motor de Edge que ya trae Windows (elegido: liviano y Microsoft lo mantiene al día). Para que abra rápido, cada página se carga recién cuando se toca.
+
 ## v1.7.0 (16 dic 2026): Servientrega, egresos y ventas online
 - [x] El mismo favorito JAT Guía llena Servientrega: busca o crea al destinatario y llena el envío; nunca toca Guardar
 - [x] Si el destinatario puesto es otro, pregunta antes de llenar

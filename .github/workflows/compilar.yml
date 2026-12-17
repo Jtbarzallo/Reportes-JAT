@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt pyinstaller pillow
+      - run: pip install -r requirements.txt pyinstaller pillow websocket-client pywinauto cryptography
       - name: Pruebas duras (si una falla, no se publica)
         run: python pruebas/probar.py
       - name: Leer versión
@@ -26,10 +26,21 @@ jobs:
           python -c "from reporte_jat.sistema import VERSION as v; import sys; sys.exit(v != '$v')"
           if ($LASTEXITCODE -ne 0) { Write-Error "VERSION y sistema.py no coinciden"; exit 1 }
           "version=$v" >> $env:GITHUB_OUTPUT
+      - name: Armar NavegadorJAT.exe (un solo archivo)
+        shell: pwsh
+        run: |
+          python -c "from PIL import Image, ImageDraw as D; i=Image.new('RGBA',(256,256)); d=D.Draw(i); d.rounded_rectangle((0,0,255,255),48,'#0B2545'); d.ellipse((44,44,212,212),outline='#F2B705',width=20); d.polygon(((168,88),(142,142),(114,114)),fill='#F2B705'); d.polygon(((88,168),(142,142),(114,114)),fill='#16A34A'); i.save('navegador/icono.ico',sizes=[(16,16),(32,32),(48,48),(256,256)])"
+          dotnet build navegador -c Release -o salida_nav "-p:Version=${{ steps.ver.outputs.version }}" --nologo -v minimal
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          New-Item -ItemType Directory nav | Out-Null; Copy-Item salida_nav/NavegadorJAT.exe nav/       # solo el .exe: así se comprueba que no necesita nada al lado
+          $p = Start-Process nav/NavegadorJAT.exe -ArgumentList "--prueba" -Wait -PassThru; Get-Content pruebas.txt
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Pruebas duras del navegador (con páginas imitadas)
+        run: python pruebas/navegador.py nav/NavegadorJAT.exe
       - name: Armar ReporteJAT.exe
         run: |
           python -c "from PIL import Image, ImageDraw as D; i=Image.new('RGBA',(256,256)); d=D.Draw(i); d.rounded_rectangle((0,0,255,255),48,'#0B2545'); [d.rounded_rectangle((62,y,x,y+26),13,'#F2B705') for y,x in ((60,194),(115,194),(170,140))]; i.save('icono.ico',sizes=[(16,16),(32,32),(48,48),(256,256)])"
-          pyinstaller --noconfirm --onefile --windowed --name ReporteJAT --icon icono.ico --exclude-module PIL --add-data "reporte_jat/web;reporte_jat/web" ReporteJAT.pyw
+          pyinstaller --noconfirm --onefile --windowed --name ReporteJAT --icon icono.ico --exclude-module PIL --add-data "reporte_jat/web;reporte_jat/web" --add-data "nav/NavegadorJAT.exe;." ReporteJAT.pyw
       - name: Prueba de arranque (abre el .exe, responde y no deja abrir dos)
         shell: pwsh
         run: |
@@ -50,6 +61,12 @@ jobs:
             if ($sh.CreateShortcut($l).TargetPath -ne $fijo) { Write-Error "El icono apunta mal: $($sh.CreateShortcut($l).TargetPath)"; exit 1 }
           }
           Write-Host "Icono OK"
+          $nav = "$env:LOCALAPPDATA\Programs\ReporteJAT\NavegadorJAT.exe"
+          Start-Sleep 3
+          if (-not (Get-Process NavegadorJAT -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $nav })) { Write-Error "Reporte JAT no abrió el Navegador JAT"; exit 1 }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath("Desktop")) "Navegador JAT.lnk"))) { Write-Error "Falta el icono del navegador"; exit 1 }
+          Get-Process NavegadorJAT | Stop-Process
+          Write-Host "Navegador OK"
           if (Test-Path "$env:LOCALAPPDATA\ReporteJAT\errores.log") { Get-Content "$env:LOCALAPPDATA\ReporteJAT\errores.log"; Write-Error "Anotó errores"; exit 1 }
           Get-Process ReporteJAT | Stop-Process
           Start-Sleep 2
@@ -58,6 +75,13 @@ jobs:
           foreach ($i in 1..40) { Start-Sleep 1; try { Invoke-RestMethod http://127.0.0.1:8770/api/yo -Headers @{"X-JAT"="1"} | Out-Null; $ok = $true; break } catch {} }
           if (-not $ok) { Write-Error "No abrió desde el icono"; exit 1 }
           Get-Process ReporteJAT | Stop-Process
+          Get-Process NavegadorJAT -ErrorAction SilentlyContinue | Stop-Process
+          Start-Sleep 2
+          Start-Process $nav                    # abierto solo: él mismo enciende Reporte JAT
+          $ok = $false
+          foreach ($i in 1..40) { Start-Sleep 1; try { Invoke-RestMethod http://127.0.0.1:8770/api/yo -Headers @{"X-JAT"="1"} | Out-Null; $ok = $true; break } catch {} }
+          if (-not $ok) { Write-Error "El navegador no encendió Reporte JAT"; exit 1 }
+          Get-Process ReporteJAT, NavegadorJAT -ErrorAction SilentlyContinue | Stop-Process
           Write-Host "OK"
       - name: Imagen de la ventana en Windows (sin datos)
         continue-on-error: true
@@ -65,16 +89,15 @@ jobs:
         run: |
           Start-Process dist/ReporteJAT.exe
           Start-Sleep 12
-          Get-Process msedge, chrome -ErrorAction SilentlyContinue | Stop-Process -Force
-          Start-Sleep 3
           python -c "from PIL import ImageGrab; import io,base64; b=io.BytesIO(); ImageGrab.grab().convert('RGB').save(b,'JPEG',quality=70); t=base64.b64encode(b.getvalue()).decode(); [print('IMG:'+t[i:i+2000]) for i in range(0,len(t),2000)]"
-          Get-Process ReporteJAT | Stop-Process
+          Get-Process ReporteJAT, NavegadorJAT -ErrorAction SilentlyContinue | Stop-Process
       - name: Publicar versión
+        if: github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $v = "${{ steps.ver.outputs.version }}"
           gh release view "v$v" 2>$null
-          if ($LASTEXITCODE -eq 0) { gh release upload "v$v" dist/ReporteJAT.exe --clobber }
-          else { gh release create "v$v" dist/ReporteJAT.exe --title "Reporte JAT v$v" --notes-file NOTAS.md }
+          if ($LASTEXITCODE -eq 0) { gh release upload "v$v" dist/ReporteJAT.exe nav/NavegadorJAT.exe --clobber }
+          else { gh release create "v$v" dist/ReporteJAT.exe nav/NavegadorJAT.exe --title "Reporte JAT v$v" --notes-file NOTAS.md }

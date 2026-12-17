@@ -30,6 +30,17 @@ Lluvia de ideas (guías): escribirlas solas sin preguntar (descartado por ahora:
 - [x] Lista "Facturación" de OneView (ListaFacturas.do): trae el No. de identificación; completa el RUC de los clientes
 - [x] Facturas PDF (botón Ride): RUC, dirección de la factura y correo. La dirección de envío no se pisa
 
+## v1.9.1 (17 dic 2026): Servientrega por cédula
+Pedido de Jorge: "para registrar clientes de Servientrega se hace con el número de cédula; no sirve poniendo la razón social y el nombre"
+- [x] Para Servientrega la cédula o RUC es obligatoria y se revisa que esté completa
+- [x] JAT Guía busca y registra por cédula, nunca por nombre. Botones: Buscar por cédula, Buscar por RUC, Registrar nuevo
+- [x] Si sale alguien con el mismo nombre y otra cédula, pregunta antes de llenar
+- [x] En Crear guía, la cédula encuentra también al cliente guardado con RUC o sin el cero inicial
+- [x] Copia de prueba de Servientrega que no encuentra por nombre: `pruebas/servientrega.py`
+- [ ] Confirmar con la página real de Servientrega
+
+Lluvia de ideas: probar solo cédula y RUC, una tras otra, sin tocar (descartado: la página se recarga y no se sabe si terminó de buscar); bloquear cédulas que no pasan el dígito verificador (por ahora no: podría frenar a un cliente verdadero); dejar el nombre como segunda opción (descartado: no sirve en la página).
+
 ## v1.9.0 (17 dic 2026): pedidos de WhatsApp
 Pedido de Jorge: "también debe tener WhatsApp, para que identifique qué facturas van a tal dirección, cuántos bultos, solo factura, etc."
 - [x] Pestaña WhatsApp en el Navegador JAT y botón amarillo JAT WhatsApp: lee el chat abierto (lo marcado, o los últimos mensajes)

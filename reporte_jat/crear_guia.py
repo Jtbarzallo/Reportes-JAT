@@ -37,8 +37,18 @@ def telefonos(t):
 
 
 def ruc_completo(t):
-    n = re.sub(r"\D", "", str(t or ""))
+    p = re.sub(r"[\s.-]", "", str(t or "")).upper()
+    n = re.sub(r"\D", "", p)
+    if len(n) not in (10, 13) and re.fullmatch(r"(?=.*[A-Z])(?=.*\d)[A-Z0-9]{5,15}", p):          # pasaporte; "C.I. 0102030405" es cédula
+        return p
     return n.zfill(13) if len(n) == 12 else n.zfill(10) if len(n) == 9 else n if len(n) in (10, 13) else ""
+
+
+def identificaciones(n):
+    """Con qué números puede estar registrado en Servientrega: la cédula primero y su RUC después. Una empresa solo tiene RUC."""
+    if re.fullmatch(r"\d{2}[0-5]\d{7}(001)?", n or ""):
+        return [n[:10], n[:10] + "001"]
+    return [n] if n else []
 
 
 def _cliente(c, direccion="", ciudad=""):
@@ -81,6 +91,7 @@ def datos(base, id, tabla="despachos"):
     c = dict(filas[0]) if filas else {}
     for campo in ("ruc", "telefono", "correo"):
         c[campo] = r["extra"].get(campo) or next((x[campo] for x in filas if x[campo]), None)
+    c["ruc"] = next((n for n in map(ruc_completo, [r["extra"].get("ruc"), *(x["ruc"] for x in filas)]) if n), None)
     d = _cliente(c | {"razon": r["cliente"]}, r["direccion"], r["ciudad"])
     m = re.match(r"\s*(\d+)", str(r["bultos"] or ""))
     return d | {"id": id, "tabla": tabla, "documento": r["documento"], "peso": r["peso"], "bultos": int(m[1]) if m and 0 < int(m[1]) < 1000 else None, "guia": r["guia"],
@@ -108,7 +119,8 @@ def nombre_pdf(documento, cliente):
 
 
 def buscar_clientes(base, texto):
-    p = reglas.busca(texto).split()
+    # la cédula encuentra también al que está con RUC, o sin el cero inicial como lo deja Excel
+    p = [(t[:10].removeprefix("0") if re.fullmatch(r"\d{10}|\d{13}", t) else t) for t in reglas.busca(texto).split()]
     if not p or len("".join(p)) < 3:
         return []
     f = base.q("SELECT * FROM clientes WHERE razon IS NOT NULL AND " + " AND ".join("instr(busca,?)>0" for _ in p) + " ORDER BY direccion IS NULL, razon LIMIT 8", *p)
@@ -139,6 +151,13 @@ def preparar(base, quien, d):
     falta = [t for k, t in EXIGE.items() if not x[k] and not (servi and k in ("secundaria", "telefono"))]
     if falta:
         raise Invalido("Falta llenar: " + ", ".join(falta))
+    if servi:
+        if not x["ruc"]:
+            raise Invalido("Falta la cédula o RUC. Servientrega registra y busca a los clientes con ese número, no con el nombre")
+        n = ruc_completo(x["ruc"])
+        if not n:
+            raise Invalido("Revisa la cédula o RUC: la cédula tiene 10 números y el RUC 13")
+        x["ruc"] = n
     valor = reglas.numero(d.get("valor"))
     if servi and not (valor and valor > 0):
         raise Invalido("Falta el valor de la mercancía")
@@ -173,11 +192,11 @@ def preparar(base, quien, d):
                 if not c["direccion"]:
                     nuevo |= {"direccion": entera, "ciudad": x["ciudad"]}
                 for campo, v in nuevo.items():
-                    if v and not c[campo]:
+                    if v and (not c[campo] or campo == "ruc" and ruc_completo(v) and not ruc_completo(c[campo])):
                         base.cambiar(quien, "clientes", c["id"], campo, v)
     razon, nombres, apellidos = partir_nombre(x["nombre"])
     return x | {"id": id, "tabla": tabla, "documento": doc, "cliente": r["cliente"], "peso": f"{peso:.2f}", "bultos": int(b), "transporte": tr, "servicio": "CARGA", "producto": "MERCANCIA INDUSTRIAL",
-                "valor": str(math.ceil(valor)) if valor else "", "razon": razon, "nombres": nombres, "apellidos": apellidos, "direccion": " ".join((entera + " " + x["referencia"]).split()), "tel1": tels[0], "tel2": tels[1] if len(tels) > 1 else ""}
+                "valor": str(math.ceil(valor)) if valor else "", "ids": identificaciones(x["ruc"]), "razon": razon, "nombres": nombres, "apellidos": apellidos, "direccion": " ".join((entera + " " + x["referencia"]).split()), "tel1": tels[0], "tel2": tels[1] if len(tels) > 1 else ""}
 
 
 def creada(base, quien, pendientes, guia, destino="", documento=""):

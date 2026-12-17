@@ -385,6 +385,7 @@ const fichaGuia = hacer(async (id, tabla = "despachos") => {
   const marcar = () => Object.keys(falta).forEach(k => i[k]?.classList.toggle("falta", !i[k].value.trim()));
   let actual = ""; const cajaTam = h("div", {});
   const tr = h("div", {id: "guia-tr", style: "font-size:1.3rem;font-weight:700;border-radius:8px;padding:10px 14px;margin:12px 0"}), pie = h("div", {});
+  const cedula = h("div.aviso-caja", {hidden: true, style: "margin-bottom:10px"}, "Servientrega registra y busca al cliente por su cédula o RUC. Revisa que esté bien.");
   const cual = h("select.campo", {"aria-label": "Transporte", onchange: () => medir()}, [["", "Según el peso"], ["LAAR COURIER", "LAAR"], ["SERVIENTREGA", "Servientrega"]].map(([v, t]) => h("option", {value: v, selected: v === d.transporte}, t)));
   const peso = () => parseFloat(i.peso.value.replace(",", "."));
   function medir() {
@@ -392,6 +393,8 @@ const fichaGuia = hacer(async (id, tabla = "despachos") => {
     tr.textContent = !t ? "Escribe el peso para saber el transporte" : (t === "SERVIENTREGA" ? "Va por SERVIENTREGA" : "Va por LAAR") + (cual.value ? "" : d.laar_siempre ? " (siempre para este cliente)" : p > LIMITE ? " (más de 10.4 kg)" : " (hasta 10.4 kg)");
     tr.style.cssText += t === "SERVIENTREGA" ? ";background:#00803C;color:#fff" : t ? ";background:#FFD400;color:#000" : ";background:#EEF2F7;color:#000";
     const s = t === "SERVIENTREGA"; actual = t; cajaTam.hidden = s; i.valor.parentNode.hidden = !s;
+    if (s) falta.ruc = 1; else delete falta.ruc;          // Servientrega solo sirve con cédula o RUC
+    i.ruc?.classList.toggle("falta", s && !i.ruc.value.trim()); cedula.hidden = !s;
     for (const k of ["secundaria", "telefono"]) { if (s) delete falta[k]; else falta[k] = 1; i[k]?.classList.toggle("falta", !s && !i[k].value.trim()); }
     llenar(pie, h("button.b.oro", {style: "font-size:1.2rem;padding:14px 24px"}, "Crear guía en " + (s ? "Servientrega" : "LAAR")));
   }
@@ -399,7 +402,7 @@ const fichaGuia = hacer(async (id, tabla = "despachos") => {
   const radios = ["Grande", "Mediano", "Pequeño", "Mixto"].map(t => h("label", {style: "display:inline-flex;gap:8px;align-items:center;font-size:1.1rem;font-weight:700;margin-right:20px"}, h("input", {type: "radio", name: "tam", value: t, style: "width:22px;height:22px", onchange: () => { tocado = true; }}), t));
   const tam = () => { if (!tocado && +i.bultos.value > 1) radios[3].firstChild.checked = true; else if (!tocado) radios[3].firstChild.checked = false; };
   const lista = h("div", {}), poner = c => { for (const k of ["nombre", "ruc", "ciudad", "calle", "numero", "secundaria", "referencia", "telefono", "celular", "correo"]) i[k].value = c[k] || ""; llenar(lista); marcar(); };
-  const otro = h("input.campo", {placeholder: "Otro destinatario: escribe nombre o cédula", "aria-label": "Buscar destinatario", style: "width:100%;margin-bottom:10px", autocomplete: "off", oninput: () => { clearTimeout(E.tg); E.tg = setTimeout(hacer(async () => {
+  const otro = h("input.campo", {placeholder: "Otro destinatario: escribe la cédula o el nombre", "aria-label": "Buscar destinatario", style: "width:100%;margin-bottom:10px", autocomplete: "off", oninput: () => { clearTimeout(E.tg); E.tg = setTimeout(hacer(async () => {
     const q = otro.value.trim(), f = q.length > 2 ? (await pedir("guia/clientes?" + new URLSearchParams({texto: q}))).filas : [];
     llenar(lista, f.map(c => h("div.lugar", {}, h("div", {}, h("b", {}, c.nombre), `\n${c.entera} · ${c.ciudad}`), h("button.b.chico", {type: "button", onclick: () => { otro.value = ""; poner(c); }}, "Usar")))); }), 200); }, onkeydown: e => { if (e.key === "Enter") e.preventDefault(); }});
   const mandar = hacer(async e => {
@@ -411,7 +414,7 @@ const fichaGuia = hacer(async (id, tabla = "despachos") => {
   abrir(cabeza(d.nombre || (id ? "SIN NOMBRE" : "Guía de egreso u otro"), "Crear guía" + (d.documento ? " · " + d.documento : "")), d.avisos.length > 0 && h("div.aviso-caja", {}, d.avisos.join("\n")), d.observaciones && h("div.aviso-caja", {}, d.observaciones),
     h("form", {onsubmit: mandar}, !d.documento && h("div.dos", {}, pone("documento", "Documento", {ancho: 1, placeholder: "EGR-001-001-101-000025097"})), h("div.dos", {}, pone("peso", "Peso total en kg", {inputMode: "decimal", style: "font-size:1.35rem;font-weight:700"}), pone("bultos", "Bultos", {inputMode: "numeric", style: "font-size:1.35rem;font-weight:700"})), tr,
       (cajaTam.append(h("h3", {}, "Tamaño"), h("div", {}, radios)), cajaTam), h("div.dos", {style: "margin-top:12px"}, pone("valor", "Valor de la mercancía ($)", {inputMode: "decimal"}), pone("contenido", "Contenido"), h("label", {}, "Transporte", cual)), h("div", {style: "margin:16px 0"}, pie),
-      h("h3", {}, "Destinatario"), otro, lista, h("div.dos", {}, pone("nombre", "Nombre", {ancho: 1}), pone("ruc", "Cédula o RUC"), pone("ciudad", "Ciudad"), pone("calle", "Calle principal", {maxLength: 100}), pone("numero", "Número de calle", {maxLength: 20}), pone("secundaria", "Calle secundaria", {maxLength: 100}), pone("referencia", "Referencia", {maxLength: 100}),
+      h("h3", {}, "Destinatario"), cedula, otro, lista, h("div.dos", {}, pone("nombre", "Nombre", {ancho: 1}), pone("ruc", "Cédula o RUC"), pone("ciudad", "Ciudad"), pone("calle", "Calle principal", {maxLength: 100}), pone("numero", "Número de calle", {maxLength: 20}), pone("secundaria", "Calle secundaria", {maxLength: 100}), pone("referencia", "Referencia", {maxLength: 100}),
         pone("telefono", "Teléfono"), pone("celular", "Celular"), pone("correo", "Correo"), pone("comentario", "Comentario", {maxLength: 100}))));
   marcar(); medir(); tam(); (i.documento || (i.peso.value ? i.bultos.value ? i.contenido : i.bultos : i.peso)).focus();
 });
@@ -420,7 +423,7 @@ function pasosGuia(id, tabla, nombre, transporte, pdf) {
   const s = transporte === "SERVIENTREGA", [web, dir] = PAGINA_GUIA[transporte], n = h("input.campo", {placeholder: s ? "740000001" : "LC50000001", "aria-label": "Número de guía", style: "flex:1"});
   abrir(cabeza(nombre, "Guía preparada"), h("div.aviso-caja.verde", {}, "El peso y los bultos ya están guardados."),
     h("h3", {}, "1. Abre " + web), h("button.b.oro", {onclick: () => window.open(dir, "_blank")}, "Abrir " + web),
-    h("h3", {}, EN_NAVEGADOR ? "2. Toca el botón amarillo JAT Guía, arriba" : "2. Toca el favorito JAT Guía"), h("div", {}, s ? "Primero te ayuda a buscar al destinatario. Cuando esté puesto, toca JAT Guía otra vez y llena el envío. Revisa y toca Guardar tú mismo." : "Se llenan las casillas. Revisa y toca GUIA tú mismo."),
+    h("h3", {}, EN_NAVEGADOR ? "2. Toca el botón amarillo JAT Guía, arriba" : "2. Toca el favorito JAT Guía"), h("div", {}, s ? "Primero busca al destinatario por su cédula. Si no está, te ayuda a registrarlo. Cuando esté puesto, toca JAT Guía otra vez y llena el envío. Revisa y toca Guardar tú mismo." : "Se llenan las casillas. Revisa y toca GUIA tú mismo."),
     h("h3", {}, "3. Cuando salga el número"), h("div", {}, "Toca Guardar en el Reporte, en la barra amarilla. Si no ves la barra, toca JAT Guía otra vez."),
     h("h3", {}, "4. Nombre para guardar el PDF"), h("div.lugar", {}, h("b", {}, pdf), h("button.b.chico", {onclick: () => copiarTexto(pdf)}, "Copiar nombre")),
     !EN_NAVEGADOR && h("div.aviso-caja", {style: "margin-top:22px"}, "Solo la primera vez: arrastra este botón a los favoritos del navegador donde haces las guías. Si ya tenías uno de antes, bórralo: este sirve para LAAR y Servientrega.", h("div", {style: "margin-top:10px"}, h("a.b.oro", {href: favoritoGuia(), onclick: e => { e.preventDefault(); avisar("Arrástralo a la barra de favoritos, no lo toques aquí"); }}, "JAT Guía"))),
@@ -436,13 +439,13 @@ function favoritoGuia() {
     var esp = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     var lim = function (t) { return (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim(); };
     var docs = function () { var s = []; (function ver(d) { s.push(d); d.querySelectorAll("iframe,frame").forEach(function (f) { try { if (f.contentDocument) { ver(f.contentDocument); } } catch (e) { } }); })(document); return s; };
-    var barra = function (t, mal, b, f, b2, f2) {
+    var barra = function (t, mal, b, f, b2, f2, b3, f3) {
       var v = document.getElementById("jat-barra"); if (v) { v.remove(); }
       v = document.createElement("div"); v.id = "jat-barra";
       v.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:2147483647;padding:14px 20px;font:700 20px Arial;white-space:pre-line;box-shadow:0 3px 14px #0008;color:" + (mal ? "#fff;background:#B3121D" : "#000;background:#FFD400");
       v.textContent = t;
       var bot = function (x, g) { var k = document.createElement("button"); k.type = "button"; k.textContent = x; k.style.cssText = "margin-left:18px;font:700 19px Arial;padding:9px 18px;background:#0B2545;color:#fff;border:0;border-radius:8px;cursor:pointer"; k.onclick = g; v.appendChild(k); };
-      if (b) { bot(b, f); } if (b2) { bot(b2, f2); } bot("Cerrar", function () { v.remove(); });
+      if (b) { bot(b, f); } if (b2) { bot(b2, f2); } if (b3) { bot(b3, f3); } bot("Cerrar", function () { v.remove(); });
       document.body.appendChild(v);
     };
     var puente = function (m) {
@@ -533,26 +536,35 @@ function favoritoGuia() {
       if (enGuia && x && s && s.documento && x !== s.visto) { await guardar({guia: x, documento: s.documento}); return; }
       var D = await puente({datos: 1}), mal = [];
       if (D.transporte !== "SERVIENTREGA") { barra("La guía preparada de " + D.nombre + " va por " + D.transporte + ", no por Servientrega.", 1); return; }
+      /* Servientrega registra y busca por cédula o RUC: con la razón social o el nombre no encuentra. */
+      var ids = D.ids && D.ids.length ? D.ids : D.ruc ? [D.ruc] : [];
+      if (!ids.length) { barra("Falta la cédula o RUC de " + D.nombre + ". Servientrega no lo encuentra por el nombre.\nVuelve a Reporte JAT, toca Crear guía, escribe la cédula y prepárala otra vez.", 1); return; }
+      var es = function (n) { return /^\d{10}$/.test(n) ? "cédula" : /^\d{13}$/.test(n) ? "RUC" : "pasaporte"; }, quien = D.razon + ", " + es(ids[0]) + " " + ids[0];
       if (enDest) {
-        barra(D.razon + (D.ruc ? " (" + D.ruc + ")" : "") + ": primero búscalo. Si no sale en la lista, llénalo como nuevo.", 0, "Buscar", async function () {
-          var r = casilla("Dato a Buscar"); if (!r) { return; }
-          var f = [].find.call(r.ownerDocument.querySelectorAll("input[type=radio]"), function (y) { var l = y.labels && y.labels[0]; return lim(l ? l.textContent : y.nextSibling && y.nextSibling.textContent) === (D.ruc ? "CODIGO" : "RAZON SOCIAL"); });
+        var buscaEn = function (n) { return async function () {
+          var r = casilla("Dato a Buscar"); if (!r) { barra("No encuentro la casilla Dato a Buscar. Escribe tú " + n + " y toca Buscar Destinatario.", 1); return; }
+          var f = [].find.call(r.ownerDocument.querySelectorAll("input[type=radio]"), function (y) { var l = y.labels && y.labels[0]; return lim(l ? l.textContent : y.nextSibling && y.nextSibling.textContent) === "CODIGO"; });
           if (f && !f.checked) { f.click(); await esp(900); r = casilla("Dato a Buscar"); }
-          escribe(r, D.ruc || D.razon); barra("Si sale en la lista, toca Select. Si no sale, toca JAT Guía y elige Llenar como nuevo."); tocar("Buscar Destinatario");
-        }, "Llenar como nuevo", async function () {
+          escribe(r, n); barra("Buscando " + es(n) + " " + n + ". Si sale en la lista, toca Select.\nSi no sale, toca JAT Guía otra vez."); if (!tocar("Buscar Destinatario")) { barra("Toca tú mismo Buscar Destinatario.", 1); }
+        }; };
+        barra(quien + ".\nPrimero búscalo. Si no sale en la lista, regístralo.", 0, "Buscar por " + es(ids[0]), buscaEn(ids[0]), ids[1] && "Buscar por RUC", ids[1] && buscaEn(ids[1]), "Registrar nuevo", async function () {
           barra("Llenando el destinatario…"); mal = [];
           if (!(await elegir("Ciudad", D.ciudad))) { mal.push("Ciudad (" + D.ciudad + ")"); }
           await esp(500);
-          await pon([["Código destinatario cliente", D.ruc], ["Razón social destinatario", D.razon], ["Nombres", D.nombres], ["Apellidos", D.apellidos], ["Dirección 1 destinatario", D.direccion], ["Correo", D.correo], ["Teléfono 1", D.tel1], ["Teléfono 2", D.tel2]], mal);
-          barra(mal.length ? "Revisa o llena a mano: " + mal.join(", ") + ".\nSi las casillas están bloqueadas, toca Nuevo y prueba otra vez. Después toca Guardar." : "Destinatario lleno. Revisa nombres y apellidos, y toca Guardar.", mal.length > 0);
+          await pon([["Código destinatario cliente", ids[0]], ["Razón social destinatario", D.razon], ["Nombres", D.nombres], ["Apellidos", D.apellidos], ["Dirección 1 destinatario", D.direccion], ["Correo", D.correo], ["Teléfono 1", D.tel1], ["Teléfono 2", D.tel2]], mal);
+          barra(mal.length ? "Revisa o llena a mano: " + mal.join(", ") + ".\nSi las casillas están bloqueadas, toca Nuevo y prueba otra vez. Después toca Guardar." : "Destinatario lleno con la " + es(ids[0]) + " " + ids[0] + ". Revisa nombres y apellidos, y toca Guardar.", mal.length > 0);
         });
         return;
       }
       if (!valorDe("Dirección 1")) {
-        barra("Falta el destinatario: " + D.razon + ". Toca Buscar y elígelo.\nSi no sale, toca Nuevo Destinatario y allá JAT Guía. Cuando esté puesto, toca JAT Guía otra vez.", 0, "Buscar", async function () {
-          if (D.ruc) { escribe(casilla("Cod. destinatario cliente"), D.ruc); } else { escribe(casilla("Razón social"), D.razon); }
+        var buscaAqui = function (n) { return async function () {
+          /* solo el número: si queda escrito un nombre, la página no encuentra nada */
+          ["Razón social", "Nombres", "Apellidos"].forEach(function (t) { var c = casilla(t); if (c && !c.disabled && !c.readOnly && c.value) { escribe(c, ""); } });
+          var c = casilla("Cod. destinatario cliente"); if (!c) { barra("No encuentro la casilla Cod. destinatario cliente. Escribe tú " + n + " y toca Buscar Destinatario.", 1); return; }
+          escribe(c, n); barra("Buscando " + es(n) + " " + n + ". Toca Select y después JAT Guía.\nSi no sale, toca JAT Guía para buscar por RUC o registrarlo.");
           await esp(150); if (!tocar("Buscar Destinatario")) { barra("Toca tú mismo Buscar Destinatario.", 1); }
-        });
+        }; };
+        barra("Falta el destinatario: " + quien + ".\nBúscalo y tócale Select. Si no sale, regístralo. Después toca JAT Guía otra vez.", 0, "Buscar por " + es(ids[0]), buscaAqui(ids[0]), ids[1] && "Buscar por RUC", ids[1] && buscaAqui(ids[1]), "Registrar nuevo", function () { if (!tocar("Nuevo Destinatario")) { barra("Toca tú mismo Nuevo Destinatario y allá JAT Guía.", 1); } });
         return;
       }
       var puesto = lim([valorDe("Razón social"), valorDe("Nombres"), valorDe("Apellidos")].join(" ")), cod = valorDe("Cod. destinatario cliente"), pal = lim(D.nombre).split(" ").filter(function (p) { return p.length > 2; });
@@ -571,8 +583,9 @@ function favoritoGuia() {
         clearInterval(window.__jatMira);
         window.__jatMira = setInterval(function () { var y = asignado(), t = leer(); if (y && t && y !== t.visto) { clearInterval(window.__jatMira); barra("Salió la guía " + y, 0, "Guardar en el Reporte", function () { guardar({guia: y, documento: t.documento}); }); } }, 1000);
       };
-      if (seguro || (D.ruc && cod === D.ruc && iguales > 0)) { await llenarEnvio(); return; }
-      barra("Aquí está puesto " + [valorDe("Razón social"), valorDe("Nombres"), valorDe("Apellidos")].join(" ") + ", en " + valorDe("Ciudad/Sector destinatario") + ".\nLa guía preparada es de " + D.nombre + ". ¿Es el mismo destino?", 1, "Sí, llenar el envío", llenarEnvio);
+      var suyo = ids.indexOf(cod) >= 0, ajeno = !suyo && /^(\d{10}|\d{13})$/.test(cod);   /* mismo nombre con otra cédula es otra persona */
+      if ((seguro && !ajeno) || (suyo && iguales > 0)) { await llenarEnvio(); return; }
+      barra("Aquí está puesto " + [valorDe("Razón social"), valorDe("Nombres"), valorDe("Apellidos")].join(" ") + (cod ? " (" + cod + ")" : "") + ", en " + valorDe("Ciudad/Sector destinatario") + ".\nLa guía preparada es de " + D.nombre + " (" + ids[0] + "). ¿Es el mismo destino?", 1, "Sí, llenar el envío", llenarEnvio);
     };
     if (enServi) { try { await servi(); } catch (e) { barra(e.message, 1); } return; }
     if (!casilla("Calle Principal")) { alert("JAT: abre primero Crear Guías en LAAR y vuelve a tocar JAT Guía."); return; }

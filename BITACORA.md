@@ -73,3 +73,9 @@
 - Jorge pidió que el navegador tenga WhatsApp y que identifique qué facturas van a tal dirección, cuántos bultos, si es solo factura, etc.
 - `reporte_jat/mensajes.py` lee y propone; la persona revisa y guarda. Solo lee el chat abierto y solo cuando se toca el botón. No escribe ni envía nada en WhatsApp. Los mensajes no se guardan ni salen de la PC; lo guardado queda en el Reporte, con su respaldo de siempre.
 - Las frases se armaron sin mensajes reales: falta afinarlas con los de sus vendedores, y probar con su WhatsApp real.
+
+## 17 dic 2026: v1.9.1, Servientrega por cédula
+- Jorge avisó que en Servientrega los clientes se registran con la cédula; con razón social y nombre no sirve. Cuando el cliente no tenía cédula guardada, el programa buscaba por razón social. Ya no.
+- Cliente nuevo: se registra con la cédula (10 números); una empresa, con su RUC. Los registrados antes con RUC se encuentran con Buscar por RUC.
+- Cuidado al programar: `favoritoGuia` viaja en una sola línea, así que adentro no se puede usar `//` para comentar; solo `/* */`. La prueba `pruebas/servientrega.py` lo detecta.
+- Probado en una copia de la página. Falta la página real.

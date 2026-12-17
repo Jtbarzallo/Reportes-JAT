@@ -1,8 +1,7 @@
-Pedidos de WhatsApp.
+Servientrega: los clientes se buscan y se registran por cédula o RUC.
 
-- Nueva pestaña WhatsApp en el Navegador JAT. La primera vez se conecta con el celular, como WhatsApp Web.
-- Abre un chat y toca JAT WhatsApp: busca las facturas y propone dirección, ciudad, bultos, peso y solo factura.
-- Tú revisas y guardas. Nada se guarda solo, y se puede deshacer en Historial.
-- También sirve copiando y pegando los mensajes.
+- Para Servientrega la cédula o RUC ahora es obligatoria; si falta, se marca en rojo.
+- JAT Guía tiene tres botones: Buscar por cédula, Buscar por RUC y Registrar nuevo.
+- Si sale alguien con el mismo nombre pero otra cédula, pregunta antes de llenar.
 
 Descarga ReporteJAT.exe: el navegador ya viene adentro.

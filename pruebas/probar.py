@@ -259,7 +259,7 @@ with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE cliente='
 from reporte_jat import crear_guia as cg
 for t, e in {"AV PRIMERA SN y CALLE SEGUNDA": ("AV PRIMERA", "SN", "CALLE SEGUNDA", ""), "CALLE 10 DE MARZO Y CALLE TERCERA": ("CALLE 10 DE MARZO", "", "CALLE TERCERA", ""), "CALLE CUARTA 10-11 ENTRE QUINTA Y SEXTA": ("CALLE CUARTA", "10-11", "QUINTA Y SEXTA", ""), "OFICINA DE LAAR": ("OFICINA DE LAAR", "", "", ""), "": ("", "", "", "")}.items(): ok("dirección " + t, cg.partir_direccion(t) == e, cg.partir_direccion(t))
 ok("teléfonos", (cg.telefonos("072-000-111 • 95-000-2222"), cg.telefonos("593991112223"), cg.telefonos(None)) == (("072000111", "0950002222"), ("0991112223",) * 2, ("", "")))
-ok("RUC sin cero", (cg.ruc_completo("702222333001"), cg.ruc_completo("702222333"), cg.ruc_completo("5")) == ("0702222333001", "0702222333", ""))
+ok("RUC sin cero", (cg.ruc_completo("702222333001"), cg.ruc_completo("702222333"), cg.ruc_completo("5"), cg.ruc_completo("C.I. 0702222333"), cg.ruc_completo("070222233-3"), cg.ruc_completo("ab 12345")) == ("0702222333001", "0702222333", "", "0702222333", "0702222333", "AB12345"))
 ped("/api/oneview/guardar", {"filas": [["1", "FAC-000-001-101-000000090", "16/12/2026", "GUIA NUEVA", "A", "CR", "", "1", "0", "1", "0", "1", "0", "1"]]})
 gi = next(x["id"] for x in app.base.reporte() if x["cliente"] == "GUIA NUEVA"); gx = {"id": gi, "nombre": "GUIA NUEVA", "ruc": "0102030405", "ciudad": "QUITO", "calle": "AV UNO", "numero": "1-2", "secundaria": "DOS", "telefono": "022345678", "celular": "0991112223", "correo": "a@b.ec", "contenido": "INSTRUMENTOS MUSICALES", "tamano": "Mixto", "comentario": "FAC", "peso": "55,6", "bultos": "5"}
 ok("sin guía preparada avisa", ped("/api/guia/pendiente")[0] == 400); ok("falta algo, no guarda nada", all(ped("/api/guia/preparar", gx | x)[0] == 400 for x in ({"peso": ""}, {"bultos": "x"}, {"celular": ""}, {"tamano": ""}, {"peso": "8"})) and app.base.linea(gi)["peso"] is None)
@@ -277,7 +277,13 @@ ok("nombres", [cg.partir_nombre(x) for x in ("MARIO ANDRES PRUEBA EJEMPLO", "EMP
 ok("nombre del PDF sirve en Windows", cg.nombre_pdf("EGR-1", 'A/B: "C" ') == "EGR-1 A B C")
 sx = gx | {"id": 0, "tabla": "online", "documento": "EGR-001-001-101-000025097", "nombre": "TT GYE", "peso": "262.70", "bultos": "18", "valor": "10000", "transporte": "SERVIENTREGA", "tamano": "", "secundaria": ""}
 ok("Servientrega pide valor y documento", ped("/api/guia/preparar", sx | {"valor": ""})[0] == 400 and ped("/api/guia/preparar", sx | {"documento": ""})[0] == 400 and not app.base.q("SELECT 1 FROM online WHERE serie=?", sx["documento"]))
+ok("Servientrega exige cédula o RUC bien escrito", all(ped("/api/guia/preparar", sx | {"ruc": n})[0] == 400 for n in ("", "12345", "01020304055")) and "cédula" in ped("/api/guia/preparar", sx | {"ruc": ""})[1]["error"] and not app.base.q("SELECT 1 FROM online WHERE serie=?", sx["documento"]))
+with app.base.cambio() as con: con.execute("DELETE FROM clientes WHERE razon='SIN CERO'")
+cz = app.base.crear("J", "clientes", {"razon": "SIN CERO", "ruc": "702222333001", "ciudad": "LOJA"})
+ok("la cédula encuentra al que está con RUC o sin cero", all([x["nombre"] for x in ped("/api/guia/clientes?texto=" + t)[1]["filas"]] == ["SIN CERO"] for t in ("0702222333", "0702222333001", "702222333")))
+with app.base.cambio() as con: con.execute("DELETE FROM clientes WHERE razon='SIN CERO'")
 so = ped("/api/guia/preparar", sx); oi = so[1]["id"]; of = app.base.q("SELECT * FROM online WHERE id=?", oi)[0]; pe = ped("/api/guia/pendiente")[1]
+ok("cédula y RUC de cada quien", (pe["ids"], cg.identificaciones("0702222333001"), cg.identificaciones("0190123456001"), cg.identificaciones("AB12345"), cg.identificaciones("")) == (["0102030405", "0102030405001"], ["0702222333", "0702222333001"], ["0190123456001"], ["AB12345"], []), pe)
 ok("el egreso queda en Ventas online", (of["serie"], of["cliente"], of["peso"], of["bultos"], of["transporte"], of["ciudad"]) == (sx["documento"], "TT GYE", 262.7, "18/18", "SERVIENTREGA", "QUITO") and so[1]["pdf"] == "EGR-001-001-101-000025097 TT GYE", of)
 ok("datos para la página", (pe["valor"], pe["peso"], pe["producto"], pe["tel1"], pe["tel2"], pe["direccion"]) == ("10000", "262.70", "MERCANCIA INDUSTRIAL", "0991112223", "022345678", "AV UNO 1-2"), pe)
 ok("no repite el egreso", ped("/api/guia/preparar", sx)[0] == 400)

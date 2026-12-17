@@ -137,10 +137,10 @@ def todo():
         datos = dict(id=d, tabla="despachos", nombre="CLIENTE UNO", ruc="0100000001", ciudad="CUENCA", calle="CALLE UNO", numero="1-23", secundaria="CALLE DOS", telefono="072000000", celular="0990000000", correo="a@b.c", contenido="INSTRUMENTOS MUSICALES", tamano="Mixto", comentario=P + "620", peso="32.5", bultos="3", transporte="LAAR COURIER")
         rep.evaluate("async d => { const p = await pedir('guia/preparar', d); pasosGuia(p.id, 'despachos', d.nombre, d.transporte, p.pdf); }", datos)
         toca("Reporte JAT"); ok("los pasos dicen botón amarillo", "botón amarillo JAT Guía" in rep.inner_text("#ficha") and "arrastra" not in rep.inner_text("#ficha"))
-        rep.click("text=Abrir LAAR"); la = espera(lambda: pag("fenix.laar")); espera(lambda: la.hay("#g")); ok("LAAR en su pestaña", len(paginas()) == 3)
+        rep.click("text=Abrir LAAR"); la = espera(lambda: pag("fenix.laar")); espera(lambda: la.hay("#g")); ok("LAAR en su pestaña", len(paginas()) == 4)
         toca("JAT Guía: llenar la guía"); lleno = espera(lambda: "Todo lleno" in la.inner_text("#jat-barra"), 40)
         ok("JAT Guía llena LAAR", lleno, la.inner_text("body")[-300:]); ok("con los datos correctos", la.evaluate("[...document.querySelectorAll('p input')].map(x=>x.value)")[10:13] == ["3", "32.50", "INSTRUMENTOS MUSICALES"], la.evaluate("[...document.querySelectorAll('p input')].map(x=>x.value)"))
-        ok("el puente se cerró solo", espera(lambda: len(paginas()) == 3, 35), [p.url for p in paginas()]); foto(4)
+        ok("el puente se cerró solo", espera(lambda: len(paginas()) == 4, 35), [p.url for p in paginas()]); foto(4)
         ok("nunca tocó GUIA", "LC56" not in la.inner_text("body")); la.click("#g"); la.click("text=Guardar en el Reporte")
         ok("el número pasa al Reporte", espera(lambda: app.base.linea(d)["guia_f"] == "LC56000777"))
         # el Reporte no se deja mandar por una página cualquiera

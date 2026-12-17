@@ -48,7 +48,7 @@ const hacer = f => async (...a) => { try { return await f(...a); } catch (e) { f
 const ocupado = (f) => hacer(async ev => { const b = ev.currentTarget; b.disabled = true; try { await f(ev); } finally { b.disabled = false; } });
 
 // ------------------------------------------------------------------ marco
-const VISTAS = () => ({facturas: "Tabla facturas", reporte: "Reporte de facturación", imprimir: "Por imprimir", guias: "Guías PDF", ...(E.yo.solo_ver ? {} : {whatsapp: "WhatsApp"}), ...Object.fromEntries(Object.entries(E.info.secciones).map(([k, s]) => [k, s.titulo])), historial: "Historial",
+const VISTAS = () => ({facturas: "Tabla facturas", reporte: "Reporte de facturación", ...(E.yo.solo_ver ? {} : {llenar: "Llenar datos"}), imprimir: "Por imprimir", guias: "Guías PDF", ...(E.yo.solo_ver ? {} : {whatsapp: "WhatsApp"}), ...Object.fromEntries(Object.entries(E.info.secciones).map(([k, s]) => [k, s.titulo])), historial: "Historial",
   ...(E.yo.jefe ? {ajustes: "Ajustes"} : {}), oneview: "Traer de OneView"});
 
 function olas() {
@@ -117,7 +117,7 @@ async function mostrar() {
   E.vista = VISTAS()[v] ? v : "reporte"; E.alFin = false; E.desde = v === "reporte" || v === "series" || !VISTAS()[v] ? "fin" : 0;
   marco();
   if (E.info.vacio && (E.vista === "reporte" || E.vista === "facturas")) return pintarVacio();
-  await ({facturas: pintarFacturas, reporte: pintarReporte, imprimir: pintarImprimir, guias: pintarGuias, whatsapp: pintarWhatsApp, historial: pintarHistorial, ajustes: pintarAjustes, oneview: pintarOneView}[E.vista] || pintarSeccion)();
+  await ({facturas: pintarFacturas, reporte: pintarReporte, llenar: pintarLlenar, imprimir: pintarImprimir, guias: pintarGuias, whatsapp: pintarWhatsApp, historial: pintarHistorial, ajustes: pintarAjustes, oneview: pintarOneView}[E.vista] || pintarSeccion)();
 }
 addEventListener("hashchange", hacer(mostrar));
 
@@ -331,6 +331,66 @@ function resumenRecien(d) {
       n + o > 0 && h("button.b", {onclick: ocupado(async () => { if (!confirm(`¿Quitar las ${n + o} que acabas de traer?`)) return; const q = await pedir("oneview/quitar", {facturas: d.ids, online: d.ids_online}); E.recien = null; E.nuevas = null; avisar(`${q.quitadas} quitadas`, "bien"); await pintarFacturas(); })}, "Deshacer"),
       h("button.b", {onclick: () => { E.recien = null; llenar($("#recien")); ajustar(); }}, "Entendido")));
 }
+// ------------------------------------------------- formulario: llenar datos
+// Una factura a la vez, con sus notas de WhatsApp al lado. Lo que viene de una nota se ve en amarillo hasta guardarlo.
+const refrescarLlenar = async () => { if (!E.llenar?.tocado && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) await pintarLlenar(); };
+async function pintarLlenar(id) {
+  const L = E.llenar ||= {}, d = await pedir("llenar"); if (E.vista !== "llenar") return;
+  E.version = d.version; E.porLlenar = d.filas.length; pintarRevisar(); if (typeof id === "number") L.id = id;
+  const m = $("main"), fs = d.filas;
+  if (!fs.length) { L.tocado = false; return llenar(m, h("h2", {}, "No falta llenar ninguna factura"), h("div.aviso-caja.verde", {style: "max-width:940px"}, d.solo_guia ? `${d.solo_guia} solo esperan el número de guía.` : "Todo está completo.")); }
+  let k = fs.findIndex(x => x.id === L.id); if (k < 0) k = Math.min(L.k || 0, fs.length - 1);
+  const una = fs[k]; L.k = k; L.id = una.id;
+  const f = await pedir("llenar/ficha?id=" + una.id); if (E.vista !== "llenar" || L.id !== una.id) return;
+  L.tocado = false;
+  const r = f.linea, sug = f.sugerido, I = {}, orden = [];
+  const ir_ = n => hacer(async () => { if (L.tocado && !confirm("No guardaste lo que escribiste en esta factura. ¿Salir sin guardar?")) return; await pintarLlenar(fs[(n + fs.length) % fs.length].id); });
+  const poner = (c, v) => { I[c].value = v; I[c].classList.remove("de-nota"); L.tocado = true; calcular(); };
+  const hoy = {peso: r.peso ? num(r.peso) : "", bultos: r.bultos && r.bultos !== "0" ? r.bultos : "", direccion: r.direccion_f || "", ciudad: r.ciudad_f || "", observaciones: r.observaciones || "", guia: /^\d{1,5}$/.test((r.guia || "").trim()) ? "" : r.guia || ""};
+  const campo = (c, t, at = {}) => {
+    const s = sug[c], usa = s?.seguro && s.valor !== hoy[c], e = h((at.largo ? "textarea" : "input") + ".campo" + (usa ? ".de-nota" : ""), {value: usa ? s.valor : hoy[c], rows: at.largo ? 2 : null, "aria-label": t, autocomplete: "off", inputMode: at.modo || null, placeholder: at.guia || null,
+      oninput: () => { L.tocado = true; e.classList.remove("de-nota"); calcular(); }, onkeydown: ev => { if (ev.key !== "Enter" || ev.shiftKey) return; ev.preventDefault(); const n = orden[orden.indexOf(e) + 1]; n ? n.focus() : boton.click(); }});
+    I[c] = e; orden.push(e); if (usa) L.deNota = true;
+    return h("label" + (at.ancho ? ".ancho" : ""), {}, t, e, usa && h("span.ayuda", {}, "De WhatsApp: revisa que esté bien"), s && !usa && s.valor !== hoy[c] && h("button.b.chico", {type: "button", style: "margin-top:6px", onclick: () => poner(c, s.valor)}, "WhatsApp dice: " + s.valor));
+  };
+  const tr = h("div", {style: "font-weight:700;font-size:1.15rem;margin:4px 0 12px"}), boton = h("button.b.oro", {style: "font-size:1.25rem;padding:14px 26px"}, "Guardar y seguir");
+  const calcular = () => {
+    const p = parseFloat(I.peso.value.replace(",", ".")), o = I.observaciones.value.toUpperCase(), solo = /SOLO (FAC|DOC)/.test(o);
+    tr.textContent = solo ? "Solo factura: no lleva guía, peso ni bultos" : r.transporte ? "Va por " + r.transporte : I.guia.value.trim() ? "" : p > 0 ? (p > LIMITE ? "Va por LAAR (más de 10.4 kg)" : "Va por SERVIENTREGA (hasta 10.4 kg)") : "Escribe el peso para saber el transporte";
+  };
+  const guardar = luego => async ev => {
+    ev?.preventDefault?.(); const campos = Object.fromEntries(Object.entries(I).map(([c, e]) => [c, e.value.trim()]).filter(([c, v]) => v !== hoy[c])), antes = Object.fromEntries(Object.keys(campos).map(c => [c, r[c]]));
+    let q; try { q = await pedir("llenar/guardar", {id: r.id, campos, antes}); } catch (e) { if (e.codigo === 409) { avisar("Otra persona cambió esta factura mientras la llenabas. Te muestro cómo quedó", "mal"); return pintarLlenar(); } throw e; }
+    L.tocado = false;
+    if (luego) { avisar("Guardado", "bien"); await pintarLlenar(); return luego(); }
+    if (!q.guardados) avisar("No escribiste nada en esta factura: sigue pendiente"); else if (q.falta.length) avisar("Guardado. Todavía falta: " + q.falta.join(" y "), "bien"); else avisar("Factura " + cortoSec(r.secuencial) + " completa", "bien");
+    await pintarLlenar(fs.length > 1 ? fs[(k + 1) % fs.length].id : undefined); $("#llenar-form input")?.focus();
+  };
+  const rapido = (t, fn) => h("button.b.chico", {type: "button", onclick: fn}, t);
+  const soloFac = t => { const o = I.observaciones.value.trim(); poner("observaciones", /SOLO (FAC|DOC)/i.test(o) || !o ? t : t + " · " + o); };
+  const form = h("form", {id: "llenar-form", onsubmit: hacer(guardar())},
+    h("div.dos", {}, campo("peso", "Peso total en kg", {modo: "decimal"}), campo("bultos", "Bultos", {modo: "numeric"})), tr,
+    h("div.dos", {}, campo("direccion", "Dirección", {largo: 1, ancho: 1}), campo("ciudad", "Ciudad"), campo("guia", "Número de guía", {guia: "Si ya la tienes"}), campo("observaciones", "Observaciones", {largo: 1, ancho: 1})),
+    r.lugares.length > 1 && h("div", {style: "margin:8px 0"}, h("b", {}, "Direcciones de este cliente:"), r.lugares.map(l => h("div.lugar", {style: "margin-top:6px"}, h("div", {}, l.direccion + "\n" + l.ciudad), rapido("Usar", () => { poner("direccion", l.direccion); poner("ciudad", l.ciudad); })))),
+    h("div", {style: "margin:12px 0"}, h("b", {}, "No lleva guía:"), h("div.fila", {style: "margin-top:6px;gap:8px"}, rapido("Retira en bodega", () => poner("guia", "RETIRO DIRECTO DE BODEGA")), (d.frecuentes.length ? d.frecuentes : ["SOLO FACTURA"]).map(t => rapido(t, () => soloFac(t))))),
+    h("div.fila", {style: "margin-top:16px"}, boton, h("button.b.lleno", {type: "button", onclick: ocupado(guardar(() => fichaGuia(r.id)))}, "Guardar y crear guía"), h("button.b", {type: "button", onclick: ir_(k + 1)}, "Saltar"), rapido("Agregar series", () => fichaSeries(r.id))));
+  const buscar = hacer(async () => {
+    E.buscaWA = r.id; const n = cortoSec(r.secuencial);
+    if (EN_NAVEGADOR && window.chrome?.webview) return window.chrome.webview.postMessage("whatsapp:" + r.secuencial);
+    try { await navigator.clipboard.writeText(n); } catch { } window.open(WHATSAPP_WEB, "_blank"); avisar("Número copiado: pégalo en el buscador de WhatsApp", "bien");
+  });
+  const notas = h("section.notas", {}, h("h3", {style: "margin-top:0"}, f.notas.length ? `Notas de WhatsApp: ${f.notas.length}` : "Sin notas de WhatsApp todavía"),
+    f.notas.map(n => h("div.nota", {}, h("div", {}, h("b", {}, n.quien || "Mensaje"), n.chat && n.chat !== n.quien ? " en " + n.chat : "", n.cuando ? " · " + cuandoCorto(n.cuando) : ""), h("div.msj-texto", {}, n.texto), h("div", {style: "font-size:.9rem;font-weight:600"}, n.motivo),
+      Object.keys(n.datos).length > 0 && h("div.fila", {style: "gap:8px;margin:8px 0 0"}, Object.entries(n.datos).map(([c, v]) => rapido(`Usar ${DATO[c].toLowerCase()}: ${v}`, () => poner(c, v)))),
+      h("div", {style: "margin-top:8px"}, rapido("Pasar a observaciones", () => { const t = n.texto.split("\n").filter(x => !/FAC-\d{3}-\d{3}/.test(x) && x.trim()).join(" ").trim() || n.texto, o = I.observaciones.value.trim(); poner("observaciones", o ? o + " · " + t : t); })))),
+    h("button.b.oro", {type: "button", onclick: buscar}, "Buscar en WhatsApp"), h("div", {style: "margin-top:8px"}, "Abre el chat donde hablan de esta factura y toca ", h("b", {}, "JAT WhatsApp"), ". La nota aparece aquí."),
+    E.yo.jefe && h("div", {style: "margin-top:12px;font-weight:600"}, d.alertas ? `Alertas JAT guardó su último mensaje el ${cuandoCorto(d.alertas)}. Si está cerrado, ábrelo para que las notas lleguen solas.` : "Con Alertas JAT abierto en esta computadora, las notas llegan solas."));
+  llenar(m, h("div.fila", {}, h("h2", {style: "margin:0"}, `Factura ${k + 1} de ${fs.length}`), h("button.b.chico", {onclick: ir_(k - 1)}, "◀ Anterior"), h("button.b.chico", {onclick: ir_(k + 1)}, "Siguiente ▶"),
+      h("select.campo", {"aria-label": "Ir a una factura", onchange: e => { const n = +e.target.value; e.target.value = k; ir_(n)(); }}, fs.map((x, i) => h("option", {value: i, selected: i === k}, `${cortoSec(x.secuencial)} ${x.cliente || ""}${x.notas ? " · con nota" : ""}`))), d.solo_guia > 0 && h("span", {style: "font-weight:600"}, `Otras ${d.solo_guia} solo esperan la guía`)),
+    h("div.llenar", {}, h("div.paso", {style: "margin:0;max-width:none"}, h("div.num-fac", {}, cortoSec(r.secuencial)), h("div", {style: "font-size:1.35rem;font-weight:800"}, r.cliente || "SIN NOMBRE"), h("div", {style: "font-weight:600;margin-bottom:10px"}, fecha(r.fecha) + " · Falta: " + f.falta.join(" y ")),
+      r.avisos.length > 0 && h("div.aviso-caja", {style: "margin:0 0 12px"}, r.avisos.join("\n")), form), notas));
+  calcular();
+}
 // --------------------------------------------------- fila por imprimir
 const cuandoCorto = t => fecha(t).slice(0, 5) + " " + t.slice(11, 16), cortoSec = s => s.slice(-9).replace(/^0+/, "");
 async function marcarImpresion(l, estado, dicho) {
@@ -400,7 +460,7 @@ function cerrarFicha(callado) {
 $("#velo").onclick = () => cerrarFicha();
 addEventListener("keydown", e => { if (e.key === "Escape" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) cerrarFicha(); });
 const recargar = async () => { E.quieto = !!E.alFin; if (E.alFin) E.desde = "fin"; try { await recargar_(); } finally { E.quieto = false; } };
-const recargar_ = () => E.vista === "facturas" ? cargarFacturas() : E.vista === "reporte" ? (E.info.vacio ? null : cargarReporte()) : E.vista === "imprimir" ? pintarImprimir() : E.info.secciones[E.vista] ? cargarSeccion() : null;
+const recargar_ = () => E.vista === "facturas" ? cargarFacturas() : E.vista === "reporte" ? (E.info.vacio ? null : cargarReporte()) : E.vista === "imprimir" ? pintarImprimir() : E.vista === "llenar" ? refrescarLlenar() : E.info.secciones[E.vista] ? cargarSeccion() : null;
 function abrir(...x) { const a = $("#ficha"), y = a.hidden ? 0 : a.scrollTop; llenar(a, x); a.hidden = $("#velo").hidden = false; a.scrollTop = y; }
 const cabeza = (t, s) => h("div.cab", {}, h("div", {}, s && h("span.sec", {}, s), h("strong", {}, t)), h("button.b", {onclick: () => cerrarFicha()}, "Cerrar"));
 
@@ -867,6 +927,7 @@ async function pintarGuias(cotejarYa) {
 }
 function pintarRevisar() {
   const a = document.querySelector('nav a[href="#guias"]'); if (a) a.textContent = "Guías PDF" + (E.porRevisar ? ` (${E.porRevisar} por revisar)` : "");
+  const l = document.querySelector('nav a[href="#llenar"]'); if (l) l.textContent = "Llenar datos" + (E.porLlenar ? ` (${E.porLlenar})` : "");
   const i = document.querySelector('nav a[href="#imprimir"]'); if (i) i.textContent = "Por imprimir" + (E.porImprimir ? ` (${E.porImprimir})` : "");
 }
 async function seguirGuias() {
@@ -946,6 +1007,10 @@ const WHATSAPP_WEB = "https://web.whatsapp.com/";
 window.jatMensajes = hacer(async mensajes => {
   if (!E.yo) throw Object.assign(new Error("Primero entra con tu nombre y clave, y vuelve a tocar JAT WhatsApp"), {red: 1});
   if (E.yo.solo_ver) throw Object.assign(new Error("Tu usuario es solo para ver"), {red: 1});
+  if (E.buscaWA) {                                  // se pidió desde el formulario: se vuelve a la misma factura
+    const n = (await pedir("mensajes/leer", {mensajes})).notas; E.llenar.id = E.buscaWA; E.buscaWA = null;
+    avisar(n ? (n === 1 ? "1 nota nueva" : n + " notas nuevas") : "En ese chat no hay notas nuevas de facturas", n ? "bien" : ""); return E.vista === "llenar" ? pintarLlenar() : ir("llenar");
+  }
   E.msj = {mensajes}; ir("whatsapp");
 });
 const DATO = {observaciones: "Observaciones", direccion: "Dirección", ciudad: "Ciudad", bultos: "Bultos", peso: "Peso (kg)"};
@@ -1127,17 +1192,17 @@ async function pintarAjustes() {
 
 // ---------------------------------------------------------------- inicio
 async function arrancar() {
-  const d = await pedir("yo"); E.info = d; E.yo = d.yo; E.porImprimir = d.imprimir;
+  const d = await pedir("yo"); E.info = d; E.yo = d.yo; E.porImprimir = d.imprimir; E.porLlenar = d.llenar;
   if (d.recuperada) avisar("La base estaba dañada y se recuperó del respaldo " + d.recuperada, "mal");
   await mostrar(); mirarAct();
 }
 // Trae lo que cambien los demás, sin interrumpir a quien está escribiendo.
 setInterval(async () => {
-  if (!E.yo || document.hidden || !$("#ficha").hidden || E.info.vacio || !(E.vista === "reporte" || E.vista === "facturas" || E.vista === "imprimir" || E.info.secciones[E.vista])) return;
+  if (!E.yo || document.hidden || !$("#ficha").hidden || E.info.vacio || !(E.vista === "reporte" || E.vista === "facturas" || E.vista === "imprimir" || E.vista === "llenar" || E.info.secciones[E.vista])) return;
   if ($("#caja")?.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
   try {
     const d = await pedir("pulso");
-    if (d.guias !== E.porRevisar || d.imprimir !== E.porImprimir) { E.porRevisar = d.guias; E.porImprimir = d.imprimir; pintarRevisar(); }
+    if (d.guias !== E.porRevisar || d.imprimir !== E.porImprimir || d.llenar !== E.porLlenar) { E.porLlenar = d.llenar; E.porRevisar = d.guias; E.porImprimir = d.imprimir; pintarRevisar(); }
     if (E.cortado) { E.cortado = 0; avisar("Conexión recuperada", "bien"); }
     if (d.version !== E.version) await recargar();
   } catch (e) { if (e.red && !E.cortado) { E.cortado = 1; fallo(e); } }

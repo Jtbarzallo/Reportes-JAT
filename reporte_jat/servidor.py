@@ -4,7 +4,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import crear_guia, excel, impresion, mensajes, oneview, reglas, sistema
+from . import crear_guia, excel, impresion, llenado, mensajes, oneview, reglas, sistema
 from .datos import Base, Conflicto, Invalido
 from .guias import AUTO, Guias, buscar_carpetas
 from .sinc import Sincronizador, buscar_excel
@@ -29,7 +29,8 @@ class App:
         self.por_crear = {}                    # guía preparada por cada persona, hasta que el transporte da el número
         self.candado_tarea = threading.Lock()
         self.vivo, self.cotejar_ya = True, False
-        self._por_imprimir = (None, 0)
+        self._por_imprimir, self._por_llenar = (None, 0), (None, 0)
+        self.notas = llenado.Notas(self.base)
         self.act = {"estado": "nada"}          # actualizaciones: nada, buscando, aldia, hay, bajando, cerrando o mal
         self._hallada, self._act_visto, self.debe_cerrar = None, 0, False
         self.candado_act = threading.Lock()
@@ -43,6 +44,20 @@ class App:
             n = len(impresion.fila(self.base))
             self._por_imprimir = (self.base.version, n)
         return self._por_imprimir[1]
+
+    def por_llenar(self):
+        v = self.base.version
+        if self._por_llenar[0] != v:
+            self._por_llenar = (v, len(llenado.pendientes(self.base)[0]))
+        return self._por_llenar[1]
+
+    def buscar_notas(self):
+        """Lo nuevo de Alertas JAT. Solo lee su historial; un mensaje raro no puede detener el programa."""
+        try:
+            return self.notas.actualizar()
+        except Exception:
+            sistema.anotar_error("notas: " + traceback.format_exc())
+            return 0
 
     def cotejar_solo(self):
         try:
@@ -129,6 +144,8 @@ class App:
                 self.sinc.ciclo()
             except Exception:
                 sistema.anotar_error(traceback.format_exc())
+            if n % 4 == 1:
+                self.buscar_notas()
             if n % 24 == 2 or self.cotejar_ya:          # cada 2 minutos, y al llegar facturas nuevas
                 self.cotejar_ya = False
                 threading.Thread(target=self.cotejar_solo, daemon=True).start()
@@ -423,14 +440,19 @@ class Pedido(BaseHTTPRequestHandler):
 
         if metodo == "GET":
             if ruta == "yo":
-                return self._enviar(200, {"yo": yo, "version": sistema.VERSION, "imprimir": app.por_imprimir(), "vacio": not b.q("SELECT 1 FROM facturas LIMIT 1"),
+                return self._enviar(200, {"yo": yo, "version": sistema.VERSION, "imprimir": app.por_imprimir(), "llenar": app.por_llenar(), "vacio": not b.q("SELECT 1 FROM facturas LIMIT 1"),
                     "secciones": {k: {"titulo": s["titulo"], "uno": s["uno"], "exige": s["exige"], "clave": s["clave"], "campos": [c.publico() for c in s["campos"]]} for k, s in SECCIONES.items()},
                     "factura": [c.publico() for c in FACTURA], "despacho": [c.publico() for c in DESPACHO],
                     "transportes": app.transportes(), "recuperada": b.recuperada if yo["jefe"] else None})
             if ruta == "pulso":
-                return self._enviar(200, {"version": b.version, "guias": app.guias.por_revisar(), "imprimir": app.por_imprimir()})
+                return self._enviar(200, {"version": b.version, "guias": app.guias.por_revisar(), "imprimir": app.por_imprimir(), "llenar": app.por_llenar()})
             if ruta == "reporte":
                 return self._enviar(200, app.reporte(p))
+            if ruta == "llenar":
+                f, solo = llenado.pendientes(b)
+                return self._enviar(200, {"filas": f, "solo_guia": solo, "frecuentes": llenado.frecuentes(b), "alertas": app.notas.alertas(), "version": b.version})
+            if ruta == "llenar/ficha":
+                return self._enviar(200, app.notas.ficha(int(p["id"])))
             if ruta == "imprimir":
                 return self._enviar(200, {"filas": impresion.fila(b), "hechas": impresion.hechas(b), "version": b.version})
             if ruta == "facturas":
@@ -518,7 +540,14 @@ class Pedido(BaseHTTPRequestHandler):
         if ruta == "imprimir/marcar":
             return self._enviar(200, impresion.marcar(b, quien, list(d["facturas"]), d.get("estado")))
         if ruta == "mensajes/leer":
-            return self._enviar(200, mensajes.leer(b, d))
+            x = mensajes.leer(b, d)
+            # los que nombran una factura quedan como nota, para verlos al llenarla
+            n = app.notas.anotar(d["mensajes"] if "mensajes" in d else mensajes.separar(str(d.get("texto") or "")[:400000]), "WhatsApp")
+            return self._enviar(200, x | {"notas": n})
+        if ruta == "llenar/guardar":
+            return self._enviar(200, app.notas.guardar(quien, int(d["id"]), dict(d["campos"]), dict(d["antes"])))
+        if ruta == "llenar/notas":
+            return self._enviar(200, {"nuevas": app.buscar_notas()})
         if ruta == "mensajes/guardar":
             return self._enviar(200, mensajes.guardar(b, quien, list(d["cambios"])))
         if ruta == "oneview/quitar":

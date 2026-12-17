@@ -99,6 +99,8 @@ class Base:
           " sal TEXT, clave TEXT, solo_ver INTEGER DEFAULT 0)")
         x("CREATE TABLE IF NOT EXISTS sesiones(token TEXT PRIMARY KEY, usuario INTEGER REFERENCES usuarios(id) ON DELETE CASCADE, cuando TEXT)")
         x("CREATE TABLE IF NOT EXISTS ajustes(clave TEXT PRIMARY KEY, valor TEXT)")
+        x("CREATE TABLE IF NOT EXISTS notas(id INTEGER PRIMARY KEY AUTOINCREMENT, secuencial TEXT, cuando TEXT, quien TEXT, chat TEXT, texto TEXT, origen TEXT, motivo TEXT, clave TEXT UNIQUE)")
+        x("CREATE INDEX IF NOT EXISTS i_notas ON notas(secuencial)")
         x("CREATE TABLE IF NOT EXISTS impresas(secuencial TEXT PRIMARY KEY, estado TEXT, cuando TEXT, quien TEXT)")
         self.version = secrets.randbelow(10**9)
         self.sucio = False

@@ -251,6 +251,7 @@ ver(document);return r;})('FAC')";
             {
                 if (!aj.EsReporte(Ajustes.Dir(e.Source))) return;
                 if (t.StartsWith("imprimir:") && fac != null) await ImprimirFactura(fac);
+                else if (t.StartsWith("whatsapp:") && fac != null) await BuscarEnWhatsApp(fac);
                 else if (t.StartsWith("ya-impresa:")) { yaImp = t.Substring(11); Ojo(); }      // llega antes o después que la ventana
             }
             else if (t.StartsWith("abrio:") && fac != null)
@@ -258,6 +259,27 @@ ver(document);return r;})('FAC')";
                 if (facImp != fac) desdeFila = false;
                 facImp = fac; horaImp = DateTime.Now; yaImp = null; avisoImp = null; if (p.Fija) QuitarTira(p);
                 await EnReporte("jatAbierta('" + fac + "')");
+            }
+        }
+
+        // Escribe el número en el buscador de WhatsApp (la lista de chats, nunca en un chat) para que la persona abra el resultado.
+        const string BuscaWhatsApp = @"(function(n){var l=document.querySelector('#side');if(!l)return 'no';
+var c=l.querySelector('[contenteditable=""true""],input[type=text],input[type=search],input:not([type])');if(!c)return 'no';c.focus();
+if(document.activeElement!==c||!l.contains(c))return 'no';
+if(c.isContentEditable){document.execCommand('selectAll',false,null);document.execCommand('insertText',false,n);}
+else{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(c,n);c.dispatchEvent(new Event('input',{bubbles:true}));}
+return 'ok';})('NUM')";
+
+        async Task BuscarEnWhatsApp(string fac)
+        {
+            var wa = pestanas.First(q => q.Fija && q.Inicio == Ajustes.WhatsApp); var num = fac.Substring(16).TrimStart('0');
+            try { Clipboard.SetText(num); } catch (System.Runtime.InteropServices.ExternalException) { }
+            await Ir(wa);
+            Tira(wa, "Abre el chat que habla de la " + num + " y toca JAT WhatsApp. Si no la busca sola, pega el número en el buscador.", Gris("Volver al formulario", () => { QuitarTira(wa); Mostrar(reporte); }));
+            for (int i = 0; i < 25 && !wa.Caja.IsDisposed && actual == wa && wa.Web != null; i++)       // la primera vez WhatsApp tarda en abrir
+            {
+                if (Ajustes.EsWhatsApp(wa.Dir) && await wa.Web.ExecuteScriptAsync(BuscaWhatsApp.Replace("'NUM'", "'" + num + "'")) == "\"ok\"") return;
+                await Task.Delay(1000);
             }
         }
 
@@ -427,7 +449,7 @@ ver(document);return r;})('FAC')";
                 if (msj)
                 {
                     var m = await p.Web.ExecuteScriptAsync(codigo);               // null si no hay un chat abierto: la página ya lo dijo
-                    if (m.StartsWith("[")) { Mostrar(reporte); await reporte.Web.ExecuteScriptAsync("void jatMensajes(" + m + ")"); }
+                    if (m.StartsWith("[")) { QuitarTira(p); Mostrar(reporte); await reporte.Web.ExecuteScriptAsync("void jatMensajes(" + m + ")"); }
                     return;
                 }
                 if (!factura) { await p.Web.ExecuteScriptAsync(codigo); return; }

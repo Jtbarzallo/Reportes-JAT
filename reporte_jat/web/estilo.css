@@ -126,3 +126,6 @@ main:has(.hoja){padding-bottom:8px}.hoja .lazo.sec{overflow:visible}
 
 .b.nueva{background:#16A34A;border-color:#16A34A;color:#fff}
 .imp{max-width:1150px;flex-wrap:wrap}.imp>div{min-width:240px}.imp .num{font-size:1.5rem;color:var(--azul2);min-width:84px}.imp.abierta{background:var(--crema);border-color:var(--dorado)}
+.llenar{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:18px;margin-top:14px;max-width:1500px;align-items:start}@media(max-width:1000px){.llenar{grid-template-columns:minmax(0,1fr)}}
+.llenar form .campo{font-size:1.15rem}.num-fac{font-size:2rem;font-weight:800;color:var(--azul2);line-height:1.1}.campo.de-nota{background:var(--crema);border-color:var(--dorado);font-weight:700}
+.notas{border:2px solid var(--verde);border-radius:12px;padding:18px 20px;background:#F6FBF8}.nota{background:#fff;border:2px solid var(--linea);border-left:8px solid var(--verde);border-radius:8px;padding:10px 12px;margin-bottom:12px}

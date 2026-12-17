@@ -43,7 +43,7 @@ LAAR = "<title>LAAR</title><h1>Crear Guías (prueba)</h1><p><label>Tipo de Servi
        "".join(f"<label><input type=radio name=t>{t}</label>" for t in ("Grande", "Mediano", "Pequeño", "Mixto")) + \
        "<button id=g onclick=\"document.body.insertAdjacentHTML('beforeend','<pre>LC56000777\\nDESTINO: CLIENTE UNO\\nPIEZAS</pre>')\">GUIA</button>"
 _m = lambda q, t, cita="": f'<div class="copyable-text" data-pre-plain-text="[14:09, 16/12/2026] {q}: ">' + (f'<div class="quoted-mention"><span class="selectable-text">{cita}</span></div>' if cita else "") + f'<span class="selectable-text copyable-text"><span>{t}</span></span></div><span>14:09</span>'
-WA = "<title>WhatsApp</title><h1>WhatsApp de prueba</h1><button id=ch onclick=\"document.getElementById('main').hidden=0;document.getElementById('main').innerHTML=document.getElementById('t').innerHTML\">Chat Ventas</button><div id=main hidden></div><template id=t>" + \
+WA = "<title>WhatsApp</title><h1>WhatsApp de prueba</h1><div id=side><div id=bus contenteditable=true>viejo</div></div><div id=caja contenteditable=true>no tocar</div><button id=ch onclick=\"document.getElementById('main').hidden=0;document.getElementById('main').innerHTML=document.getElementById('t').innerHTML\">Chat Ventas</button><div id=main hidden></div><template id=t>" + \
      _m("Ana Ventas", "Buenos días") + _m("Ana Ventas", "Factura 99620<br>Dirección: Av. Loja 3-45, Cuenca<br>3 bultos") + _m("Luis", "<b>99621</b> solo factura &lt;img src=x onerror=alert(1)&gt;") + _m("Luis", "son 2 cajas", "Pedro: factura 99623") + "</template>"
 class W(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -133,6 +133,11 @@ def todo():
         one.evaluate("document.querySelectorAll('tr').forEach(t=>{if(t.textContent.includes('99623'))t.remove()})"); toca("Reporte JAT"); rep.evaluate(f"[...document.querySelectorAll('.imp[data-sec=\"{P}623\"] button')].find(b=>b.textContent==='Imprimir').click()")
         ok("si no está a la vista, guía a la persona", espera(lambda: ventana().child_window(title_re="Abre la lista Facturación.*99623.*", control_type="Text").exists())); foto(23)
         toca("Recargar"); time.sleep(2); toca("Ya está a la vista"); ok("y sigue desde ahí", texto("Factura 99623: ¿salió bien el papel?")); time.sleep(3); toca("Sí, ya está impresa"); ok("fila de una", espera(lambda: est(623) == "impresa") and espera(lambda: rep.evaluate("document.querySelectorAll('.imp').length") == 1)); toca("OneView")
+        # formulario: buscar la nota en WhatsApp y volver a la misma factura
+        toca("Reporte JAT"); rep.evaluate("location.hash='#llenar'"); ok("formulario con las tres", espera(lambda: "Factura 1 de 3" in rep.inner_text("main")), rep.inner_text("main")); time.sleep(1); foto(30)
+        rep.click("text=Buscar en WhatsApp"); wa = espera(lambda: pag("web.whatsapp.com")); ok("busca el número en WhatsApp", espera(lambda: wa.inner_text("#bus").strip() == "99620"), wa and wa.inner_text("#bus")); ok("nunca escribe en el chat", wa.inner_text("#caja") == "no tocar"); wa.click("#ch"); time.sleep(1); foto(31)
+        toca("JAT WhatsApp: leer facturas"); ok("vuelve con la nota puesta", espera(lambda: "Notas de WhatsApp: 1" in rep.inner_text("main")) and rep.evaluate("document.querySelector('#llenar-form [aria-label=Bultos]').value") == "3", rep.inner_text("main")); time.sleep(1); foto(32)
+        ok("todavía no guardó", not any(x["bultos"] for x in app.base.reporte())); toca("OneView")
         # páginas ajenas
         for q, n in (("#m", "enlace"), ("#s", "redirección"), ("#v", "ventana")):
             one.evaluate(f"document.querySelector('{q}').click()"); ok(f"bloquea página ajena por {n}", texto("Esta página no es de Reporte JAT") and not pag("malo"), [p.url for p in paginas()])

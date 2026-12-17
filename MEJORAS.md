@@ -30,6 +30,19 @@ Lluvia de ideas (guías): escribirlas solas sin preguntar (descartado por ahora:
 - [x] Lista "Facturación" de OneView (ListaFacturas.do): trae el No. de identificación; completa el RUC de los clientes
 - [x] Facturas PDF (botón Ride): RUC, dirección de la factura y correo. La dirección de envío no se pisa
 
+## v1.9.3 (17 dic 2026): las guías se registran solas
+Pedido de Jorge: "no coteja bien; hay guías que no se están registrando en facturas que ya se fueron"
+- [x] Revisa la carpeta cada 2 minutos y al llegar facturas; registra sola la guía segura (factura en el nombre del archivo y el cliente o la factura adentro)
+- [x] Las dudosas no se escriben: la pestaña dice cuántas hay por revisar
+- [x] Ventas online y egresos: los encuentra aunque digan VENTAS ONLINE, CCI QUITO, MALL DEL ALTO, EGR… o les falte un cero
+- [x] Un 0 puesto para llenar la casilla cuenta como sin guía
+- [x] Avisa si el PDF tiene una guía que no está en ninguna factura, y si la guía ya está en otra
+- [x] Devoluciones, ajustes y servicio técnico: pregunta antes
+- [x] Lo que se deshace en Historial no se vuelve a poner solo. Se puede apagar
+- [x] Instalar encima de una versión que aún se está cerrando ya no falla
+
+Lluvia de ideas: emparejar por nombre de cliente y fecha cuando el archivo no dice la factura (descartado: probado con datos reales, se equivoca mucho); registrar también las dudosas (descartado: pondría guías ajenas).
+
 ## v1.9.2 (17 dic 2026): botón Actualizaciones
 Pedido de Jorge: "pon el botón de actualizaciones en el programa"
 - [x] Botón Actualizaciones siempre visible arriba en Reporte JAT, y en la ventana pequeña. En verde si hay versión nueva

@@ -1,5 +1,5 @@
 """Coteja las guías PDF de la carpeta de OneDrive con las facturas. Solo lee los PDF: nunca los mueve, cambia ni borra."""
-import contextlib, datetime as dt, json, logging, os, re, threading, time
+import collections, contextlib, datetime as dt, json, logging, os, re, threading, time
 
 from . import reglas
 from .datos import Invalido
@@ -10,6 +10,26 @@ AJENOS = re.compile(r"(?<![A-Z])(?!FAC)[A-Z]{3}[- ]?(?:\d{3}-){2,3}\d+")      # 
 GUIA = re.compile(r"(?<![A-Z0-9])LC\d{6,12}(?!\d)|(?<![\d-])7\d{8}(?![\d-])")
 GRM = re.compile(r"(?<![A-Z0-9])GRM-\d{3}-\d{3}-\d{3}-\d{9}(?!\d)")
 COMUNES = {"GUIA", "SERVIENTREGA", "LAAR", "FACTURA", "CIA", "LTDA", "PARA", "DESPACHO"}
+
+
+DOC = re.compile(r"(?<![A-Z])(FAC|EGR|GRM)?[- ]*((?:\d{1,4}-){2,3})(\d{4,11})(?!\d)")
+APARTE = re.compile(r"DEVOLUCI|DEVUELT|AJUSTE|REPOSICI|SERVICIO TECNICO|CONSTANCIA")
+AUTO = "Cotejo automático"
+
+
+def documentos(t):
+    """Facturas y egresos de Ventas online, como los escriben: VENTAS ONLINE FAC-012-101-000003775, EGR-001-001-101-24892, FAC-00-011-101-000040449."""
+    return list(dict.fromkeys((m[1] or "FAC", *[int(x) for x in m[2].strip("-").split("-")][-2:], int(m[3])) for m in DOC.finditer(reglas.busca(t).upper()) if int(m[3])))
+
+
+def plano(t):
+    """Como queda un texto en el nombre de un archivo: sin signos, para comparar."""
+    return " ".join(re.findall(r"[A-Z0-9]+", reglas.busca(t).upper()))
+
+
+def sin_numero(g):
+    """Vacía, o un 0 puesto solo para llenar la casilla."""
+    return not g or bool(re.fullmatch(r"\s*\d{1,5}\s*", str(g)))
 
 
 def llave(sec):
@@ -74,6 +94,7 @@ class Guias:
         self.base, self.archivo = base, os.path.join(datos, "guias_leidas_4.json")
         self.candado = threading.Lock()
         self.estado, self.resultado = {"estado": "nada"}, None
+        self._vista = None
         self.leidas = {}
         with contextlib.suppress(OSError, ValueError):
             with open(self.archivo, encoding="utf-8") as f:
@@ -86,7 +107,7 @@ class Guias:
             raise Invalido("Primero elige la carpeta de las guías")
         if not os.path.isdir(c):
             raise Invalido("No encuentro la carpeta de las guías. ¿La movieron o OneDrive está cerrado?")
-        if not self.candado.acquire(blocking=False):
+        if self.estado["estado"] == "trabajando" or not self.candado.acquire(timeout=120):      # espera al cotejo automático
             return
         self.estado = {"estado": "trabajando", "hechas": 0, "total": 0}
         threading.Thread(target=self._trabajar, args=(c, dias), daemon=True).start()
@@ -102,8 +123,59 @@ class Guias:
         finally:
             self.candado.release()
 
+    def automatico(self):
+        """Registra sola las guías seguras. Las dudosas quedan en la pantalla Guías PDF para que alguien las mire."""
+        c = self.base.ajuste("carpeta_guias")
+        if not c or not os.path.isdir(c) or self.base.ajuste("guias_auto") == "0" or not self.candado.acquire(blocking=False):
+            return 0
+        try:
+            archivos = self._archivos(c)
+            vista = (self.base.version, len(archivos), max((a[1] for a in archivos), default=0))
+            if vista == self._vista:
+                return 0
+            x = self.cotejar(c, 0, archivos, {})
+            # si alguien deshizo una puesta sola, no se vuelve a poner
+            ya = {(h["tabla"], h["fila"], h["campo"]) for h in self.base.q("SELECT tabla, fila, campo FROM historial WHERE quien=?", AUTO)}
+            seguras = [i for i in x["poner"] if i.get("segura") and not any((i["tabla"], i["id"], k) in ya for k in (("peso", "bultos") if i.get("completa") else ("guia",)))]
+            n = self.poner(AUTO, seguras)["hechas"] if seguras else 0
+            if n:
+                x["poner"] = [i for i in x["poner"] if i not in seguras]
+            x["cuando"] = time.time()
+            self.resultado = x
+            self._vista = (self.base.version, *vista[1:])
+            return n
+        finally:
+            self.candado.release()
+
+    def por_revisar(self):
+        x = self.resultado
+        return len(x["poner"]) + len(x["distintas"]) if x else 0
+
+    @staticmethod
+    def _archivos(carpeta, desde=0):
+        archivos = []
+        for d, _, fs in os.walk(carpeta):
+            for a in fs:
+                if a.lower().endswith(".pdf"):
+                    with contextlib.suppress(OSError):
+                        s = os.stat(os.path.join(d, a))
+                        if s.st_mtime >= desde:
+                            archivos.append((os.path.join(d, a), s.st_mtime, s.st_size))
+        return archivos
+
     def _facturas(self, nombre, por_sec, por_num):
         """Todas las facturas que nombra el archivo: una guía puede llevar dos o más."""
+        r = self._principales(nombre, por_sec, por_num)
+        if r:
+            return r
+        vistos = set()                          # Ventas online: por número de factura o egreso, o por el texto completo
+        txt = plano(os.path.splitext(nombre)[0])
+        for k in documentos(nombre) + [("TXT", txt)]:
+            if k in por_sec and not (ids := {f["id"] for f in por_sec[k][1]}) <= vistos:
+                vistos |= ids; r.append(k)
+        return r
+
+    def _principales(self, nombre, por_sec, por_num):
         n, r = nombre.upper(), []
         nombradas = facturas_en(n)
         for m in nombradas:
@@ -121,26 +193,31 @@ class Guias:
                     return [k]
         return []
 
-    def cotejar(self, carpeta, dias=0):
+    def cotejar(self, carpeta, dias=0, archivos=None, estado=None):
         """dias=0: busca solo las facturas SIN guía, en toda la carpeta. Con días: revisa todo lo reciente."""
-        desde, archivos = (time.time() - dias * 86400 if dias else 0), []
-        for d, _, fs in os.walk(carpeta):
-            for a in fs:
-                if a.lower().endswith(".pdf"):
-                    with contextlib.suppress(OSError):
-                        s = os.stat(os.path.join(d, a))
-                        if s.st_mtime >= desde:
-                            archivos.append((os.path.join(d, a), s.st_mtime, s.st_size))
+        desde, estado = (time.time() - dias * 86400 if dias else 0), self.estado if estado is None else estado
+        if archivos is None:
+            archivos = self._archivos(carpeta, desde)
         por_sec, por_num = {}, {}
         for r in self.base.reporte():
             if k := llave(r["secuencial"]):
                 por_sec.setdefault(k, ("despachos", []))[1].append(r)
         for r in self.base.q("SELECT id, serie AS secuencial, cliente, guia, fecha, peso, bultos FROM online"):
-            if (k := llave(r["secuencial"])) and por_sec.get(k, ("online",))[0] == "online":
+            for k in documentos(r["secuencial"] or "") or [("TXT", plano(f"{r['secuencial'] or ''} {r['cliente'] or ''}"))]:
                 por_sec.setdefault(k, ("online", []))[1].append(r)
-        for k in por_sec:
-            por_num.setdefault(k[2], []).append(k)
-        vacia = lambda t, r: r["sin_guia"] if t == "despachos" else not r["guia"]
+        for k, (t, _) in por_sec.items():
+            if t == "despachos":
+                por_num.setdefault(k[2], []).append(k)
+        vacia = lambda t, r: (r["sin_guia"] or bool(r["guia"]) and sin_numero(r["guia"]) and not r["anulada"]) if t == "despachos" else sin_numero(r["guia"])
+        registradas = {}
+        for k, (t, l) in por_sec.items():
+            for r in l:
+                for g in GUIA.findall((r["guia"] or "").upper()) + GRM.findall((r["guia"] or "").upper()):
+                    registradas.setdefault(g, {})[(t, r["id"])] = r["secuencial"]
+        # palabras que salen en casi todas las guías (quien envía): no sirven para reconocer al cliente
+        cuenta = collections.Counter(p for _, v in self.leidas.values() for p in v.get("palabras", []))
+        comunes = {p for p, n in cuenta.items() if len(self.leidas) >= 30 and n > len(self.leidas) * .4}
+        reciente = time.time() - 45 * 86400
         faltan = {k for k, (t, l) in por_sec.items() if any(vacia(t, r) for r in l)}
         x = {k: [] for k in ("poner", "distintas", "ilegibles", "sin_factura", "sin_pdf", "no_hay", "pesos")} | {"coinciden": 0, "egresos": 0, "dias": dias, "archivos": len(archivos)}
         trabajo = []
@@ -149,12 +226,12 @@ class Guias:
             ks = self._facturas(nombre, por_sec, por_num)
             if not ks and "EGR" in nombre.upper() and "FAC" not in nombre.upper():
                 x["egresos"] += 1
-            elif dias or faltan & set(ks):      # los PDF de facturas completas ni se abren: OneDrive no los baja
+            elif dias or faltan & set(ks) or mt >= reciente and (v := self.leidas.get(ruta)) and v[0] == [mt, tam] and any(g not in registradas for g in v[1].get("guias", [])):      # los PDF de facturas completas ni se abren: OneDrive no los baja
                 trabajo.append((ruta, mt, tam, ks))
-        self.estado["total"] = x["pdf"] = len(trabajo)
+        estado["total"] = x["pdf"] = len(trabajo)
         con_pdf, vistas, usadas, nuevas = set(), set(), set(), {}
         for n, (ruta, mt, tam, ks) in enumerate(trabajo, 1):
-            self.estado["hechas"] = n
+            estado["hechas"] = n
             nombre, sello = os.path.basename(ruta), [mt, tam]
             v = self.leidas.get(ruta)
             if not v or v[0] != sello:
@@ -165,7 +242,7 @@ class Guias:
             if v:
                 nuevas[ruta] = v
             g_ = v[1] if v else {}
-            dentro = [k for s in g_.get("facturas", []) if (k := llave(s)) in por_sec]
+            dentro = list(dict.fromkeys(k for s in g_.get("facturas", []) for k in [llave(s), *documentos(s)] if k in por_sec))
             if not ks and len(dentro) == 1:          # el nombre no ayuda, pero LAAR escribe la factura dentro
                 ks = dentro
             if not ks:
@@ -175,7 +252,7 @@ class Guias:
             con_pdf |= set(ks)
             for k in ks:
                 tabla, filas = por_sec[k]
-                if not dias and k not in faltan:
+                if not dias and k not in faltan and not (guias and guias[0] not in registradas):
                     continue
                 item = {"archivo": nombre, "tabla": tabla, "secuencial": filas[0]["secuencial"], "cliente": filas[0]["cliente"]}
                 # ¿el PDF es de verdad de este cliente? Un archivo mal nombrado pondría la guía en otra factura
@@ -184,9 +261,14 @@ class Guias:
                     item["ojo"] = "Adentro dice " + por_sec[dentro[0]][1][0]["secuencial"]
                 elif not dentro and suyas and g_.get("palabras") and not suyas & set(g_["palabras"]):
                     item["ojo"] = "El destinatario tiene otro nombre"
+                elif tabla == "despachos" and APARTE.search(plano(nombre)):
+                    item["ojo"] = "El archivo habla de una devolución, ajuste o servicio técnico"
                 if len(ks) > 1:
                     item["juntas"] = len(ks)
                 item |= {"peso": g_.get("peso"), "bultos": g_.get("bultos")}
+                propias = suyas - comunes
+                # segura: el archivo nombra la factura y adentro está la misma factura o el nombre del cliente
+                segura = lambda k, i, p=propias: "ojo" not in i and bool(g_.get("guias")) and (k in dentro or bool(p) and len(p & set(g_["palabras"])) >= min(2, len(p)) or k[0] == "EGR" and not p)
                 tiene = {(r["guia"] or "").upper(): r for r in filas}
                 ya = next((g for g in guias if g in tiene), None)
                 if ya:
@@ -197,7 +279,7 @@ class Guias:
                     falta = {c: item[c] for c in ("peso", "bultos") if item[c] and r[c] in (None, "")}
                     if falta and (r["id"], tabla) not in vistas:
                         vistas.add((r["id"], tabla))
-                        x["poner"].append({c: v_ for c, v_ in item.items() if c not in ("peso", "bultos")} | falta | {"guia": ya, "id": r["id"], "fecha": r["fecha_guia"] if tabla == "despachos" else r["fecha"], "completa": True})
+                        x["poner"].append({c: v_ for c, v_ in item.items() if c not in ("peso", "bultos")} | falta | {"guia": ya, "id": r["id"], "segura": segura(k, item), "fecha": r["fecha_guia"] if tabla == "despachos" else r["fecha"], "completa": True})
                     continue
                 if len(guias) != 1:
                     x["ilegibles"].append(item | {"guias": guias, "otro": g_.get("otro", ""), "tiene": [g for g in tiene if g]})
@@ -211,8 +293,12 @@ class Guias:
                 fs = g_.get("fechas") or []
                 item |= {"guia": g, "fecha": min(fs, key=lambda q: abs((dt.date.fromisoformat(q) - dia).days)) if fs else dia.isoformat()}
                 libre = next((r for r in filas if vacia(tabla, r) and (tabla, r["id"]) not in usadas), None)
+                otra = next((s for (t, i), s in registradas.get(g, {}).items() if all(i != q["id"] or t != por_sec[j][0] for j in ks for q in por_sec[j][1])), None)
+                if otra and "ojo" not in item:
+                    item["ojo"] = f"Esa guía ya está en {otra}"
                 if libre:
                     usadas.add((tabla, libre["id"]))
+                    item["segura"] = segura(k, item)
                     x["poner"].append(item | {"id": libre["id"]})
                 else:
                     x["distintas"].append(item | {"id": filas[0]["id"], "tiene": [q for q in tiene if q] or [filas[0].get("guia_f") or "otra guía por poner"]})
@@ -243,12 +329,12 @@ class Guias:
             campo = "fecha_guia" if t == "despachos" else "fecha"
             with self.base.candado:
                 f = self.base.q(f"SELECT guia, peso, bultos, {campo} AS fecha FROM {t} WHERE id=?", int(i["id"]))
-                if not f or (f[0]["guia"] or i["guia"]).upper() != i["guia"]:
+                if not f or not sin_numero(f[0]["guia"]) and f[0]["guia"].upper() != i["guia"]:
                     saltadas.append(i.get("secuencial", ""))
                     continue
                 if not f[0]["fecha"] and i.get("fecha"):
                     self.base.cambiar(quien, t, int(i["id"]), campo, i["fecha"])
-                if not f[0]["guia"]:
+                if sin_numero(f[0]["guia"]):
                     self.base.cambiar(quien, t, int(i["id"]), "guia", i["guia"])
                 for k in ("peso", "bultos"):              # tu peso de báscula manda; el del PDF solo llena vacíos
                     if i.get(k) and f[0][k] in (None, ""):

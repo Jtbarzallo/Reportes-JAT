@@ -192,7 +192,7 @@ def coteja():
         z = ped("/api/guias")[1]
         if z["estado"] != "trabajando": return z["resultado"]
         time.sleep(.05)
-z = coteja(); ok("guía lista para poner", [(i["secuencial"][-5:], i["guia"], i["fecha"]) for i in z["poner"]] == [("31777", "730123456", hoy.isoformat())], z["poner"]); ok("coincide, distinta, sin factura", (z["coinciden"], [i["secuencial"][-1] for i in z["distintas"]], [i["archivo"] for i in z["sin_factura"]], z["egresos"]) == (1, ["2", "1"] if len(z["distintas"]) == 2 and z["distintas"][0]["secuencial"][-1] == "2" else [i["secuencial"][-1] for i in z["distintas"]], ["31777 OTRA EMPRESA.pdf"], 1), z); ok("ilegibles avisan", len(z["ilegibles"]) == 2, z["ilegibles"]); ok("venta online distinta", any(i["tabla"] == "online" for i in z["distintas"]))
+app.base.cambiar("J", "online", app.base.q("SELECT id FROM online WHERE cliente='WEB UNO'")[0]["id"], "guia", "730000007"); z = coteja(); ok("guía lista para poner", [(i["secuencial"][-5:], i["guia"], i["fecha"]) for i in z["poner"]] == [("31777", "730123456", hoy.isoformat())], z["poner"]); ok("coincide, distinta, sin factura", (z["coinciden"], [i["secuencial"][-1] for i in z["distintas"]], [i["archivo"] for i in z["sin_factura"]], z["egresos"]) == (1, ["2", "1"] if len(z["distintas"]) == 2 and z["distintas"][0]["secuencial"][-1] == "2" else [i["secuencial"][-1] for i in z["distintas"]], ["31777 OTRA EMPRESA.pdf"], 1), z); ok("ilegibles avisan", len(z["ilegibles"]) == 2, z["ilegibles"]); ok("venta online distinta", any(i["tabla"] == "online" for i in z["distintas"]))
 ok("cotejar no escribe nada", not app.base.linea(gx)["guia"]); ok("solo ver no pone guías", R("Leo", "/api/guias/poner", {"guias": z["poner"]})[0] == 403)
 ok("pone la guía", ped("/api/guias/poner", {"guias": z["poner"]})[1]["hechas"] == 1 and (app.base.linea(gx)["guia"], app.base.linea(gx)["fecha_guia"]) == ("730123456", hoy.isoformat())); app.base.cambiar("Ana", "despachos", gx, "guia", "LC77777777"); ok("no pisa la de otra persona", ped("/api/guias/poner", {"guias": z["poner"]})[1]["saltadas"] and ped("/api/guias/poner", {"guias": [z["poner"][0] | {"guia": "X"}]})[0] == 400)
 app.base.cambiar("Ana", "despachos", gx, "guia", "730123456"); z = coteja(); ok("luego coincide", z["coinciden"] == 2 and not z["poner"]); os.remove(os.path.join(gc, "31777 SONIDO ANDINO.pdf")); ok("avisa guía sin PDF", "FAC-000-001-101-000031777" in [i["secuencial"] for i in coteja()["sin_pdf"]]); ok("los PDF quedan intactos", all(open(os.path.join(gc, a), "rb").read() == antes_pdf[a] for a in os.listdir(gc)))
@@ -229,7 +229,7 @@ ok("llaves", guias.llave("FAC-000-001-101-000031777") == guias.llave("FAC-001-00
 VJ = "730222333\n08/Jan/2026\nREMITENTE\nNombreSONIDO ANDINO CASA LIRA\nL|ALT|A0|0|0 P.F.|P.Ver|Piezas16|  |1/3V. M|V. A$65.8|$0"
 viejo = os.path.join(gc, "FAC-000-001-101-000031777 FAC-000-001-101-000031778 SONIDO Y CASA LIRA.pdf"); pdf(os.path.basename(viejo), VJ); os.utime(viejo, (time.time() - 340 * 86400,) * 2)
 pdf("EGR-001-001-101-000031778 X.pdf", "730888888"); z = solo(); ok("una guía para dos facturas, aunque sea vieja", [(i["secuencial"][-5:], i["guia"], i["peso"], i["bultos"], i["fecha"], i["juntas"]) for i in z["poner"]] == [("31777", "730222333", 16, "3/3", "2026-01-08", 2), ("31778", "730222333", 16, "3/3", "2026-01-08", 2)], z["poner"])
-ok("un egreso no se confunde con factura", z["egresos"] == 2 and z["pdf"] == 1, (z["egresos"], z["pdf"])); os.remove(viejo)
+ok("un egreso no se confunde con factura", z["egresos"] == 2 and "EGR" not in str(z["poner"]), (z["egresos"], z["pdf"])); os.remove(viejo)
 GR = "GRM-000-001-101-000019229\nFecha de comprobante 01/04/2026\nComprobante GUIA DE REMISION\nSecuencial\n001-101-000031777\nSONIDO ANDINO"
 pdf("FAC-000-001-101-000031777 SONIDO ANDINO.pdf", GR); pdf("FAC-000-001-101-000031778 CASA LIRA.pdf", "FACTURA001-101-000031778 Clave de acceso 0209 CASA LIRA"); z = solo(); ok("guía de remisión GRM", (z["poner"][0]["guia"], z["poner"][0]["fecha"], z["poner"][0].get("ojo")) == ("GRM-000-001-101-000019229", "2026-04-01", None), z["poner"]); ok("factura guardada como guía se explica", "factura" in z["ilegibles"][0]["otro"], z["ilegibles"])
 ped("/api/guias/poner", {"guias": z["poner"]}); ok("GRM es Tecnodigi", app.base.linea(gx)["transporte_f"] == "TECNODIGI CIA LTDA")
@@ -237,6 +237,27 @@ os.remove(os.path.join(gc, "FAC-000-001-101-000031778 CASA LIRA.pdf")); ok("dice
 with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE id=?", (fy,)); app.base._reporte = None
 app.base.borrar("J", "despachos", app.base.crear("J", "despachos", {"factura_id": fx}))
 with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE id=?", (fx,)); app.base._reporte = None
+# cotejo automático: registra sola la segura, deja la dudosa, respeta al que deshace
+for a_ in os.listdir(gc): os.remove(os.path.join(gc, a_))
+fa = {}
+for n_, c_ in ((31801, "MARIA ELENA PRUEBA LOJA"), (31802, "PEDRO LUIS MUESTRA PAZ"), (31803, "ROSA INES EJEMPLO RIOS"), (31804, "LUIS ALBERTO MODELO SOL")):
+    q_ = app.base.crear("J", "facturas", {"secuencial": f"FAC-000-001-101-0000{n_}", "cliente": c_}); fa[n_] = (app.base.crear("J", "despachos", {"factura_id": q_}), q_)
+app.base.cambiar("J", "despachos", fa[31804][0], "guia", "0")
+on_ = {t: app.base.crear("J", "online", {"fecha": "2026-12-01", "serie": t, "cliente": c_}) for t, c_ in (("VENTAS ONLINE FAC-012-101-000099775", "DANIEL PRUEBA GUERRA"), ("EGR-001-001-101-000099062", "TT GYE LOCAL PRUEBA"), ("COMPRAS PUBLICAS 2026-04-11", "PAOLA EJEMPLO INGA"))}
+pdf("FAC-000-001-101-000031801 MARIA.pdf", "748111801 MARIA ELENA PRUEBA LOJA"); pdf("FAC-000-001-101-000031802 PEDRO.pdf", "748111802 OTRA PERSONA DISTINTA"); pdf("DEVOLUCION DE MERCADERIA FAC-000-001-101-000031803 ROSA.pdf", "748111803 ROSA INES EJEMPLO RIOS"); pdf("FAC-000-001-101-000031804 LUIS.pdf", "748111804 LUIS ALBERTO MODELO SOL")
+pdf("VENTAS ONLINE FAC-012-101-000099775 DANIEL.pdf", "748199775 DANIEL PRUEBA GUERRA"); pdf("EGR-001-001-101-99062 TT GYE.pdf", "748199062 TT GYE LOCAL PRUEBA"); pdf("COMPRAS PUBLICAS 2026-04-11 PAOLA EJEMPLO INGA.pdf", "748199411 PAOLA EJEMPLO INGA")
+gg = lambda n_: app.base.linea(fa[n_][0])["guia"]; go_ = lambda: [app.base.q("SELECT guia FROM online WHERE id=?", i)[0]["guia"] for i in on_.values()]
+app.base.poner_ajuste("guias_auto", "0"); ok("apagado no registra", app.guias.automatico() == 0 and not gg(31801)); ped("/api/guias/auto", {"si": True})
+ok("registra solas las seguras", (app.guias.automatico(), gg(31801), gg(31804)) == (5, "748111801", "748111804") and go_() == ["748199775", "748199062", "748199411"], (gg(31801), gg(31804), go_()))
+ok("las dudosas se revisan", not gg(31802) and not gg(31803) and ped("/api/pulso")[1]["guias"] == 2 and len(ped("/api/guias")[1]["solas"]) == 5, app.guias.resultado["poner"])
+hd = app.base.q("SELECT id FROM historial WHERE quien=? AND fila=? AND tabla='despachos' AND campo='guia'", guias.AUTO, fa[31801][0])[0]["id"]; ped("/api/deshacer", {"id": hd}); app.guias.automatico(); ok("si se deshace, no insiste", not gg(31801), gg(31801))
+app.base.cambiar("J", "despachos", fa[31801][0], "guia", "748111802"); app.base.cambiar("J", "despachos", fa[31802][0], "guia", None); app.guias.automatico(); ok("guía ya usada en otra factura no se repite", not gg(31802))
+ok("y avisa la del PDF que nadie tiene", [(i["secuencial"][-5:], i["guia"]) for i in app.guias.resultado["distintas"]] == [("31801", "748111801")], app.guias.resultado["distintas"])
+for a_ in os.listdir(gc): os.remove(os.path.join(gc, a_))
+with app.base.cambio() as con:
+    for x_, y_ in fa.values(): con.execute("DELETE FROM despachos WHERE id=?", (x_,)); con.execute("DELETE FROM facturas WHERE id=?", (y_,))
+    for x_ in on_.values(): con.execute("DELETE FROM online WHERE id=?", (x_,))
+    app.base._reporte = None
 # series: como se anotan en la factura de papel, sin el 21
 nu = lambda s, **k: {"teclado": "psr-e483", "serie": s, "ingreso": "2026-12-16", **k}
 cr = ped("/api/serie/crear", {"filas": [nu("21YHZZ99034"), nu("21YHZZ99032", numero="11"), nu("21YHZZ99041"), nu("21YEZZ91034"), nu("22YEZZ91034"), nu("21yhzz99034"), {"serie": "SOLA"}]})[1]

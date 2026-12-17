@@ -84,3 +84,8 @@
 - Jorge pidió el botón. Antes solo salía en la ventana pequeña, al encender y si había versión nueva: casi no se veía.
 - El reemplazo del .exe esperaba 30 segundos; si el respaldo tardaba más, la actualización se perdía. Ahora espera hasta 5 minutos.
 - En GitHub Actions se prueba de verdad en Windows: el programa baja la versión publicada, se cierra, se reemplaza y vuelve a abrir.
+
+## 17 dic 2026: v1.9.3, cotejo automático
+- Jorge: hay guías que no se registran en facturas que ya se fueron. Se revisó su base y los nombres de sus PDF, en solo lectura. Causas: el cotejo corría solo al tocar el botón; las ventas online con texto delante y los egresos no se buscaban; un 0 en la casilla contaba como guía; las distintas no salían en "Solo las facturas sin guía".
+- Repetido con una copia de sus datos: 24 guías seguras y 2 distintas, más los egresos que antes se saltaban.
+- Todo lo que pone solo queda en Historial como "Cotejo automático".

@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import crear_guia, excel, mensajes, oneview, reglas, sistema
 from .datos import Base, Conflicto, Invalido
-from .guias import Guias, buscar_carpetas
+from .guias import AUTO, Guias, buscar_carpetas
 from .sinc import Sincronizador, buscar_excel
 from .modulos import DESPACHO, FACTURA, SECCIONES, TABLAS
 
@@ -28,12 +28,18 @@ class App:
         self.fallos, self.excel_hecho = {}, 0
         self.por_crear = {}                    # guía preparada por cada persona, hasta que el transporte da el número
         self.candado_tarea = threading.Lock()
-        self.vivo = True
+        self.vivo, self.cotejar_ya = True, False
         self.act = {"estado": "nada"}          # actualizaciones: nada, buscando, aldia, hay, bajando, cerrando o mal
         self._hallada, self._act_visto, self.debe_cerrar = None, 0, False
         self.candado_act = threading.Lock()
         self.guias = Guias(self.base, self.datos)
         self.sinc = Sincronizador(self.base, self.datos, self.docs)
+
+    def cotejar_solo(self):
+        try:
+            self.guias.automatico()
+        except Exception:
+            sistema.anotar_error("cotejo automático: " + traceback.format_exc())
 
     # ------------------------------------------------------- actualizaciones
     def buscar_act(self, obligar=False):
@@ -114,6 +120,9 @@ class App:
                 self.sinc.ciclo()
             except Exception:
                 sistema.anotar_error(traceback.format_exc())
+            if n % 24 == 2 or self.cotejar_ya:          # cada 2 minutos, y al llegar facturas nuevas
+                self.cotejar_ya = False
+                threading.Thread(target=self.cotejar_solo, daemon=True).start()
             if n % 12 == 1:
                 threading.Thread(target=self.buscar_act, daemon=True).start()
             if n % 60 == 0:
@@ -409,7 +418,7 @@ class Pedido(BaseHTTPRequestHandler):
                     "factura": [c.publico() for c in FACTURA], "despacho": [c.publico() for c in DESPACHO],
                     "transportes": app.transportes(), "recuperada": b.recuperada if yo["jefe"] else None})
             if ruta == "pulso":
-                return self._enviar(200, {"version": b.version})
+                return self._enviar(200, {"version": b.version, "guias": app.guias.por_revisar()})
             if ruta == "reporte":
                 return self._enviar(200, app.reporte(p))
             if ruta == "facturas":
@@ -462,7 +471,8 @@ class Pedido(BaseHTTPRequestHandler):
             if ruta == "actualizacion":
                 jefe(); return self._enviar(200, app.act | {"actual": sistema.VERSION})
             if ruta == "guias":
-                return self._enviar(200, {"carpeta": b.ajuste("carpeta_guias"), **app.guias.estado, "resultado": app.guias.resultado})
+                return self._enviar(200, {"carpeta": b.ajuste("carpeta_guias"), **app.guias.estado, "resultado": app.guias.resultado, "auto": b.ajuste("guias_auto") != "0",
+                    "solas": b.q("SELECT h.cuando, h.despues AS guia, h.nombre, h.tabla, h.fila FROM historial h WHERE h.quien=? AND h.campo='guia' AND NOT h.deshecho ORDER BY h.id DESC LIMIT 30", AUTO)})
             if ruta == "guias/buscar":
                 jefe(); return self._enviar(200, {"carpetas": buscar_carpetas(sistema.carpetas_onedrive())})
             if ruta == "linea/buscar":
@@ -491,6 +501,7 @@ class Pedido(BaseHTTPRequestHandler):
         if ruta == "oneview/comparar":
             return self._enviar(200, oneview.comparar(b, d["filas"] if "filas" in d else oneview.filas_de_texto(str(d["texto"]))))
         if ruta == "oneview/guardar":
+            app.cotejar_ya = True
             return self._enviar(200, oneview.guardar(b, quien, d["filas"] if "filas" in d else oneview.filas_de_texto(str(d["texto"]))))
         if ruta == "mensajes/leer":
             return self._enviar(200, mensajes.leer(b, d))
@@ -568,6 +579,8 @@ class Pedido(BaseHTTPRequestHandler):
             with b.cambio() as con:
                 con.execute("DELETE FROM usuarios WHERE id=?", (int(d["id"]),))
             return self._enviar(200, {"ok": 1})
+        if ruta == "guias/auto":
+            b.poner_ajuste("guias_auto", "1" if d["si"] else "0"); app.cotejar_ya = bool(d["si"]); return self._enviar(200, {"ok": 1})
         if ruta == "guias/carpeta":
             c = os.path.abspath(str(d["carpeta"]).strip().strip('"'))
             if not str(d["carpeta"]).strip() or not os.path.isdir(c):

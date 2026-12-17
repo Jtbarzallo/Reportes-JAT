@@ -1,7 +1,7 @@
 """Cosas de Windows: carpetas, abrir con Windows, dirección en la red y actualizaciones."""
 import hashlib, json, os, re, socket, subprocess, sys, tempfile, time, urllib.request
 
-NOMBRE, VERSION, REPO = "Reporte JAT", os.environ.get("REPORTE_JAT_PRUEBA_VERSION") or "1.9.2", "Jtbarzallo/Reportes-JAT"
+NOMBRE, VERSION, REPO = "Reporte JAT", os.environ.get("REPORTE_JAT_PRUEBA_VERSION") or "1.9.3", "Jtbarzallo/Reportes-JAT"
 PUERTO = int(os.environ.get("REPORTE_JAT_PUERTO", 8770))
 WIN = sys.platform == "win32"
 EMPACADO = getattr(sys, "frozen", False)
@@ -129,7 +129,17 @@ def instalarse():
     if not aqui and _v(hay) <= _v(VERSION):          # un descargado viejo no reemplaza a uno más nuevo
         os.makedirs(os.path.dirname(fijo), exist_ok=True)
         shutil.copyfile(sys.executable, fijo + ".tmp")
-        os.replace(fijo + ".tmp", fijo)
+        try:
+            os.replace(fijo + ".tmp", fijo)
+        except PermissionError:                      # el anterior aún se está cerrando: Windows deja cambiarle el nombre
+            os.replace(fijo, f"{fijo}.{int(time.time())}.viejo")
+            os.replace(fijo + ".tmp", fijo)
+    for x in os.listdir(os.path.dirname(fijo)):
+        if x.startswith("ReporteJAT.exe.") and x.endswith(".viejo"):
+            try:
+                os.remove(os.path.join(os.path.dirname(fijo), x))
+            except OSError:
+                pass
     escritorio = _carpeta_windows("Desktop", os.path.expanduser(r"~\Desktop"))
     inicio = _carpeta_windows("Programs", os.path.join(os.environ.get("APPDATA", ""), r"Microsoft\Windows\Start Menu\Programs"))
     marca = os.path.join(carpeta_datos(), "icono_puesto")

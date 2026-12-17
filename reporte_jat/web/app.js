@@ -48,7 +48,7 @@ const hacer = f => async (...a) => { try { return await f(...a); } catch (e) { f
 const ocupado = (f) => hacer(async ev => { const b = ev.currentTarget; b.disabled = true; try { await f(ev); } finally { b.disabled = false; } });
 
 // ------------------------------------------------------------------ marco
-const VISTAS = () => ({facturas: "Tabla facturas", reporte: "Reporte de facturación", guias: "Guías PDF", ...Object.fromEntries(Object.entries(E.info.secciones).map(([k, s]) => [k, s.titulo])), historial: "Historial",
+const VISTAS = () => ({facturas: "Tabla facturas", reporte: "Reporte de facturación", guias: "Guías PDF", ...(E.yo.solo_ver ? {} : {whatsapp: "WhatsApp"}), ...Object.fromEntries(Object.entries(E.info.secciones).map(([k, s]) => [k, s.titulo])), historial: "Historial",
   ...(E.yo.jefe ? {ajustes: "Ajustes"} : {}), oneview: "Traer de OneView"});
 
 function olas() {
@@ -79,7 +79,7 @@ async function mostrar() {
   E.vista = VISTAS()[v] ? v : "reporte"; E.alFin = false; E.desde = v === "reporte" || v === "series" || !VISTAS()[v] ? "fin" : 0;
   marco();
   if (E.info.vacio && (E.vista === "reporte" || E.vista === "facturas")) return pintarVacio();
-  await ({facturas: pintarFacturas, reporte: pintarReporte, guias: pintarGuias, historial: pintarHistorial, ajustes: pintarAjustes, oneview: pintarOneView}[E.vista] || pintarSeccion)();
+  await ({facturas: pintarFacturas, reporte: pintarReporte, guias: pintarGuias, whatsapp: pintarWhatsApp, historial: pintarHistorial, ajustes: pintarAjustes, oneview: pintarOneView}[E.vista] || pintarSeccion)();
 }
 addEventListener("hashchange", hacer(mostrar));
 
@@ -745,9 +745,9 @@ function lineaHistorial(x, luego) {
   const va = v => v == null || v === "" ? "vacío" : /^\d{4}-\d\d-\d\d$/.test(v) ? fecha(v) : String(v);
   if (x.accion === "choque") return h("div.his", {}, h("div", {}, h("b", {}, "Revisar"), " · ", fecha(x.cuando) + " " + x.cuando.slice(11, 16)), h("div", {}, x.nombre),
     h("div.aviso-caja", {}, x.campo ? ["En el Excel decía ", h("b", {}, va(x.antes)), " en " + (x.titulo || x.campo) + ". Quedó lo del programa: ", h("b", {}, va(x.despues))] : ["Decía: ", h("b", {}, va(x.antes))]));
-  return h("div.his", {}, h("div", {}, h("b", {}, x.quien), " ", x.campo ? (x.accion === "deshacer" ? "deshizo: " : x.accion === "oneview" ? "actualizó de OneView: " : "cambió ") + (x.titulo || x.campo) : DICE[x.accion] || x.accion, " · ", fecha(x.cuando) + " " + x.cuando.slice(11, 16)),
+  return h("div.his", {}, h("div", {}, h("b", {}, x.quien), " ", x.campo ? (x.accion === "deshacer" ? "deshizo: " : x.accion === "whatsapp" ? "puso desde WhatsApp: " : x.accion === "oneview" ? "actualizó de OneView: " : "cambió ") + (x.titulo || x.campo) : DICE[x.accion] || x.accion, " · ", fecha(x.cuando) + " " + x.cuando.slice(11, 16)),
     h("div", {}, x.nombre), x.campo && h("div", {style: "white-space:pre-line"}, "De ", h("b", {}, va(x.antes)), " a ", h("b", {}, va(x.despues))),
-    x.deshecho ? h("b", {}, "Ya se deshizo") : !E.yo.solo_ver && (x.accion === "cambiar" || x.accion === "borrar") && h("button.lazo", {onclick: ocupado(async () => { await pedir("deshacer", {id: x.id}); avisar("Listo, quedó como antes", "bien"); await luego(); })}, x.accion === "borrar" ? "Recuperar" : "Deshacer este cambio"));
+    x.deshecho ? h("b", {}, "Ya se deshizo") : !E.yo.solo_ver && ["cambiar", "borrar", "whatsapp"].includes(x.accion) && h("button.lazo", {onclick: ocupado(async () => { await pedir("deshacer", {id: x.id}); avisar("Listo, quedó como antes", "bien"); await luego(); })}, x.accion === "borrar" ? "Recuperar" : "Deshacer este cambio"));
 }
 async function pintarHistorial() {
   const d = await pedir("historial?desde=" + E.desde);
@@ -829,6 +829,73 @@ function favorito() {
     addEventListener("message", function m(e) { if (e.source === w && e.data === "jat-listo") { w.postMessage({jat: F}, O); removeEventListener("message", m); } });
   };
   return "javascript:(" + codigo.toString().replace(/\s*\n\s*/g, "") + ")(" + JSON.stringify(location.origin) + ")";
+}
+// -------------------------------------------------------------- WhatsApp
+// Lee el chat que la persona tiene abierto: lo que seleccionó, o los últimos mensajes a la vista. No escribe ni envía nada.
+function lectorWhatsApp() {
+  const leer = function () {
+    var todos = [].slice.call(document.querySelectorAll("[data-pre-plain-text]")), s = getSelection();
+    var marcados = s && !s.isCollapsed ? todos.filter(function (n) { return s.containsNode(n, true); }) : [];
+    if (!todos.length) { alert("Primero abre el chat donde te mandaron las facturas."); return null; }
+    return (marcados.length ? marcados : todos.slice(-80)).map(function (n) {
+      var m = /^\s*\[([^\]]+)\]\s*([\s\S]*?):?\s*$/.exec(n.getAttribute("data-pre-plain-text")) || [];
+      var q = n.querySelector(".quoted-mention"), t = [].slice.call(n.querySelectorAll(".selectable-text")).filter(function (x) { return !x.parentElement.closest(".selectable-text") && !x.classList.contains("quoted-mention") && !x.closest(".quoted-mention") && !x.querySelector(".quoted-mention"); });
+      return {cuando: m[1] || "", quien: m[2] || "", cita: q ? q.innerText : "", texto: t.length ? t[t.length - 1].innerText : q ? n.innerText.replace(q.innerText, "") : n.innerText};
+    }).filter(function (x) { return x.texto.trim(); });
+  };
+  return "(" + leer + ")()";
+}
+const WHATSAPP_WEB = "https://web.whatsapp.com/";
+window.jatMensajes = hacer(async mensajes => {
+  if (!E.yo) throw Object.assign(new Error("Primero entra con tu nombre y clave, y vuelve a tocar JAT WhatsApp"), {red: 1});
+  if (E.yo.solo_ver) throw Object.assign(new Error("Tu usuario es solo para ver"), {red: 1});
+  E.msj = {mensajes}; ir("whatsapp");
+});
+const DATO = {observaciones: "Observaciones", direccion: "Dirección", ciudad: "Ciudad", bultos: "Bultos", peso: "Peso (kg)"};
+async function pintarWhatsApp() {
+  if (E.yo.solo_ver) return ir("reporte");
+  if (E.msj) return revisarMensajes();
+  const t = h("textarea.campo", {style: "width:100%;min-height:150px", placeholder: "Pega aquí los mensajes", "aria-label": "Mensajes de WhatsApp"});
+  llenar($("main"), h("h2", {}, "Leer pedidos de WhatsApp"),
+    h("div.aviso-caja", {style: "max-width:940px;margin:0 0 16px"}, "Busca en los mensajes el número de factura y qué hacer con ella: dirección, ciudad, bultos, peso, solo factura. Tú revisas antes de guardar."),
+    EN_NAVEGADOR && h("div.paso", {}, h("h3", {style: "margin-top:0"}, "Con el botón JAT (recomendado)"),
+      h("ol", {}, h("li", {}, "Abre el chat en la pestaña WhatsApp."), h("li", {}, "Toca el botón amarillo ", h("b", {}, "JAT WhatsApp"), ", arriba. Lee los últimos mensajes del chat."), h("li", {}, "Si solo quieres algunos, márcalos antes con el ratón.")),
+      h("p", {}, h("button.b.oro", {onclick: () => window.open(WHATSAPP_WEB, "_blank")}, "Abrir WhatsApp"))),
+    h("div.paso", {}, h("h3", {style: "margin-top:0"}, "Copiando y pegando"), h("div", {}, "Sirve también con el programa WhatsApp de la computadora."), t,
+      h("p", {}, h("button.b.lleno", {onclick: ocupado(() => { if (!t.value.trim()) throw Object.assign(new Error("Primero pega los mensajes"), {red: 1}); E.msj = {texto: t.value}; return revisarMensajes(); })}, "Leer"))));
+}
+async function revisarMensajes(guardado) {
+  const d = await pedir("mensajes/leer", E.msj), lista = [];
+  if (E.vista !== "whatsapp") return;
+  const boton = h("button.b.oro", {style: "font-size:1.15rem", onclick: ocupado(async () => {
+    const c = lista.filter(x => x.si.checked).map(x => ({id: x.f.id, tabla: x.f.tabla, secuencial: x.f.secuencial, campo: x.c.campo, antes: x.c.antes, valor: x.v.value}));
+    const r = await pedir("mensajes/guardar", {cambios: c});
+    r.mal.forEach(x => avisar(`${x.secuencial.slice(-5)} ${DATO[x.campo]}: ${x.error}`, "mal"));
+    if (r.guardados) avisar(r.guardados === 1 ? "1 dato guardado" : r.guardados + " datos guardados", "bien");
+    await revisarMensajes(r.guardados);
+  })});
+  const contar = () => { const n = lista.filter(x => x.si.checked).length; boton.textContent = n ? `Guardar lo marcado (${n})` : "Marca lo que quieres guardar"; boton.disabled = !n; };
+  const cambio = (f, c) => {
+    const si = h("input", {type: "checkbox", checked: c.marcar, "aria-label": "Guardar " + DATO[c.campo], onchange: contar}), largo = c.campo === "direccion" || c.campo === "observaciones";
+    const v = h(largo ? "textarea.campo" : "input.campo", {value: c.valor, rows: largo ? 2 : null, "aria-label": DATO[c.campo] + " " + f.secuencial.slice(-5), oninput: () => { si.checked = true; contar(); }});
+    lista.push({f, c, si, v});
+    return h("div.msj-dato", {}, h("label", {}, si, h("b", {}, DATO[c.campo])), h("div", {}, v, c.habia && h("div", {}, "Ahora dice: ", h("b", {}, c.habia))));
+  };
+  const factura = f => h("div.msj-fac", {}, h("div", {}, f.tabla === "despachos" ? h("button.lazo", {onclick: () => abrirLinea(f.id)}, f.secuencial) : h("b", {}, f.secuencial + " (venta online)"), " ", h("b", {}, f.cliente)),
+    f.ojo.map(x => h("span.avi", {}, x)), f.cambios.length ? f.cambios.map(c => cambio(f, c)) : h("div", {}, f.ojo.length ? "" : "Nada que poner: ya está igual o el mensaje no dice qué hacer."));
+  const suelto = m => {                // dice qué hacer, pero no de qué factura
+    const n = h("input.campo", {inputMode: "numeric", placeholder: "Número", "aria-label": "Número de factura", style: "width:150px"});
+    return h("form.fila", {style: "margin:10px 0 0", onsubmit: hacer(async e => { e.preventDefault(); if (!/^\d{3,9}$/.test(n.value.trim())) return avisar("Escribe el número de la factura", "mal");
+      E.msj = {mensajes: d.mensajes.slice().reverse().map(x => x.texto === m.texto && x.quien === m.quien ? {...x, texto: "factura " + n.value.trim() + "\n" + x.texto} : x)}; await revisarMensajes(); })},
+      h("b", {}, "No dice de qué factura es:"), n, h("button.b", {}, "Buscar"));
+  };
+  llenar($("main"), h("h2", {}, "Pedidos de WhatsApp"),
+    h("div.fila.msj-barra", {}, boton, h("button.b", {onclick: () => { E.msj = null; pintarWhatsApp(); }}, "Leer otros"), h("button.b", {onclick: () => ir("reporte")}, "Ir al Reporte")),
+    guardado > 0 && h("div.aviso-caja.verde", {style: "margin:0 0 14px;max-width:1000px"}, "Guardado en el Reporte. Si algo quedó mal, en Historial se deshace."),
+    h("p", {}, `${d.leidos} mensajes leídos. ` + (d.iguales ? `${d.iguales} ya estaban en el Reporte. ` : "") + (d.mensajes.length ? "" : d.iguales ? "No queda nada pendiente." : "Ninguno nombra una factura que esté en el Reporte. Si es nueva, primero tráela de OneView.")),
+    d.mensajes.map(m => h("div.msj", {}, (m.quien || m.cuando) && h("div", {}, h("b", {}, m.quien), " ", m.cuando), h("div.msj-texto", {}, m.texto),
+      m.no_estan.length > 0 && h("span.avi", {}, "No está en el Reporte: " + m.no_estan.join(", ") + ". Tráela primero de OneView."), m.facturas.map(factura), !m.facturas.length && !m.no_estan.length && suelto(m))));
+  contar();
 }
 // El Navegador JAT entrega aquí las filas que leyó en OneView.
 window.jatRegistrar = hacer(async filas => {

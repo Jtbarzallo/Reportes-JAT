@@ -13,10 +13,10 @@ namespace NavegadorJat
         {
             var a = new Ajustes();
             foreach (var x in new[] { "http://127.0.0.1:8770/", "http://127.0.0.1:8770/#guia", Ajustes.OneView, Ajustes.Laar, Ajustes.Servi, "https://laarcourier.com/", "HTTPS://FENIX.LaarCourier.com/x",
-                "https://1drv.ms/x/s!abc", "https://login.live.com/", "https://login.microsoftonline.com/", "https://empresa.sharepoint.com/a", "about:blank", "blob:http://oneview.lavictoria.ec:8080/1-2" })
+                "https://1drv.ms/x/s!abc", "https://login.live.com/", "https://login.microsoftonline.com/", "https://empresa.sharepoint.com/a", "https://web.whatsapp.com/", "about:blank", "blob:http://oneview.lavictoria.ec:8080/1-2" })
                 Ok("debe abrir " + x, a.Permitida(Ajustes.Dir(x)));
             foreach (var x in new[] { "https://google.com/", "http://127.0.0.1:9999/", "http://localhost:8770/", "https://laarcourier.com.malo.com/", "https://malolaarcourier.com/", "https://malo.com/?u=laarcourier.com", "https://laarcourier.com@malo.com/",
-                "file:///C:/Windows/win.ini", "javascript:alert(1)", "data:text/html,x", "about:config", "ftp://laarcourier.com/", "edge://settings", "https://1drv.ms.malo.com", "", "nada" })
+                "file:///C:/Windows/win.ini", "javascript:alert(1)", "data:text/html,x", "about:config", "ftp://laarcourier.com/", "edge://settings", "https://1drv.ms.malo.com", "https://web.whatsapp.com.malo.com/", "http://web.whatsapp.com/", "https://wa.me/1", "", "nada" })
                 Ok("no debe abrir " + x, !a.Permitida(Ajustes.Dir(x)));
             Ok("puente solo transporte", Ajustes.EsTransporte(Ajustes.Dir(Ajustes.Servi)) && !Ajustes.EsTransporte(Ajustes.Dir(Ajustes.OneView)) && !Ajustes.EsTransporte(Ajustes.Dir("https://malolaarcourier.com/")));
             a.extras.Add(new Pagina { nombre = "SRI", url = "https://srienlinea.sri.gob.ec/" });

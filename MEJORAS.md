@@ -30,6 +30,20 @@ Lluvia de ideas (guías): escribirlas solas sin preguntar (descartado por ahora:
 - [x] Lista "Facturación" de OneView (ListaFacturas.do): trae el No. de identificación; completa el RUC de los clientes
 - [x] Facturas PDF (botón Ride): RUC, dirección de la factura y correo. La dirección de envío no se pisa
 
+## v1.9.0 (17 dic 2026): pedidos de WhatsApp
+Pedido de Jorge: "también debe tener WhatsApp, para que identifique qué facturas van a tal dirección, cuántos bultos, solo factura, etc."
+- [x] Pestaña WhatsApp en el Navegador JAT y botón amarillo JAT WhatsApp: lee el chat abierto (lo marcado, o los últimos mensajes)
+- [x] Reconoce factura (varias a la vez, rangos, 31630/31/32), dirección, ciudad, bultos, peso, solo factura, no despachar, retira el cliente, urgente
+- [x] Si el lugar coincide con una dirección que el cliente ya tiene, pone esa completa
+- [x] Une el mensaje siguiente de la misma persona y las respuestas que citan la factura; manda el mensaje más nuevo
+- [x] Nada se guarda solo: se revisa, se corrige y se marca. Lo que ya estaba escrito no se marca. Se deshace en Historial
+- [x] También copiando y pegando, para el WhatsApp instalado en la PC
+- [ ] Afinar con mensajes reales de los vendedores
+- [ ] Leer fotos y PDF que llegan por WhatsApp
+- [ ] Unir con el historial de Alertas JAT
+
+Lluvia de ideas: leer todos los chats solo, sin tocar nada (descartado: entra en chats privados y WhatsApp puede bloquear la cuenta); guardar directo sin revisar (descartado: un mensaje mal entendido manda mercadería a otro lado); mandar los mensajes a una inteligencia artificial (descartado: cuesta y saca datos de clientes de la PC); reglas propias más revisión (elegido).
+
 ## v1.8.0 (16 dic 2026): Navegador JAT (pedido de Jorge: "un navegador web que trabaje solo con Reportes JAT y su entorno")
 - [x] Navegador propio con pestañas fijas: Reporte JAT, OneView, LAAR, Servientrega, Excel en línea. Letra grande, A+ y A− por página
 - [x] JAT Facturas y JAT Guía son botones: ya no hay que arrastrar favoritos. Usan los mismos códigos que ya funcionaban

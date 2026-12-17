@@ -23,6 +23,7 @@ namespace NavegadorJat
         public const string OneView = "http://oneview.lavictoria.ec:8080/OneView/";
         public const string Laar = "https://fenix.laarcourier.com/Operaciones/View/Guias/Crear_Guias.aspx";
         public const string Servi = "https://servicli.servientrega.com.ec/Formularios/ImprimirGuiaA4.aspx";
+        public const string WhatsApp = "https://web.whatsapp.com/";
         // El entorno de Reporte JAT. Cada nombre vale para el sitio y sus partes (fenix.laarcourier.com).
         static readonly string[] Trabajo = { "lavictoria.ec", "laarcourier.com", "servientrega.com.ec" };
         // El Excel en línea y la entrada a la cuenta de Microsoft.
@@ -41,6 +42,7 @@ namespace NavegadorJat
         }
         public static bool EsOneView(Uri u) => Web(u) && Es(Sitio(u), "lavictoria.ec");
         public static bool EsTransporte(Uri u) => Web(u) && (Es(Sitio(u), "laarcourier.com") || Es(Sitio(u), "servientrega.com.ec"));
+        public static bool EsWhatsApp(Uri u) => Web(u) && u.Scheme == "https" && Sitio(u) == "web.whatsapp.com";
         public static bool EsMicrosoft(Uri u) => Web(u) && Microsoft.Any(d => Es(Sitio(u), d));
         public bool Principal { get { var r = Dir(reporte); return r != null && r.IsLoopback; } }
 
@@ -51,7 +53,7 @@ namespace NavegadorJat
             if (u.Scheme == "blob") return true;                                 // documentos que arma una página ya permitida
             if (!Web(u)) return false;
             var s = Sitio(u);
-            return EsReporte(u) || Trabajo.Any(d => Es(s, d)) || EsMicrosoft(u) || extras.Any(x => Web(Dir(x.url)) && Es(s, Sitio(Dir(x.url))));
+            return EsReporte(u) || Trabajo.Any(d => Es(s, d)) || EsMicrosoft(u) || EsWhatsApp(u) || extras.Any(x => Web(Dir(x.url)) && Es(s, Sitio(Dir(x.url))));
         }
 
         /// <summary>Acepta lo que escribe una persona: 192.168.1.20, 192.168.1.20:8770 o la dirección completa.</summary>

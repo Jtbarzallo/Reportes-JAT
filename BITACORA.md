@@ -89,3 +89,9 @@
 - Jorge: hay guías que no se registran en facturas que ya se fueron. Se revisó su base y los nombres de sus PDF, en solo lectura. Causas: el cotejo corría solo al tocar el botón; las ventas online con texto delante y los egresos no se buscaban; un 0 en la casilla contaba como guía; las distintas no salían en "Solo las facturas sin guía".
 - Repetido con una copia de sus datos: 24 guías seguras y 2 distintas, más los egresos que antes se saltaban.
 - Todo lo que pone solo queda en Historial como "Cotejo automático".
+
+## 17 dic 2026: v1.10.0, fila por imprimir
+- Jorge se pierde entre las impresas y las que faltan. `impresion.py` guarda el estado de cada factura en la tabla `impresas` de la misma base (entra en los respaldos).
+- Al estrenarla quedan en la fila solo las de los últimos 7 días que siguen sin guía; las demás se dan por impresas.
+- El Navegador JAT toca el Imprimir de la fila en OneView y abre la ventana de impresión. Cuidado: en la tabla de OneView la fecha va pegada al número de factura al leer el texto.
+- Probado en Windows con un OneView imitado. Falta el OneView real.

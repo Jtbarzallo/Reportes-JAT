@@ -33,7 +33,7 @@ namespace NavegadorJat
         readonly Timer reloj = new Timer { Interval = 1500 }; bool probando, encendi;
         public bool Fallo;
         // Factura que se está imprimiendo: cuál, desde cuándo, y si se pidió desde la fila de Reporte JAT.
-        string facImp; DateTime horaImp; bool desdeFila; Label avisoImp;
+        string facImp; DateTime horaImp; bool desdeFila; Label avisoImp; string yaImp;
 
         static string ExeReporte => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "ReporteJAT", "ReporteJAT.exe");
 
@@ -251,12 +251,12 @@ ver(document);return r;})('FAC')";
             {
                 if (!aj.EsReporte(Ajustes.Dir(e.Source))) return;
                 if (t.StartsWith("imprimir:") && fac != null) await ImprimirFactura(fac);
-                else if (t.StartsWith("ya-impresa:") && avisoImp != null && !avisoImp.IsDisposed) { avisoImp.Text = "OJO: ya la imprimiste el " + t.Substring(11) + ". " + avisoImp.Text; avisoImp.ForeColor = Color.DarkRed; }
+                else if (t.StartsWith("ya-impresa:")) { yaImp = t.Substring(11); Ojo(); }      // llega antes o después que la ventana
             }
             else if (t.StartsWith("abrio:") && fac != null)
             {
                 if (facImp != fac) desdeFila = false;
-                facImp = fac; horaImp = DateTime.Now; if (p.Fija) QuitarTira(p);
+                facImp = fac; horaImp = DateTime.Now; yaImp = null; avisoImp = null; if (p.Fija) QuitarTira(p);
                 await EnReporte("jatAbierta('" + fac + "')");
             }
         }
@@ -293,7 +293,12 @@ ver(document);return r;})('FAC')";
             }));
             var sale = Estilo.Boton("Sí, ya está impresa", Estilo.Verde, Color.White, 15, () => Fin(true));
             var f = Tira(n, "Factura " + fac.Substring(16).TrimStart('0') + ": ¿salió bien el papel?", sale, Gris("No salió", () => Fin(false)), Gris("Imprimir otra vez", () => n.Web?.ShowPrintUI(CoreWebView2PrintDialogKind.Browser)));
-            avisoImp = (Label)f.Controls[0];
+            avisoImp = (Label)f.Controls[0]; Ojo();
+        }
+        void Ojo()
+        {
+            if (yaImp == null || avisoImp == null || avisoImp.IsDisposed) return;
+            avisoImp.Text = "OJO: ya la imprimiste el " + yaImp + ". " + avisoImp.Text; avisoImp.ForeColor = Color.DarkRed; yaImp = null;
         }
 
         /// <summary>Cuando la factura termina de cargar, abre la impresora, salvo que la página ya lo haya hecho.</summary>

@@ -30,6 +30,19 @@ Lluvia de ideas (guías): escribirlas solas sin preguntar (descartado por ahora:
 - [x] Lista "Facturación" de OneView (ListaFacturas.do): trae el No. de identificación; completa el RUC de los clientes
 - [x] Facturas PDF (botón Ride): RUC, dirección de la factura y correo. La dirección de envío no se pisa
 
+## v1.10.0 (17 dic 2026): fila de facturas por imprimir
+Pedido de Jorge: "necesito que se pongan en fila las facturas pendientes de imprimir, debes darme la opción de imprimir; me pierdo, no sé cuál ya imprimí"
+- [x] Pestaña Por imprimir con cuántas faltan; las facturas nuevas entran solas y las anuladas no
+- [x] Imprimir la siguiente: en el Navegador JAT busca la factura en OneView, toca su Imprimir y abre la impresora
+- [x] Pregunta si salió bien el papel: solo con Sí queda impresa. Si no se contesta, queda en amarillo
+- [x] También cuenta si la persona toca Imprimir en OneView por su cuenta, y avisa si ya la había impreso
+- [x] Marcar varias de una vez, quitar las que no hace falta, y volver a la fila
+- [x] Columna Impresa en Tabla facturas, con día y hora. Todo queda en los respaldos
+- [ ] Confirmar con el OneView real
+- [ ] Ventas online y egresos en la misma fila, si Jorge lo pide
+
+Lluvia de ideas: marcar impresa al tocar Imprimir (descartado: si el papel se atasca o cancela, se perdería la factura); armar el papel de la factura dentro del programa (descartado: no tendría los productos ni sería el documento oficial); imprimir todas de golpe (por ahora no: OneView abre una ventana por factura y un atasco dejaría sin saber cuáles salieron).
+
 ## v1.9.3 (17 dic 2026): las guías se registran solas
 Pedido de Jorge: "no coteja bien; hay guías que no se están registrando en facturas que ya se fueron"
 - [x] Revisa la carpeta cada 2 minutos y al llegar facturas; registra sola la guía segura (factura en el nombre del archivo y el cliente o la factura adentro)

@@ -252,6 +252,7 @@ ver(document);return r;})('FAC')";
                 if (!aj.EsReporte(Ajustes.Dir(e.Source))) return;
                 if (t.StartsWith("imprimir:") && fac != null) await ImprimirFactura(fac);
                 else if (t.StartsWith("whatsapp:") && fac != null) await BuscarEnWhatsApp(fac);
+                else if (t.StartsWith("pestana:")) { var q = pestanas.FirstOrDefault(x => x.Fija && !x.Reporte && x.Nombre == t.Substring(8)); if (q != null) await Ir(q); }
                 else if (t.StartsWith("ya-impresa:")) { yaImp = t.Substring(11); Ojo(); }      // llega antes o después que la ventana
             }
             else if (t.StartsWith("abrio:") && fac != null)

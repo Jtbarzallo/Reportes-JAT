@@ -30,6 +30,25 @@ Lluvia de ideas (guías): escribirlas solas sin preguntar (descartado por ahora:
 - [x] Lista "Facturación" de OneView (ListaFacturas.do): trae el No. de identificación; completa el RUC de los clientes
 - [x] Facturas PDF (botón Ride): RUC, dirección de la factura y correo. La dirección de envío no se pisa
 
+## Plan por partes (pedido del 17 dic 2026, noche)
+Jorge pasó una lista grande y eligió hacerla por partes. Decidió: WhatsApp al cliente = mensaje listo que envía él; mantener viva la sesión de OneView está permitido; Excel en línea sí.
+- [x] Parte 1 (v1.12.0): diseño JanOceans
+- [ ] Parte 2: traer facturas de OneView solas cada 5 min en el Navegador JAT, manteniendo la sesión; si se cae, reconecta sin duplicar
+- [ ] Parte 3: Excel en línea. Ya existe la doble vía por el archivo de OneDrive (`sinc.py`): falta que Jorge lo conecte en Ajustes y probar el bloqueo y la falta de internet
+- [ ] Parte 4: escáner en la casilla Guía, etiqueta térmica 1 de X, Ctrl+Shift+P para imprimir el lote, aviso con sonido de guía repetida, mensaje de despacho para el cliente
+- [ ] Parte 5: pruebas duras de la lista (sesión rota, Excel bloqueado, 3000+ PDF en menos de 3 s, letras raras, red caída, archivos solo en la nube) y modo de bajo consumo en segundo plano
+- Ya estaba: tabla de 100 en 100, PDF leídos una sola vez (caché por fecha y tamaño), aviso de guía repetida, colores por transporte.
+
+## v1.12.0 (17 dic 2026): diseño JanOceans
+- [x] Barra lateral verde esmeralda con 4 grupos plegables (recuerda cuáles cerraste) y los números de cada pestaña
+- [x] Abajo: Traer facturas de OneView, Sacar Excel y Actualizaciones
+- [x] Arriba, cabecera blanca con el estado real: última factura de OneView, Excel en línea, Guías PDF y último mensaje de Alertas JAT. Verde al día, ámbar mirar, gris sin conectar
+- [x] Servientrega, LAAR y Excel en línea abren su pestaña del Navegador JAT
+- [x] Reporte: botón Imprimir pendientes; Imprimir pasa a llamarse Imprimir reporte
+- [x] En pantallas angostas la barra queda arriba
+
+Lluvia de ideas: un reloj "próximo en 03:42" (por ahora no: la única tarea con horario es la de guías; se agrega en la parte 2); "Alertas Clientes" del pedido no existe todavía: falta que Jorge diga qué es.
+
 ## v1.11.0 (17 dic 2026): formulario para llenar datos, con notas de WhatsApp
 Pedido de Jorge: "las facturas pendientes de ingresar datos, como un formulario, y que busque notas de WhatsApp"
 - [x] Pestaña Llenar datos: una factura a la vez, con lo que le falta, letra grande y Enter para avanzar

@@ -101,3 +101,8 @@
 - Se leyó en solo lectura el historial real de Alertas JAT: los vendedores pegan FAC-…, fecha, RUC y cliente, y debajo "ENVIAR HOY", "Ocupar 1 solo bulto". En los grupos, quien escribe va delante del texto.
 - Alertas JAT solo guarda lo que llega mientras está abierto y con avisos. Para lo demás: Buscar en WhatsApp escribe el número en el buscador de la lista de chats, nunca dentro de un chat.
 - Faltan datos: peso y bultos (y dirección si no hay). Las SOLO FAC, retiradas y anuladas no entran. Se miran los últimos 45 días.
+
+## 17 dic 2026: v1.12.0, diseño JanOceans (parte 1 de 5)
+- Jorge mandó una lista grande escrita como pedido. Se hace por partes. Decidió: WhatsApp al cliente lo envía él; la sesión de OneView se puede mantener; Excel en línea sí.
+- La barra de arriba muestra solo datos reales; no se pusieron los números de ejemplo del pedido.
+- Colores: --azul ahora es esmeralda oscuro (#064E3B). Se quitaron las reglas viejas de `nav`.

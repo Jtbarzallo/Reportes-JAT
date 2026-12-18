@@ -1,8 +1,7 @@
-Formulario para llenar datos, con notas de WhatsApp.
+Nuevo diseño JanOceans.
 
-- Pestaña Llenar datos: te pasa una por una las facturas a las que les falta peso, bultos o dirección.
-- Al lado salen las notas de WhatsApp de esa factura. Lo que dicen se pone en amarillo para que lo revises.
-- Buscar en WhatsApp busca el número; abre el chat y toca JAT WhatsApp.
-- Solo factura y retiro en bodega, con un toque.
+- Barra lateral verde con las secciones en grupos. Cada grupo se puede plegar.
+- Arriba ves cómo está todo: OneView, Excel en línea, guías PDF y WhatsApp.
+- Abajo a la izquierda: Traer facturas de OneView, Sacar Excel y Actualizaciones.
 
 Descarga ReporteJAT.exe: el navegador ya viene adentro.

@@ -29,7 +29,7 @@ class App:
         self.por_crear = {}                    # guía preparada por cada persona, hasta que el transporte da el número
         self.candado_tarea = threading.Lock()
         self.vivo, self.cotejar_ya = True, False
-        self._por_imprimir, self._por_llenar = (None, 0), (None, 0)
+        self._por_imprimir, self._por_llenar, self._estado = (None, 0), (None, 0), (None, {})
         self.notas = llenado.Notas(self.base)
         self.act = {"estado": "nada"}          # actualizaciones: nada, buscando, aldia, hay, bajando, cerrando o mal
         self._hallada, self._act_visto, self.debe_cerrar = None, 0, False
@@ -44,6 +44,17 @@ class App:
             n = len(impresion.fila(self.base))
             self._por_imprimir = (self.base.version, n)
         return self._por_imprimir[1]
+
+    def estado(self):
+        """Lo que la barra de arriba muestra: solo datos reales, nada inventado."""
+        v = self.base.version
+        if self._estado[0] != v:
+            b = self.base
+            un = lambda sql: (b.q(sql) or [{"x": None}])[0]["x"]
+            self._estado = (v, {"facturas": un("SELECT count(*) x FROM facturas"), "oneview": un("SELECT max(cuando) x FROM historial WHERE accion='oneview'")})
+        g, s = self.guias.resultado, self.sinc.estado()
+        return self._estado[1] | {"guias": g and g.get("cuando"), "guias_auto": self.base.ajuste("guias_auto") != "0", "alertas": self.notas.alertas(),
+                                  "excel": {"conectado": bool(s["ruta"]), "cuando": s["cuando"], "error": s["error"], "espera": bool(s["espera"])}}
 
     def por_llenar(self):
         v = self.base.version
@@ -440,12 +451,12 @@ class Pedido(BaseHTTPRequestHandler):
 
         if metodo == "GET":
             if ruta == "yo":
-                return self._enviar(200, {"yo": yo, "version": sistema.VERSION, "imprimir": app.por_imprimir(), "llenar": app.por_llenar(), "vacio": not b.q("SELECT 1 FROM facturas LIMIT 1"),
+                return self._enviar(200, {"yo": yo, "version": sistema.VERSION, "imprimir": app.por_imprimir(), "llenar": app.por_llenar(), "estado": app.estado(), "vacio": not b.q("SELECT 1 FROM facturas LIMIT 1"),
                     "secciones": {k: {"titulo": s["titulo"], "uno": s["uno"], "exige": s["exige"], "clave": s["clave"], "campos": [c.publico() for c in s["campos"]]} for k, s in SECCIONES.items()},
                     "factura": [c.publico() for c in FACTURA], "despacho": [c.publico() for c in DESPACHO],
                     "transportes": app.transportes(), "recuperada": b.recuperada if yo["jefe"] else None})
             if ruta == "pulso":
-                return self._enviar(200, {"version": b.version, "guias": app.guias.por_revisar(), "imprimir": app.por_imprimir(), "llenar": app.por_llenar()})
+                return self._enviar(200, {"version": b.version, "guias": app.guias.por_revisar(), "imprimir": app.por_imprimir(), "llenar": app.por_llenar(), "estado": app.estado()})
             if ruta == "reporte":
                 return self._enviar(200, app.reporte(p))
             if ruta == "llenar":

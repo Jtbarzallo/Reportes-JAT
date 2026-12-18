@@ -1,7 +1,7 @@
 """Cosas de Windows: carpetas, abrir con Windows, dirección en la red y actualizaciones."""
 import hashlib, json, os, re, socket, subprocess, sys, tempfile, time, urllib.request
 
-NOMBRE, VERSION, REPO = "Reporte JAT", os.environ.get("REPORTE_JAT_PRUEBA_VERSION") or "1.11.0", "Jtbarzallo/Reportes-JAT"
+NOMBRE, VERSION, REPO = "Reporte JAT", os.environ.get("REPORTE_JAT_PRUEBA_VERSION") or "1.12.0", "Jtbarzallo/Reportes-JAT"
 PUERTO = int(os.environ.get("REPORTE_JAT_PUERTO", 8770))
 WIN = sys.platform == "win32"
 EMPACADO = getattr(sys, "frozen", False)

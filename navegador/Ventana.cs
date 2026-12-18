@@ -32,6 +32,9 @@ namespace NavegadorJat
         readonly Button atras, adelante, recargar, jat, imprimir, menos, mas, menu;
         readonly Timer reloj = new Timer { Interval = 1500 }; bool probando, encendi;
         public bool Fallo;
+        // Vigía de OneView: lee la lista cada 5 minutos (10 si nadie usa la computadora). Así la sesión no caduca.
+        readonly Timer vigia = new Timer { Interval = 15000 }; DateTime proxima; bool leyendo;
+        static readonly int Cada = int.TryParse(Environment.GetEnvironmentVariable("NAVEGADOR_JAT_VIGIA"), out int sg) && sg > 0 ? sg : 300;
         // Factura que se está imprimiendo: cuál, desde cuándo, y si se pidió desde la fila de Reporte JAT.
         string facImp; DateTime horaImp; bool desdeFila; Label avisoImp; string yaImp;
 
@@ -69,6 +72,7 @@ namespace NavegadorJat
             ArmarFijas(); Pintar();
             SizeChanged += (s, e) => Pintar();
             reloj.Tick += async (s, e) => await Seguro(Esperar);
+            proxima = DateTime.Now.AddSeconds(Math.Min(Cada, 60)); vigia.Tick += async (s, e) => await Seguro(() => Vigia(false)); vigia.Start();
             Shown += async (s, e) => await Seguro(Empezar);
         }
 
@@ -218,6 +222,63 @@ namespace NavegadorJat
             finally { d.Complete(); }
         }
 
+        // ------------------------------------------------- vigía de OneView
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetLastInputInfo(ref Ultimo u);
+        struct Ultimo { public uint cb, tiempo; }
+        static double Quieto()        // segundos sin tocar teclado ni ratón en toda la computadora
+        {
+            var u = new Ultimo { cb = 8 };
+            return GetLastInputInfo(ref u) ? unchecked((uint)Environment.TickCount - u.tiempo) / 1000.0 : 0;
+        }
+
+        // ¿La persona tiene algo a medio escribir en OneView? Entonces no se le cambia la página.
+        const string Escribiendo = @"(function(){var n=0;function ver(d){[].forEach.call(d.querySelectorAll('input,textarea'),function(i){var t=(i.type||'').toLowerCase();
+if(t=='hidden'||t=='password'||t=='submit'||t=='button'||i.readOnly)return;if(t=='checkbox'||t=='radio'){if(i.checked!=i.defaultChecked)n++;}else if(i.value!=i.defaultValue)n++;});
+[].forEach.call(d.querySelectorAll('iframe,frame'),function(f){try{if(f.contentDocument)ver(f.contentDocument);}catch(e){}});}ver(document);return n;})()";
+        const string PideClave = @"(function(){function ver(d){if(d.querySelector('input[type=password]'))return true;var m=d.querySelectorAll('iframe,frame');for(var i=0;i<m.length;i++){try{if(m[i].contentDocument&&ver(m[i].contentDocument))return true;}catch(e){}}return false;}return ver(document);})()";
+
+        async Task Vigia(bool ya)
+        {
+            if (leyendo || IsDisposed || !ya && DateTime.Now < proxima) return;
+            int seg = Quieto() > 1200 || WindowState == FormWindowState.Minimized ? Cada * 2 : Cada;
+            proxima = DateTime.Now.AddSeconds(seg);
+            if (reporte.Web == null || reporte.Mensaje != null) return;
+            if (!aj.autoOneView) { await Contar("apagado", seg); return; }
+            var one = pestanas.First(q => q.Fija && q.Inicio == Ajustes.OneView);
+            if (string.IsNullOrEmpty(aj.listaOneView)) { await Contar("sin-lista", seg); return; }
+            if (one.Web == null) await Preparar(one);
+            if (!ya && actual == one && Quieto() < 120) { proxima = DateTime.Now.AddSeconds(Math.Min(seg, 60)); return; }     // la está usando: no se le mueve
+            if (one.Web.Source.StartsWith("http") && await one.Web.ExecuteScriptAsync(Escribiendo) != "0") { await Contar("ocupado", seg); return; }
+            if (!ya && pestanas.Any(q => !q.Fija && q.Vuelta == one)) { proxima = DateTime.Now.AddSeconds(Math.Min(seg, 60)); return; }      // hay una factura abierta para imprimir
+            leyendo = true;
+            try
+            {
+                string filas = null;
+                for (int intento = 0; intento < 2 && filas == null; intento++)
+                {
+                    var listo = new TaskCompletionSource<bool>();
+                    EventHandler<CoreWebView2NavigationCompletedEventArgs> fin = (o, e) => listo.TrySetResult(e.IsSuccess);
+                    one.Web.NavigationCompleted += fin;
+                    try { Quitar(one); one.Web.Navigate(aj.listaOneView); if (await Task.WhenAny(listo.Task, Task.Delay(40000)) != listo.Task || !listo.Task.Result) { await Task.Delay(5000); continue; } }
+                    finally { one.Web.NavigationCompleted -= fin; }
+                    for (int i = 0; i < 8 && filas == null; i++)             // las listas con marcos tardan un poco más
+                    {
+                        await Task.Delay(1500);
+                        if (await one.Web.ExecuteScriptAsync(PideClave) == "true") { await Contar("login", seg); return; }
+                        var codigo = new JavaScriptSerializer().Deserialize<string>(await reporte.Web.ExecuteScriptAsync("favorito().slice(11)"));
+                        var r = await one.Web.ExecuteScriptAsync("(function(){var R=null,A=window.alert;window.alert=function(){};window.__jatNav=function(f){R=f;};try{" + codigo + ";}finally{delete window.__jatNav;window.alert=A;}return R;})()");
+                        if (r.StartsWith("[")) filas = r;
+                    }
+                }
+                if (filas == null) { await Contar("sin-facturas", seg); return; }
+                await reporte.Web.ExecuteScriptAsync("void (typeof jatVigia==='function'&&jatVigia({estado:'bien',proximo:" + seg + "}," + filas + "))");
+            }
+            finally { leyendo = false; }
+        }
+
+        Task Contar(string estado, int seg) => reporte.Web == null || reporte.Mensaje != null ? Task.CompletedTask
+            : (Task)reporte.Web.ExecuteScriptAsync("void (typeof jatVigia==='function'&&jatVigia({estado:'" + estado + "',proximo:" + seg + "}))");
+
         // --------------------------------------------- imprimir facturas de OneView
         static bool DeOneView(Pestana p) => p != null && (p.Inicio != null && Ajustes.EsOneView(Ajustes.Dir(p.Inicio)) || Ajustes.EsOneView(p.Dir) || !p.Fija && DeOneView(p.Vuelta));
 
@@ -252,6 +313,7 @@ ver(document);return r;})('FAC')";
                 if (!aj.EsReporte(Ajustes.Dir(e.Source))) return;
                 if (t.StartsWith("imprimir:") && fac != null) await ImprimirFactura(fac);
                 else if (t.StartsWith("whatsapp:") && fac != null) await BuscarEnWhatsApp(fac);
+                else if (t == "vigia:ahora") await Vigia(true);
                 else if (t.StartsWith("pestana:")) { var q = pestanas.FirstOrDefault(x => x.Fija && !x.Reporte && x.Nombre == t.Substring(8)); if (q != null) await Ir(q); }
                 else if (t.StartsWith("ya-impresa:")) { yaImp = t.Substring(11); Ojo(); }      // llega antes o después que la ventana
             }
@@ -456,6 +518,7 @@ return 'ok';})('NUM')";
                 if (!factura) { await p.Web.ExecuteScriptAsync(codigo); return; }
                 var filas = await p.Web.ExecuteScriptAsync("(function(){var R=null;window.__jatNav=function(f){R=f;};try{" + codigo + ";}finally{delete window.__jatNav;}return R;})()");
                 if (!filas.StartsWith("[")) return;                              // no había facturas: la página ya lo dijo
+                if (aj.listaOneView != p.Web.Source) { aj.listaOneView = p.Web.Source; aj.Guardar(); }      // la lista que leerá solo
                 Mostrar(reporte);
                 await reporte.Web.ExecuteScriptAsync("void jatRegistrar(" + filas + ")");
             }
@@ -493,6 +556,7 @@ return 'ok';})('NUM')";
             void Op(string t, Action a) => m.Items.Add(t, null, (s, e) => a());
             Op("Páginas permitidas", VerPaginas); Op("Enlace del Excel en línea", () => { var p = pestanas.First(q => q.Excel); if (PedirExcel(p)) { var t = Seguro(() => Ir(p, p.Inicio)); } });
             Op("Dirección de Reporte JAT", CambiarDireccion);
+            Op(aj.autoOneView ? "Traer facturas de OneView solas: PRENDIDO (tocar para apagar)" : "Traer facturas de OneView solas: APAGADO (tocar para prender)", () => Luego(async () => await Seguro(async () => { aj.autoOneView = !aj.autoOneView; aj.Guardar(); await Vigia(true); })));
             if (actual?.Dir != null && actual.Dir.Scheme.StartsWith("http")) Op("Abrir esta página en mi navegador de siempre", () => Afuera(actual.Dir));
             Op("Cerrar mis sesiones de las páginas", async () => { if (MessageBox.Show(this, "Tendrás que volver a entrar a OneView, LAAR, Servientrega y WhatsApp, y se olvidan las claves guardadas en este navegador.\n\n¿Continuar?", "Navegador JAT", MessageBoxButtons.OKCancel) == DialogResult.OK) await Seguro(async () => { await reporte.Web.Profile.ClearBrowsingDataAsync(); foreach (var p in pestanas.Where(q => q.Web != null).ToList()) Recargar(p); }); });
             m.Show(menu, new Point(0, menu.Height));

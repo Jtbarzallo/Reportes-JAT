@@ -92,7 +92,12 @@ function pintarEstado() {
   const e = E.estado, c = $("#estado"); if (!c || !e) return;
   const luz = (color, t, titulo, ir_) => h(ir_ ? "button.luz" : "span.luz", {title: titulo || null, onclick: ir_ || null}, h("i", {style: "background:" + color}), t);
   const x = e.excel, viejo = t => t && Date.now() - new Date(String(t).replace(" ", "T")).getTime() > 3 * 3600e3;
-  llenar(c, luz(viejo(e.oneview) ? "#D97706" : "#059669", "OneView: " + (e.oneview ? "última traída " + hora(e.oneview) : "sin traer todavía"), "Cuándo entró la última factura de OneView", !E.yo.solo_ver && (() => ir("oneview"))),
+  const v = e.vigia || {}, falta = v.cuando ? Math.max(0, Math.round(v.cuando + v.proximo - Date.now() / 1000)) : 0, reloj = falta ? ` · próxima en ${Math.floor(falta / 60)}:${String(falta % 60).padStart(2, "0")}` : "";
+  const VG = {bien: ["#059669", "lee sola cada " + Math.round((v.proximo || 300) / 60) + " min"], login: ["#DC2626", "se cerró la sesión: entra otra vez"], "sin-lista": ["#D97706", "abre la lista de facturas y toca JAT Facturas una vez"],
+    "sin-facturas": ["#D97706", "no encontré la lista; ábrela y toca JAT Facturas"], ocupado: ["#D97706", "tienes algo a medio escribir: espero"], revisar: ["#D97706", "hay facturas para revisar en Traer facturas"], apagado: ["#94A3B8", "lectura sola apagada"]}[v.estado];
+  llenar(c, VG ? luz(VG[0], "OneView: " + VG[1] + (v.estado === "bien" || v.estado === "ocupado" ? reloj : ""), (e.oneview ? "Última factura traída: " + hora(e.oneview) : "") + (EN_NAVEGADOR ? "\nToca para leer ahora" : ""),
+      EN_NAVEGADOR && window.chrome?.webview ? (() => { window.chrome.webview.postMessage(v.estado === "login" ? "pestana:OneView" : "vigia:ahora"); avisar(v.estado === "login" ? "Entra a OneView con tu clave" : "Leyendo OneView…"); }) : null)
+    : luz(viejo(e.oneview) ? "#D97706" : "#059669", "OneView: " + (e.oneview ? "última traída " + hora(e.oneview) : "sin traer todavía"), "Cuándo entró la última factura de OneView", !E.yo.solo_ver && (() => ir("oneview"))),
     luz(!x.conectado ? "#94A3B8" : x.error ? "#DC2626" : x.espera ? "#D97706" : "#059669", "Excel en línea: " + (!x.conectado ? "sin conectar" : x.error ? "con un problema" : x.espera ? "esperando para subir" : "al día" + (x.cuando ? " " + hora(x.cuando) : "")), x.error || null, E.yo.jefe && (() => ir("ajustes"))),
     luz(E.porRevisar ? "#D97706" : "#059669", "Guías PDF: " + (E.porRevisar ? E.porRevisar + " por revisar" : "al día") + (e.guias ? " · " + hora(e.guias) : ""), e.guias_auto ? "Se revisan solas cada 2 minutos" : "La revisión sola está apagada", () => ir("guias")),
     e.alertas && luz(viejo(e.alertas) ? "#D97706" : "#059669", "WhatsApp: " + hora(e.alertas), "Último mensaje que guardó Alertas JAT", !E.yo.solo_ver && (() => ir("llenar"))));
@@ -1089,6 +1094,15 @@ async function revisarMensajes(guardado) {
   contar();
 }
 // El Navegador JAT entrega aquí las filas que leyó en OneView.
+// La llama el Navegador JAT cada 5 minutos. Solo avisa si llegó algo nuevo.
+window.jatVigia = async (info, filas) => {
+  if (!E.yo || E.yo.solo_ver) return;
+  try {
+    const r = await pedir("oneview/vigia", {...info, filas: filas || null});
+    if (r.nuevas.length) { E.porImprimir = r.imprimir; avisar(`${r.nuevas.length === 1 ? "Llegó 1 factura nueva" : "Llegaron " + r.nuevas.length + " facturas nuevas"} de OneView (${r.nuevas.map(cortoSec).join(", ")}).\nPor imprimir: ${r.imprimir}`, "bien"); }
+    if (E.vista === "facturas" || E.vista === "reporte" || E.vista === "imprimir") await recargar();
+  } catch (e) { if (!e.red) fallo(e); }
+};
 window.jatRegistrar = hacer(async filas => {
   const no = t => { throw Object.assign(new Error(t), {codigo: 400}); };
   if (!E.yo) no("Primero entra con tu nombre y clave, y vuelve a tocar JAT Facturas");
@@ -1236,4 +1250,5 @@ setInterval(async () => {
     if (d.version !== E.version) await recargar();
   } catch (e) { if (e.red && !E.cortado) { E.cortado = 1; fallo(e); } }
 }, 4000);
+setInterval(() => { if (!document.hidden && E.estado?.vigia?.cuando) pintarEstado(); }, 1000);
 hacer(arrancar)();

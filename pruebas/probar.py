@@ -444,6 +444,13 @@ gu("02", {"observaciones": "SOLO FACTURA"}); gu("03", {"guia": "RETIRO DIRECTO D
 ok("lo leído en un chat también queda", ped("/api/mensajes/leer", {"texto": f"[10:05, {hy2:%d/%m/%Y}] Ana: 98001 va a Loja, 9 kg\n[10:06, {hy2:%d/%m/%Y}] Ana: feliz día"})[1]["notas"] == 1 and len(F_("01")["notas"]) == 2); ok("fechas de WhatsApp", [llenado.cuando(x) for x in ("2:10 p. m., 15/12/2026", "14:09, 5/1/2026", "12:05 a. m., 1/2/26", "", "32/13/2026")] == ["2026-12-15 14:10", "2026-01-05 14:09", "2026-02-01 00:05", "", ""])
 ok("solo ver no llena", R("Leo", "/api/llenar/guardar", {"id": li["01"], "campos": {}, "antes": {}})[0] in (401, 403)); os.remove(hist); ok("sin Alertas JAT no falla", app.buscar_notas() == 0 and ped("/api/llenar")[1]["alertas"] is None)
 with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE secuencial LIKE ?", (NW("") + "%",)); con.execute("DELETE FROM notas"); app.base._reporte = None
+# vigía de OneView: lo manda el Navegador JAT
+VQ = lambda n: ["1", f"FAC-000-001-101-00009870{n}", hy, f"VIGIA {n}", "A", "CR", "", "1", "0", "1", "0", "1", "0", "1"]
+r_ = ped("/api/oneview/vigia", {"estado": "bien", "proximo": 300, "filas": [VQ(1), VQ(2)]})[1]; ok("trae las nuevas", len(r_["nuevas"]) == 2 and app.base.q("SELECT quien FROM historial WHERE nombre LIKE '%VIGIA 1%'")[0]["quien"] == "OneView automático", r_)
+ok("sin duplicar", ped("/api/oneview/vigia", {"estado": "bien", "proximo": 300, "filas": [VQ(1), VQ(2), VQ(3)]})[1]["nuevas"] == ["FAC-000-001-101-000098703"] and len(app.base.q("SELECT 1 FROM facturas WHERE cliente LIKE 'VIGIA%'")) == 3)
+ped("/api/oneview/vigia", {"estado": "login", "proximo": 300}); ok("sesión cerrada se ve arriba", ped("/api/pulso")[1]["estado"]["vigia"]["estado"] == "login"); app.vigia["cuando"] -= 2000; ok("navegador cerrado: no se muestra", ped("/api/pulso")[1]["estado"]["vigia"] == {})
+ok("solo ver no manda", R("Leo", "/api/oneview/vigia", {"estado": "bien", "filas": [VQ(4)]})[0] in (401, 403)); ok("lo raro no rompe", ped("/api/oneview/vigia", {"estado": "x" * 999, "proximo": "abc"})[0] in (200, 400) and ped("/api/oneview/vigia", {"proximo": -5, "filas": []})[0] == 200)
+with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE cliente LIKE 'VIGIA%'"); app.base._reporte = None
 # actualizaciones (sin internet: se imita a GitHub)
 from reporte_jat import sistema
 bv, iv = sistema.buscar_version, sistema.instalar_version; hay_ = {"version": "99.0.0", "url": "x", "peso": 1, "huella": "", "novedades": "Algo"}; act = lambda: ped("/api/actualizacion")[1]

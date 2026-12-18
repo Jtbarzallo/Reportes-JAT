@@ -29,6 +29,7 @@ class App:
         self.por_crear = {}                    # guía preparada por cada persona, hasta que el transporte da el número
         self.candado_tarea = threading.Lock()
         self.vivo, self.cotejar_ya = True, False
+        self.vigia = {}
         self._por_imprimir, self._por_llenar, self._estado = (None, 0), (None, 0), (None, {})
         self.notas = llenado.Notas(self.base)
         self.act = {"estado": "nada"}          # actualizaciones: nada, buscando, aldia, hay, bajando, cerrando o mal
@@ -53,7 +54,8 @@ class App:
             un = lambda sql: (b.q(sql) or [{"x": None}])[0]["x"]
             self._estado = (v, {"facturas": un("SELECT count(*) x FROM facturas"), "oneview": un("SELECT max(cuando) x FROM historial WHERE accion='oneview'")})
         g, s = self.guias.resultado, self.sinc.estado()
-        return self._estado[1] | {"guias": g and g.get("cuando"), "guias_auto": self.base.ajuste("guias_auto") != "0", "alertas": self.notas.alertas(),
+        vg = self.vigia if time.time() - self.vigia.get("cuando", 0) < 3 * self.vigia.get("proximo", 300) + 60 else {}      # si el navegador se cerró, no se muestra
+        return self._estado[1] | {"vigia": vg, "guias": g and g.get("cuando"), "guias_auto": self.base.ajuste("guias_auto") != "0", "alertas": self.notas.alertas(),
                                   "excel": {"conectado": bool(s["ruta"]), "cuando": s["cuando"], "error": s["error"], "espera": bool(s["espera"])}}
 
     def por_llenar(self):
@@ -548,6 +550,18 @@ class Pedido(BaseHTTPRequestHandler):
         if ruta == "oneview/guardar":
             app.cotejar_ya = True
             return self._enviar(200, oneview.guardar(b, quien, d["filas"] if "filas" in d else oneview.filas_de_texto(str(d["texto"]))))
+        if ruta == "oneview/vigia":
+            # lo manda el Navegador JAT cada 5 minutos, con la lista leída de OneView si pudo
+            x = {"estado": str(d.get("estado") or "")[:20], "proximo": max(10, min(int(d.get("proximo") or 300), 3600)), "cuando": time.time()}
+            r = None
+            if d.get("filas"):
+                r = oneview.guardar(b, "OneView automático", list(d["filas"])[:3000])
+                if r.get("muestra") or r.get("incompletas"):
+                    x["estado"], r = "revisar", None
+                else:
+                    x["nuevas"] = len(r["nuevas"]); app.cotejar_ya = True
+            app.vigia = x | {"ultima_nueva": app.vigia.get("ultima_nueva")} | ({"ultima_nueva": time.time()} if x.get("nuevas") else {})
+            return self._enviar(200, {"nuevas": [f["secuencial"] for f in r["nuevas"]] if r else [], "online": len(r["online"]) if r else 0, "imprimir": app.por_imprimir()})
         if ruta == "imprimir/marcar":
             return self._enviar(200, impresion.marcar(b, quien, list(d["facturas"]), d.get("estado")))
         if ruta == "mensajes/leer":

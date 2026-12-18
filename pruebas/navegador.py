@@ -6,7 +6,7 @@ if not os.environ.get("GITHUB_ACTIONS"): sys.exit("Solo en GitHub Actions")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 EXE = os.path.abspath(sys.argv[1]); T = tempfile.mkdtemp()
 os.environ.update(REPORTE_JAT_DATOS=T + r"\r", REPORTE_JAT_DOCS=T + r"\rd", NAVEGADOR_JAT_DATOS=T + r"\n", NAVEGADOR_JAT_DOCS=T + r"\nd",
-                  NAVEGADOR_JAT_PRUEBA="--remote-debugging-port=9333 --ignore-certificate-errors")
+                  NAVEGADOR_JAT_PRUEBA="--remote-debugging-port=9333 --ignore-certificate-errors", NAVEGADOR_JAT_VIGIA="3600")
 import websocket
 from pywinauto import Desktop
 from reporte_jat import servidor
@@ -33,6 +33,7 @@ def foto(n):
 
 # ---------------------------------------------------------- páginas imitadas
 P = "FAC-000-001-101-000099"
+EXTRA = []; LOGIN = []
 FILAS = "".join(f"<tr><td>{n}</td><td><a>{P}{n}</a></td><td>2026-12-16</td><td>{c}</td><td>AGENTE A.</td><td>CR</td><td></td><td>10.00</td><td>0.00</td><td>10.00</td><td>1.50</td><td>11.50</td><td>0.00</td><td>11.50</td><td>Detalles <a href=# onclick=\"return imp({n})\">Imprimir</a></td></tr>"
                 for n, c in ((620, "CLIENTE UNO"), (621, "CLIENTE DOS"), (623, 'CLIENTE "TRES" & \'HIJOS\' ÑANDÚ')))
 ONE = "<title>OneView</title><script>function imp(n){setTimeout(function(){var w=window.open('','_blank');setTimeout(function(){w.document.write('<title>Fac '+n+'</title><h1>FACTURA DE PRUEBA '+n+'</h1><p>Teclado de prueba, una unidad, valor 11.50</p>');w.document.close()},600)},500);return false}</script><h1>OneView de prueba</h1><button id=p onclick=\"var w=window.open('','_blank');w.document.write('<title>Recibo</title><h1>RECIBO 1</h1>')\">Imprimir</button> <a id=m href=https://malo.test/>ajena</a> <a id=s href=/sale>sale</a> <button id=v onclick=\"window.open('https://malo.test/v')\">v</button>" \
@@ -51,7 +52,7 @@ class W(BaseHTTPRequestHandler):
         h = (self.headers.get("Host") or "").split(":")[0]
         if self.path == "/sale":
             self.send_response(302); self.send_header("Location", "https://malo.test/robado"); self.send_header("Content-Length", "0"); self.end_headers(); return
-        t = ONE if "oneview" in h else WA if "whatsapp" in h else LAAR if "laar" in h else "<title>MALO</title>MALO"
+        t = ("<title>OneView</title><form>Usuario <input> Clave <input type=password></form>" if LOGIN else ONE.replace("</table>", "".join(EXTRA) + "</table>")) if "oneview" in h else ONE if "oneview" in h else WA if "whatsapp" in h else LAAR if "laar" in h else "<title>MALO</title>MALO"
         b = ("<!doctype html><meta charset=utf-8>" + t).encode(); self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
 with open(r"C:\Windows\System32\drivers\etc\hosts", "a") as f: f.write("\n127.0.0.1 oneview.lavictoria.ec fenix.laarcourier.com servicli.servientrega.com.ec malo.test 1drv.ms web.whatsapp.com\n")
 from cryptography import x509; from cryptography.x509.oid import NameOID; from cryptography.hazmat.primitives import hashes, serialization as se; from cryptography.hazmat.primitives.asymmetric import ec
@@ -138,6 +139,15 @@ def todo():
         rep.click("text=Buscar en WhatsApp"); wa = espera(lambda: pag("web.whatsapp.com")); ok("busca el número en WhatsApp", espera(lambda: wa.inner_text("#bus").strip() == "99620"), wa and wa.inner_text("#bus")); ok("nunca escribe en el chat", wa.inner_text("#caja") == "no tocar"); wa.click("#ch"); time.sleep(1); foto(31)
         toca("JAT WhatsApp: leer facturas"); ok("vuelve con la nota puesta", espera(lambda: "Notas de WhatsApp: 1" in rep.inner_text("main")) and rep.evaluate("document.querySelector('#llenar-form [aria-label=Bultos]').value") == "3", rep.inner_text("main")); time.sleep(1); foto(32)
         ok("todavía no guardó", not any(x["bultos"] for x in app.base.reporte())); toca("OneView")
+        # vigía: lee la lista sola, sin duplicar, y avisa si se cerró la sesión
+        toca("Reporte JAT"); EXTRA.append(FILAS.split("</tr>")[0].replace("620", "624").replace("CLIENTE UNO", "CLIENTE VIGIA") + "</tr>"); rep.evaluate("chrome.webview.postMessage('vigia:ahora')")
+        ok("trae sola la factura nueva", espera(lambda: len(app.base.q("SELECT 1 FROM facturas WHERE cliente='CLIENTE VIGIA'")) == 1, 60) and len(app.base.q("SELECT 1 FROM facturas")) == 4, app.base.q("SELECT secuencial FROM facturas"))
+        ok("y lo dice arriba", espera(lambda: "lee sola cada" in rep.inner_text("#estado")), rep.inner_text("#estado")); time.sleep(1); foto(40)
+        rep.evaluate("chrome.webview.postMessage('vigia:ahora')"); time.sleep(12); ok("otra vez no duplica", len(app.base.q("SELECT 1 FROM facturas")) == 4)
+        LOGIN.append(1); rep.evaluate("chrome.webview.postMessage('vigia:ahora')"); ok("sesión cerrada: avisa", espera(lambda: "entra otra vez" in rep.inner_text("#estado"), 60), rep.inner_text("#estado")); foto(41); LOGIN.clear()
+        toca("OneView"); one = espera(lambda: pag("oneview.lav")); one.evaluate("location.reload()"); time.sleep(2); one.evaluate("document.body.insertAdjacentHTML('beforeend','<input id=x>');document.getElementById('x').value='a medio escribir'")
+        toca("Reporte JAT"); rep.evaluate("chrome.webview.postMessage('vigia:ahora')"); ok("no le cambia la página si escribe", espera(lambda: "medio escribir" in rep.inner_text("#estado"), 30) and one.evaluate("document.getElementById('x')?.value") == "a medio escribir")
+        toca("OneView"); one.evaluate("location.reload()"); time.sleep(2)
         # páginas ajenas
         for q, n in (("#m", "enlace"), ("#s", "redirección"), ("#v", "ventana")):
             one.evaluate(f"document.querySelector('{q}').click()"); ok(f"bloquea página ajena por {n}", texto("Esta página no es de Reporte JAT") and not pag("malo"), [p.url for p in paginas()])

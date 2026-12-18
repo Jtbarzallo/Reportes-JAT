@@ -19,6 +19,9 @@ namespace NavegadorJat
         public string excel { get; set; } = "";
         public List<Pagina> extras { get; set; } = new List<Pagina>();
         public Dictionary<string, int> zoom { get; set; } = new Dictionary<string, int>();
+        // Traer facturas de OneView solas: la lista que se lee (la última donde JAT Facturas encontró facturas) y si está prendido.
+        public string listaOneView { get; set; } = "";
+        public bool autoOneView { get; set; } = true;
 
         public const string OneView = "http://oneview.lavictoria.ec:8080/OneView/";
         public const string Laar = "https://fenix.laarcourier.com/Operaciones/View/Guias/Crear_Guias.aspx";
@@ -99,6 +102,7 @@ namespace NavegadorJat
                     if (a == null || ArreglarReporte(a.reporte) == null) continue;
                     a.reporte = ArreglarReporte(a.reporte);
                     a.excel = a.excel ?? "";
+                    a.listaOneView = EsOneView(Dir(a.listaOneView)) ? a.listaOneView : "";
                     a.zoom = a.zoom ?? new Dictionary<string, int>();
                     a.extras = (a.extras ?? new List<Pagina>()).Where(x => x != null && ArreglarPagina(x.url) != null && !string.IsNullOrWhiteSpace(x.nombre)).ToList();
                     return a;

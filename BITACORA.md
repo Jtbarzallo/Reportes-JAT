@@ -106,3 +106,8 @@
 - Jorge mandó una lista grande escrita como pedido. Se hace por partes. Decidió: WhatsApp al cliente lo envía él; la sesión de OneView se puede mantener; Excel en línea sí.
 - La barra de arriba muestra solo datos reales; no se pusieron los números de ejemplo del pedido.
 - Colores: --azul ahora es esmeralda oscuro (#064E3B). Se quitaron las reglas viejas de `nav`.
+
+## 18 dic 2026: v1.13.0, OneView solo (parte 2 de 5)
+- Jorge dijo que en su empresa está permitido mantener la sesión de OneView. `Vigia()` en Ventana.cs recarga la lista guardada (`listaOneView`, se aprende con JAT Facturas) y usa el mismo lector de JAT Facturas. Manda todo a `/api/oneview/vigia`.
+- Pruebas: NAVEGADOR_JAT_VIGIA cambia los 300 segundos. En la prueba de Windows se usa 3600 y se dispara con "vigia:ahora".
+- Falta probar con el OneView real: si la lista sale vacía al abrir su dirección, habrá que tocar su botón Buscar.

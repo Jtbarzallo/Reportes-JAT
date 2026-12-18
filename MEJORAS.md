@@ -33,11 +33,23 @@ Lluvia de ideas (guías): escribirlas solas sin preguntar (descartado por ahora:
 ## Plan por partes (pedido del 17 dic 2026, noche)
 Jorge pasó una lista grande y eligió hacerla por partes. Decidió: WhatsApp al cliente = mensaje listo que envía él; mantener viva la sesión de OneView está permitido; Excel en línea sí.
 - [x] Parte 1 (v1.12.0): diseño JanOceans
-- [ ] Parte 2: traer facturas de OneView solas cada 5 min en el Navegador JAT, manteniendo la sesión; si se cae, reconecta sin duplicar
+- [x] Parte 2 (v1.13.0): traer facturas de OneView solas
 - [ ] Parte 3: Excel en línea. Ya existe la doble vía por el archivo de OneDrive (`sinc.py`): falta que Jorge lo conecte en Ajustes y probar el bloqueo y la falta de internet
 - [ ] Parte 4: escáner en la casilla Guía, etiqueta térmica 1 de X, Ctrl+Shift+P para imprimir el lote, aviso con sonido de guía repetida, mensaje de despacho para el cliente
 - [ ] Parte 5: pruebas duras de la lista (sesión rota, Excel bloqueado, 3000+ PDF en menos de 3 s, letras raras, red caída, archivos solo en la nube) y modo de bajo consumo en segundo plano
 - Ya estaba: tabla de 100 en 100, PDF leídos una sola vez (caché por fecha y tamaño), aviso de guía repetida, colores por transporte.
+
+## v1.13.0 (18 dic 2026): facturas de OneView solas (parte 2)
+- [x] El Navegador JAT lee la lista de OneView cada 5 minutos (10 si nadie usa la computadora o está minimizado). Eso mantiene viva la sesión
+- [x] Aprende cuál es la lista la primera vez que se toca JAT Facturas
+- [x] No duplica: entra solo lo nuevo, con "OneView automático" en el Historial. Avisa cuántas llegaron y cuántas faltan por imprimir
+- [x] Si OneView pide la clave, lo dice arriba en rojo; no escribe claves
+- [x] No mueve la página si la persona está usando OneView, tiene algo a medio escribir o una factura abierta para imprimir
+- [x] Arriba: estado y cuenta regresiva. Tocarlo lee al instante. Se apaga y prende en Menú del Navegador JAT
+- [x] La pantalla no consulta nada mientras está escondida
+- [ ] Confirmar con el OneView real: si la lista necesita fechas o botón Buscar, leerla así
+
+Lluvia de ideas: tocar un botón invisible de OneView para mantener la sesión (descartado: no se sabe cuál sin el OneView real; recargar la lista sirve igual y además trae las facturas); entrar solo con la clave guardada (descartado: el programa no escribe claves).
 
 ## v1.12.0 (17 dic 2026): diseño JanOceans
 - [x] Barra lateral verde esmeralda con 4 grupos plegables (recuerda cuáles cerraste) y los números de cada pestaña

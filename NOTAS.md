@@ -1,7 +1,8 @@
-Nuevo diseño JanOceans.
+Las facturas de OneView llegan solas.
 
-- Barra lateral verde con las secciones en grupos. Cada grupo se puede plegar.
-- Arriba ves cómo está todo: OneView, Excel en línea, guías PDF y WhatsApp.
-- Abajo a la izquierda: Traer facturas de OneView, Sacar Excel y Actualizaciones.
+- El Navegador JAT lee OneView cada 5 minutos y así la sesión no se cierra.
+- La primera vez: abre la lista de facturas en OneView y toca JAT Facturas. Desde ahí lo hace solo.
+- Arriba dice cuándo es la próxima lectura. Tócalo para leer ahora.
+- Si OneView pide la clave, se pone en rojo: entra otra vez.
 
 Descarga ReporteJAT.exe: el navegador ya viene adentro.

@@ -111,3 +111,7 @@
 - Jorge dijo que en su empresa está permitido mantener la sesión de OneView. `Vigia()` en Ventana.cs recarga la lista guardada (`listaOneView`, se aprende con JAT Facturas) y usa el mismo lector de JAT Facturas. Manda todo a `/api/oneview/vigia`.
 - Pruebas: NAVEGADOR_JAT_VIGIA cambia los 300 segundos. En la prueba de Windows se usa 3600 y se dispara con "vigia:ahora".
 - Falta probar con el OneView real: si la lista sale vacía al abrir su dirección, habrá que tocar su botón Buscar.
+
+## 20 dic 2026 — 🔴 Ícono nuevo: sello de cera
+- Ícono cambiado al sello de cera de JAT (dibujado por código, liviano): cera gruesa con relieve, brillo y burbujas; símbolo de la app en metal cromado. Colores por tipo: rojo = música, verde oscuro = estudio, azul = trabajo, negro = herramientas.
+- Archivos: res/drawable/jat_sello_bg.xml, jat_sello_fg.xml, mipmap-anydpi-v26/jat_sello.xml y PNG por densidad (si es Android); .ico / favicon / sello.png según el programa. Los íconos viejos quedan sin usar.

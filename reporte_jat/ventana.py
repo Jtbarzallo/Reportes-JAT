@@ -1,3 +1,4 @@
+import os
 """Ventana pequeña que muestra que el programa está encendido."""
 import http.client, json, subprocess, sys, threading, traceback, webbrowser
 
@@ -53,6 +54,8 @@ def principal():
     import tkinter as tk
     from tkinter import messagebox
     v = tk.Tk(); v.withdraw(); v.title("Reporte JAT")
+    try: v._sello = tk.PhotoImage(file=os.path.join(os.path.dirname(os.path.abspath(__file__)), "sello.png")); v.iconphoto(True, v._sello)   # 🔴 sello de cera
+    except Exception: pass
     while otra:             # abrió la versión nueva con la anterior todavía encendida
         if not messagebox.askretrycancel("Reporte JAT", f"La versión anterior ({otra}) sigue abierta.\n\nCierra su ventana y toca Reintentar."):
             return

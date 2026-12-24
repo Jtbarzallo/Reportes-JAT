@@ -1,5 +1,8 @@
 # BITÁCORA: Reporte JAT
 
+> 📌 **Regla fija de Jorge (24 dic 2026), para todas las aplicaciones:** estar siempre a la vanguardia.
+> En cada cambio: hacer lluvia de ideas, buscar mejoras en cualquier aspecto (no solo las que pide Jorge), avisarle y proponerle innovaciones. Lo propuesto se anota en la lista de mejoras y lo hecho, aquí.
+
 ## 15 dic 2026: v1.0.0
 - Pedido de Jorge: "un programa que haga lo mismo que este Excel" (reporte de facturación de bodega). Decidió: reemplaza al Excel; se usa en su PC de la oficina y sus compañeros también llenan; las facturas entran desde la página de OneView; incluye Clientes, Series Yamaha, Ventas online y Servicio técnico; y "tiene que seguir en expansión".
 - Python 3.12 + SQLite + navegador. `modulos.py` (mapa de secciones y columnas), `reglas.py` (fórmulas del Excel), `datos.py`, `excel.py`, `oneview.py`, `servidor.py`, `ventana.py`.

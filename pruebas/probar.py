@@ -453,6 +453,7 @@ ok("solo ver no manda", R("Leo", "/api/oneview/vigia", {"estado": "bien", "filas
 with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE cliente LIKE 'VIGIA%'"); app.base._reporte = None
 # pantalla Pendientes: primero revisa el Excel en línea y los PDF, y después dice qué falta
 import openpyxl as ox_
+from reporte_jat import sistema as si_; oa = si_.onedrive_apagado; si_.onedrive_apagado = lambda: False      # la máquina de prueba tiene OneDrive cerrado de verdad
 with app.base.cambio() as con: con.execute("DELETE FROM impresas")
 app.base.poner_ajuste("imprimir_desde", (dt.date.today() - dt.timedelta(days=7)).isoformat())
 PN = lambda n: f"FAC-000-001-101-0000770{n:02d}"; di = lambda n: (dt.date.today() - dt.timedelta(days=n)).isoformat(); Lp = {}
@@ -488,11 +489,11 @@ qp = lambda: [z["que"] for z in (app.cotejar_solo(), app.revision["problemas"])[
 os.rename(xl, xl + "x"); ok("Excel perdido", qp() == ["excel"]); open(xl, "w").write("roto"); ok("Excel roto o a medio bajar", qp() == ["excel"]); os.remove(xl); os.rename(xl + "x", xl)
 app.sinc.e["alto"] = "faltan 60 filas"; ok("detenido por seguridad: no se salta", qp() == ["excel"] and app.sinc.e["alto"]); app.sinc.e["alto"] = ""
 app.base.poner_ajuste("carpeta_guias", os.path.join(d, "no-hay")); ok("carpeta perdida", qp() == ["guias"]); app.base.poner_ajuste("carpeta_guias", None); app.base.poner_ajuste("excel_linea", None); ok("sin conectar nada", qp() == ["excel", "guias"])
-from reporte_jat import sistema as si_; oa = si_.onedrive_apagado; si_.onedrive_apagado = lambda: True; ok("OneDrive cerrado", qp()[0] == "onedrive"); si_.onedrive_apagado = oa
+si_.onedrive_apagado = lambda: True; ok("OneDrive cerrado", qp()[0] == "onedrive"); si_.onedrive_apagado = lambda: False
 app.base.poner_ajuste("carpeta_guias", gp); au, app.guias.automatico = app.guias.automatico, lambda *a: 1 / 0; ok("un error no la deja colgada", qp() == ["guias"] and app.revision["estado"] == "listo"); app.guias.automatico = au
 hs = [threading.Thread(target=app.cotejar_solo) for _ in range(12)]; [q.start() for q in hs]; [q.join() for q in hs]; ok("doce a la vez, una revisión", app.revision["estado"] == "listo")
 ok("botón Revisar ahora; solo ver no lo toca", ped("/api/pendientes/revisar", {})[0] == 200 and R("Leo", "/api/pendientes/revisar", {})[0] in (401, 403)); time.sleep(.5)
-gc = gc0; app.sinc.e = sv_[0]; app.base.poner_ajuste("excel_linea", sv_[1]); app.base.poner_ajuste("carpeta_guias", sv_[2])
+si_.onedrive_apagado = oa; gc = gc0; app.sinc.e = sv_[0]; app.base.poner_ajuste("excel_linea", sv_[1]); app.base.poner_ajuste("carpeta_guias", sv_[2])
 with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE secuencial LIKE ?", (PN(0)[:-2] + "%",)); app.base._reporte = None
 # actualizaciones (sin internet: se imita a GitHub)
 from reporte_jat import sistema

@@ -1,8 +1,8 @@
-Las facturas de OneView llegan solas.
+Pantalla nueva y sencilla: Pendientes.
 
-- El Navegador JAT lee OneView cada 5 minutos y así la sesión no se cierra.
-- La primera vez: abre la lista de facturas en OneView y toca JAT Facturas. Desde ahí lo hace solo.
-- Arriba dice cuándo es la próxima lectura. Tócalo para leer ahora.
-- Si OneView pide la clave, se pone en rojo: entra otra vez.
+- Al abrir, primero compara OneView con tu OneDrive (el Excel en línea y los PDF de las guías) y después te dice qué facturas faltan.
+- Escoges una factura, tocas Imprimir factura, pones peso y bultos, y tocas Hacer guía. Al terminar sale de la lista.
+- Si algo no se pudo revisar, lo dice en rojo, con un botón para arreglarlo.
+- Lo demás sigue igual, en Más opciones.
 
 Descarga ReporteJAT.exe: el navegador ya viene adentro.

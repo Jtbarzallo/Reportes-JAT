@@ -40,7 +40,7 @@ jobs:
         run: python pruebas/navegador.py nav/NavegadorJAT.exe
       - name: Armar ReporteJAT.exe
         run: |
-          python -c "from PIL import Image, ImageDraw as D; i=Image.new('RGBA',(256,256)); d=D.Draw(i); d.rounded_rectangle((0,0,255,255),48,'#0B2545'); [d.rounded_rectangle((62,y,x,y+26),13,'#F2B705') for y,x in ((60,194),(115,194),(170,140))]; i.save('icono.ico',sizes=[(16,16),(32,32),(48,48),(256,256)])"
+          python -c "from PIL import Image; i=Image.open('reporte_jat/sello.png').convert('RGBA').resize((256,256),Image.LANCZOS); i.save('icono.ico',sizes=[(16,16),(32,32),(48,48),(256,256)])"
           pyinstaller --noconfirm --onefile --windowed --name ReporteJAT --icon icono.ico --exclude-module PIL --add-data "reporte_jat/web;reporte_jat/web" --add-data "nav/NavegadorJAT.exe;." ReporteJAT.pyw
       - name: Prueba de arranque (abre el .exe, responde y no deja abrir dos)
         shell: pwsh

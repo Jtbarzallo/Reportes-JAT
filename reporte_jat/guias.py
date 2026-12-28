@@ -123,20 +123,21 @@ class Guias:
         finally:
             self.candado.release()
 
-    def automatico(self):
-        """Registra sola las guías seguras. Las dudosas quedan en la pantalla Guías PDF para que alguien las mire."""
-        c = self.base.ajuste("carpeta_guias")
-        if not c or not os.path.isdir(c) or self.base.ajuste("guias_auto") == "0" or not self.candado.acquire(blocking=False):
+    def automatico(self, mirar=False, avance=None):
+        """Registra sola las guías seguras. Las dudosas quedan en la pantalla Guías PDF para que alguien las mire.
+        mirar: lo pide la pantalla Pendientes; lee aunque el registro solo esté apagado, pero entonces no escribe nada."""
+        c, solas = self.base.ajuste("carpeta_guias"), self.base.ajuste("guias_auto") != "0"
+        if not c or not os.path.isdir(c) or not (solas or mirar) or not self.candado.acquire(timeout=120 if mirar else 0):
             return 0
         try:
             archivos = self._archivos(c)
             vista = (self.base.version, len(archivos), max((a[1] for a in archivos), default=0))
             if vista == self._vista:
                 return 0
-            x = self.cotejar(c, 0, archivos, {})
+            x = self.cotejar(c, 0, archivos, {} if avance is None else avance)
             # si alguien deshizo una puesta sola, no se vuelve a poner
             ya = {(h["tabla"], h["fila"], h["campo"]) for h in self.base.q("SELECT tabla, fila, campo FROM historial WHERE quien=?", AUTO)}
-            seguras = [i for i in x["poner"] if i.get("segura") and not any((i["tabla"], i["id"], k) in ya for k in (("peso", "bultos") if i.get("completa") else ("guia",)))]
+            seguras = [i for i in x["poner"] if solas and i.get("segura") and not any((i["tabla"], i["id"], k) in ya for k in (("peso", "bultos") if i.get("completa") else ("guia",)))]
             n = self.poner(AUTO, seguras)["hechas"] if seguras else 0
             if n:
                 x["poner"] = [i for i in x["poner"] if i not in seguras]

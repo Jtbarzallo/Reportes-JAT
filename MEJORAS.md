@@ -39,6 +39,23 @@ Jorge pasó una lista grande y eligió hacerla por partes. Decidió: WhatsApp al
 - [ ] Parte 5: pruebas duras de la lista (sesión rota, Excel bloqueado, 3000+ PDF en menos de 3 s, letras raras, red caída, archivos solo en la nube) y modo de bajo consumo en segundo plano
 - Ya estaba: tabla de 100 en 100, PDF leídos una sola vez (caché por fecha y tamaño), aviso de guía repetida, colores por transporte.
 
+## v1.14.0 (28 dic 2026): pantalla Pendientes
+Pedido de Jorge: "la interfaz es muy complicada; solo necesito saber qué facturas están pendientes de imprimir, escoger cada una y hacer las guías"; "debe estar actualizada con OneDrive y cotejar la información antes de decirme qué falta". Eligió comparar las dos cosas: los PDF de guías y el Excel en línea.
+- [x] Pantalla de inicio con una lista (qué le falta a cada factura) y la factura escogida al lado: Imprimir, peso, bultos, Hacer guía
+- [x] Antes de decir qué falta lee el Excel en línea y los PDF. El Excel se lee sin esperar el minuto de calma y sin escribir en él
+- [x] Verde si todo se revisó; rojo si algo no se pudo (OneDrive cerrado, Excel sin conectar, sesión de OneView cerrada), con botón para arreglarlo
+- [x] PDF dudoso: se ve en su factura y se acepta con un toque. Factura con guía sin marcar impresa: avisa que seguramente ya salió
+- [x] Solo va la factura y Retiran en bodega, con un toque
+- [x] Si faltan datos o el cliente tiene varias direcciones, abre el formulario completo con lo ya escrito
+- [x] Lo de más de una semana va aparte. Todo lo demás, en Más opciones
+- [x] El icono del .exe ya es el sello de cera (al compilar seguía saliendo el antiguo)
+- [ ] Probar con el OneDrive y el OneView reales de Jorge
+- [ ] Propuesta: pesar con la balanza conectada y que el peso entre solo
+- [ ] Propuesta: después de imprimir, pasar el cursor directo al peso y, al guardar la guía, saltar a la siguiente factura
+- [ ] Propuesta: resumen del día al cerrar (impresas, guías, lo que quedó)
+
+Lluvia de ideas: quitar las pantallas viejas (descartado: las usan los compañeros y ahí está el Excel); marcar sola como impresa la que ya tiene guía (descartado: puede no haber salido el papel); esconder la lista si algo falla (descartado: lo dejaría sin trabajar; mejor avisar); escribir también en el Excel al revisar (descartado: estorba a quien esté escribiendo).
+
 ## v1.13.0 (18 dic 2026): facturas de OneView solas (parte 2)
 - [x] El Navegador JAT lee la lista de OneView cada 5 minutos (10 si nadie usa la computadora o está minimizado). Eso mantiene viva la sesión
 - [x] Aprende cuál es la lista la primera vez que se toca JAT Facturas

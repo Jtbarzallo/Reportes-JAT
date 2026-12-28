@@ -1,7 +1,7 @@
 """Cosas de Windows: carpetas, abrir con Windows, dirección en la red y actualizaciones."""
 import hashlib, json, os, re, socket, subprocess, sys, tempfile, time, urllib.request
 
-NOMBRE, VERSION, REPO = "Reporte JAT", os.environ.get("REPORTE_JAT_PRUEBA_VERSION") or "1.13.0", "Jtbarzallo/Reportes-JAT"
+NOMBRE, VERSION, REPO = "Reporte JAT", os.environ.get("REPORTE_JAT_PRUEBA_VERSION") or "1.14.0", "Jtbarzallo/Reportes-JAT"
 PUERTO = int(os.environ.get("REPORTE_JAT_PUERTO", 8770))
 WIN = sys.platform == "win32"
 EMPACADO = getattr(sys, "frozen", False)
@@ -32,6 +32,17 @@ def carpetas_onedrive():
         if d and os.path.isdir(d) and os.path.normcase(d) not in map(os.path.normcase, r):
             r.append(d)
     return r
+
+
+def onedrive_apagado():
+    """True solo si es seguro: sin OneDrive abierto, los archivos de esta PC pueden estar atrasados."""
+    if not WIN or not carpetas_onedrive():
+        return False
+    try:
+        r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq OneDrive.exe", "/NH", "/FO", "CSV"], capture_output=True, timeout=15, creationflags=0x08000000)
+        return r.returncode == 0 and b"onedrive.exe" not in r.stdout.lower()
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def anotar_error(texto):

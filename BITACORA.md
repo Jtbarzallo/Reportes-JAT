@@ -115,6 +115,14 @@
 - Pruebas: NAVEGADOR_JAT_VIGIA cambia los 300 segundos. En la prueba de Windows se usa 3600 y se dispara con "vigia:ahora".
 - Falta probar con el OneView real: si la lista sale vacía al abrir su dirección, habrá que tocar su botón Buscar.
 
+## 28 dic 2026: v1.14.0, pantalla Pendientes
+- Jorge: la interfaz es muy complicada. Lo llamó "Explorador JAT", pero las facturas están en este programa.
+- `pendientes.py` arma la lista; `App.revisar()` lee primero el Excel (`Sincronizador.leer`, no escribe) y luego los PDF (`Guias.automatico(True)`). Corre cada 2 minutos y con el botón Revisar ahora; el resultado va en `/api/pulso` como `estado.revision`.
+- `leer()` nunca salta el freno de seguridad (`alto`) del Excel. Con el registro solo apagado, mira los PDF y no escribe.
+- No se puede saber si OneDrive está en pausa, solo si está cerrado (`onedrive_apagado`).
+- Respaldo: no hay datos nuevos; impresas, guías y pesos siguen en la misma base con sus copias.
+- Pruebas: 22 nuevas en `probar.py`, 25 en la pantalla real con datos inventados, y el paso de imprimir en `navegador.py`. Falta el OneView y el OneDrive reales.
+
 ## 20 dic 2026 — 🔴 Ícono nuevo: sello de cera
 - Ícono cambiado al sello de cera de JAT (dibujado por código, liviano): cera gruesa con relieve, brillo y burbujas; símbolo de la app en metal cromado. Colores por tipo: rojo = música, verde oscuro = estudio, azul = trabajo, negro = herramientas.
 - Archivos: res/drawable/jat_sello_bg.xml, jat_sello_fg.xml, mipmap-anydpi-v26/jat_sello.xml y PNG por densidad (si es Android); .ico / favicon / sello.png según el programa. Los íconos viejos quedan sin usar.

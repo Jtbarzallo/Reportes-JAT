@@ -123,7 +123,11 @@ def todo():
         ok("con su botón para cerrar", espera(lambda: boton("Cerrar Ventana").exists())); rec.evaluate("window.close()"); ok("y se cierra sola", espera(lambda: len(paginas()) == 2)); ok("vuelve a OneView", espera(lambda: boton("JAT Facturas: pasar al Reporte").exists()))
         # fila por imprimir: desde Reporte, y tocando Imprimir en OneView
         est = lambda n: next(iter(app.base.q("SELECT estado FROM impresas WHERE secuencial=?", f"{P}{n}")), {}).get("estado")
-        toca("Reporte JAT"); rep.evaluate("location.hash='#imprimir'"); ok("las nuevas entran en la fila", espera(lambda: rep.evaluate("document.querySelectorAll('.imp').length") == 3), rep.inner_text("main")); foto(20)
+        toca("Reporte JAT"); rep.evaluate("location.hash='#pendientes'"); espera(lambda: rep.query_selector(".pen, #revision") if hasattr(rep, "query_selector") else rep.evaluate("!!document.querySelector('.pen, #revision')"))
+        rep.evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Ver la lista sin esperar')?.click()"); ok("Pendientes muestra las tres", espera(lambda: rep.evaluate("document.querySelectorAll('.pen').length") == 3), rep.inner_text("main")); time.sleep(1); foto(19)
+        rep.evaluate(f"document.querySelector('.pen[data-sec=\"{P}621\"]').click()"); espera(lambda: "99621" in rep.inner_text(".pen-panel")); time.sleep(.5); rep.evaluate("document.querySelector('.pen-panel .b.oro').click()"); ok("Imprimir desde Pendientes", texto("Factura 99621: ¿salió bien el papel?") and espera(lambda: est(621) == "abierta"), est(621)); time.sleep(3); toca("No salió")
+        ok("vuelve a Pendientes", espera(lambda: est(621) is None) and espera(lambda: rep.evaluate("location.hash") == "#pendientes" and rep.evaluate("document.querySelectorAll('.pen').length") == 3), rep.evaluate("location.hash"))
+        rep.evaluate("location.hash='#imprimir'"); ok("las nuevas entran en la fila", espera(lambda: rep.evaluate("document.querySelectorAll('.imp').length") == 3), rep.inner_text("main")); foto(20)
         rep.evaluate(f"[...document.querySelectorAll('.imp[data-sec=\"{P}620\"] button')].find(b=>b.textContent==='Imprimir').click()")
         rec = espera(lambda: next((p for p in paginas() if p.titulo == "Fac 620"), None)); ok("Imprimir desde la fila abre la factura", rec, [p.titulo for p in paginas()]); ok("queda como abierta, no como impresa", espera(lambda: est(620) == "abierta"), est(620))
         ok("pregunta si salió el papel", texto("Factura 99620: ¿salió bien el papel?")); time.sleep(4); foto(21)

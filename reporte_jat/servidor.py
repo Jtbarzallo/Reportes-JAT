@@ -4,7 +4,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import crear_guia, excel, impresion, llenado, mensajes, oneview, reglas, sistema
+from . import crear_guia, excel, impresion, llenado, mensajes, oneview, reglas, sistema, pendientes
 from .datos import Base, Conflicto, Invalido
 from .guias import AUTO, Guias, buscar_carpetas
 from .sinc import Sincronizador, buscar_excel
@@ -30,6 +30,7 @@ class App:
         self.candado_tarea = threading.Lock()
         self.vivo, self.cotejar_ya = True, False
         self.vigia = {}
+        self.revision, self.candado_rev = {"estado": "nada", "cuando": 0, "problemas": []}, threading.Lock()
         self._por_imprimir, self._por_llenar, self._estado = (None, 0), (None, 0), (None, {})
         self.notas = llenado.Notas(self.base)
         self.act = {"estado": "nada"}          # actualizaciones: nada, buscando, aldia, hay, bajando, cerrando o mal
@@ -55,7 +56,7 @@ class App:
             self._estado = (v, {"facturas": un("SELECT count(*) x FROM facturas"), "oneview": un("SELECT max(cuando) x FROM historial WHERE accion='oneview'")})
         g, s = self.guias.resultado, self.sinc.estado()
         vg = self.vigia if time.time() - self.vigia.get("cuando", 0) < 3 * self.vigia.get("proximo", 300) + 60 else {}      # si el navegador se cerró, no se muestra
-        return self._estado[1] | {"vigia": vg, "guias": g and g.get("cuando"), "guias_auto": self.base.ajuste("guias_auto") != "0", "alertas": self.notas.alertas(),
+        return self._estado[1] | {"revision": self.revision, "vigia": vg, "guias": g and g.get("cuando"), "guias_auto": self.base.ajuste("guias_auto") != "0", "alertas": self.notas.alertas(),
                                   "excel": {"conectado": bool(s["ruta"]), "cuando": s["cuando"], "error": s["error"], "espera": bool(s["espera"])}}
 
     def por_llenar(self):
@@ -72,11 +73,39 @@ class App:
             sistema.anotar_error("notas: " + traceback.format_exc())
             return 0
 
+    def revisar(self, avance=None):
+        """Lee el Excel en línea y los PDF de OneDrive, y dice con qué no pudo. Hasta terminar no se dice qué facturas faltan."""
+        b, mal = self.base, []
+        t = self.sinc.leer()
+        if not self.sinc.ruta:
+            mal.append({"que": "excel", "texto": "El Excel en línea no está conectado: no puedo compararlo"})
+        elif t:
+            mal.append({"que": "excel", "texto": "Excel en línea: " + t})
+        c = b.ajuste("carpeta_guias")
+        if not c:
+            mal.append({"que": "guias", "texto": "Falta elegir la carpeta de OneDrive con los PDF de las guías"})
+        elif not os.path.isdir(c):
+            mal.append({"que": "guias", "texto": "No encuentro la carpeta de las guías. ¿La movieron o OneDrive está cerrado?"})
+        else:
+            self.guias.automatico(True, avance)
+        if sistema.onedrive_apagado():
+            mal.insert(0, {"que": "onedrive", "texto": "OneDrive está cerrado en la computadora principal: lo nuevo de la nube no ha bajado. Ábrelo y revisa otra vez"})
+        return mal
+
     def cotejar_solo(self):
+        """Cada 2 minutos, y al abrir Pendientes. Una revisión a la vez."""
+        if not self.candado_rev.acquire(blocking=False):
+            return
+        avance = {}
         try:
-            self.guias.automatico()
+            self.revision = self.revision | {"estado": "trabajando", "avance": avance}
+            mal = self.revisar(avance)
         except Exception:
             sistema.anotar_error("cotejo automático: " + traceback.format_exc())
+            mal = [{"que": "guias", "texto": "No pude terminar de revisar OneDrive. Sigo intentando"}]
+        finally:
+            self.candado_rev.release()
+        self.revision = {"estado": "listo", "cuando": time.time(), "problemas": mal}
 
     # ------------------------------------------------------- actualizaciones
     def buscar_act(self, obligar=False):
@@ -468,6 +497,10 @@ class Pedido(BaseHTTPRequestHandler):
                 return self._enviar(200, app.notas.ficha(int(p["id"])))
             if ruta == "imprimir":
                 return self._enviar(200, {"filas": impresion.fila(b), "hechas": impresion.hechas(b), "version": b.version})
+            if ruta == "pendientes":
+                if not app.revision["cuando"]:              # recién encendido: que la revisión empiece ya
+                    app.cotejar_ya = True
+                return self._enviar(200, {"filas": pendientes.lista(b, app.guias.resultado), "distintas": len((app.guias.resultado or {}).get("distintas", [])), "estado": app.estado(), "version": b.version})
             if ruta == "facturas":
                 return self._enviar(200, app.facturas(p))
             if ruta == "linea":
@@ -562,6 +595,9 @@ class Pedido(BaseHTTPRequestHandler):
                     x["nuevas"] = len(r["nuevas"]); app.cotejar_ya = True
             app.vigia = x | {"ultima_nueva": app.vigia.get("ultima_nueva")} | ({"ultima_nueva": time.time()} if x.get("nuevas") else {})
             return self._enviar(200, {"nuevas": [f["secuencial"] for f in r["nuevas"]] if r else [], "online": len(r["online"]) if r else 0, "imprimir": app.por_imprimir()})
+        if ruta == "pendientes/revisar":
+            threading.Thread(target=app.cotejar_solo, daemon=True).start()
+            return self._enviar(200, {"ok": 1})
         if ruta == "imprimir/marcar":
             return self._enviar(200, impresion.marcar(b, quien, list(d["facturas"]), d.get("estado")))
         if ruta == "mensajes/leer":

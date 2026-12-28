@@ -86,7 +86,7 @@ class Sincronizador:
         self.archivo = os.path.join(datos, "excel_en_linea.json.gz")
         self.candado = threading.RLock()
         self.error, self.espera, self.escrito, self._firma, self._desde = "", "", 0, None, 0
-        self.version = None
+        self.version = self._leido = None
         self.e = {}
         with contextlib.suppress(OSError, ValueError, EOFError):
             with gzip.open(self.archivo, "rt", encoding="utf-8") as f:
@@ -193,6 +193,30 @@ class Sincronizador:
             except OSError:
                 self.error = "No pude usar la carpeta de OneDrive. Sigo intentando"
             return False
+
+    def leer(self):
+        """Trae ya lo nuevo del Excel, sin esperar el minuto de calma y sin escribir en él: eso lo hace ciclo() después.
+        Devuelve el problema, o vacío si el programa quedó al día."""
+        with self.candado:
+            ruta = self.ruta
+            if not ruta or self.e.get("alto"):
+                return self.e.get("alto", "")
+            try:
+                sello = self._sello(ruta)
+                if sello not in (self.e.get("sello"), self._leido) and not self.e.get("escribiendo") and (self.e.get("cols") or COLS) == COLS:
+                    self._entrar(leer_hojas(ruta), self.e.get("prev") if time.time() - self.e.get("cuando", 0) < 600 else None)
+                    self._leido = sello
+                return ""
+            except Alto as e:
+                self.e["alto"] = str(e)
+                self._guardar()
+                return str(e)
+            except Invalido as e:
+                return str(e)
+            except FileNotFoundError:
+                return "No encuentro el Excel en línea. ¿Lo movieron o le cambiaron el nombre?"
+            except OSError:
+                return "No pude leer el Excel en línea. Si está abierto en esta computadora, ciérralo"
 
     def _adaptar(self, viejas):
         """La foto se reordena a las columnas de esta versión."""

@@ -451,6 +451,49 @@ ok("sin duplicar", ped("/api/oneview/vigia", {"estado": "bien", "proximo": 300, 
 ped("/api/oneview/vigia", {"estado": "login", "proximo": 300}); ok("sesión cerrada se ve arriba", ped("/api/pulso")[1]["estado"]["vigia"]["estado"] == "login"); app.vigia["cuando"] -= 2000; ok("navegador cerrado: no se muestra", ped("/api/pulso")[1]["estado"]["vigia"] == {})
 ok("solo ver no manda", R("Leo", "/api/oneview/vigia", {"estado": "bien", "filas": [VQ(4)]})[0] in (401, 403)); ok("lo raro no rompe", ped("/api/oneview/vigia", {"estado": "x" * 999, "proximo": "abc"})[0] in (200, 400) and ped("/api/oneview/vigia", {"proximo": -5, "filas": []})[0] == 200)
 with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE cliente LIKE 'VIGIA%'"); app.base._reporte = None
+# pantalla Pendientes: primero revisa el Excel en línea y los PDF, y después dice qué falta
+import openpyxl as ox_
+with app.base.cambio() as con: con.execute("DELETE FROM impresas")
+app.base.poner_ajuste("imprimir_desde", (dt.date.today() - dt.timedelta(days=7)).isoformat())
+PN = lambda n: f"FAC-000-001-101-0000770{n:02d}"; di = lambda n: (dt.date.today() - dt.timedelta(days=n)).isoformat(); Lp = {}
+def nueva(n, cli, dia=0, **k):
+    i = app.base.crear("J", "facturas", {"secuencial": PN(n), "cliente": cli, "fecha": di(dia), "total": "50", "evento": k.pop("evento", "CR")}); Lp[n] = app.base.crear("J", "despachos", {"factura_id": i})
+    for c, v in k.items(): app.base.cambiar("J", "despachos", Lp[n], c, v)
+    return i
+nueva(1, "PEN UNO"); nueva(2, "PEN DOS", guia="748122002"); nueva(3, "PEN TRES", evento="ANULADO"); nueva(4, "PEN CUATRO", observaciones="SOLO FACTURA"); nueva(5, "PEN CINCO", 20); nueva(6, "PEN SEIS", 90); nueva(7, "PEN SIETE", guia="0"); nueva(8, "PEN OCHO", guia="RETIRO DIRECTO DE BODEGA"); i9 = nueva(9, "PEN NUEVE"); app.base.crear("J", "despachos", {"factura_id": i9})
+Pe = lambda: {(x["secuencial"][-2:], x["id"]): x for x in ped("/api/pendientes")[1]["filas"] if x["secuencial"].startswith(PN(0)[:-2])}
+qf = lambda: {n: (x["imprimir"], x["guia"], x["antigua"]) for (n, i), x in Pe().items() if n != "09"}
+ok("qué le falta a cada una", qf() == {"01": (True, True, False), "02": (True, False, False), "04": (True, False, False), "05": (False, True, True), "07": (True, True, False), "08": (True, False, False)}, qf())
+ok("dos guías: se imprime una sola vez", sorted((x["imprimir"], x["guia"]) for (n, i), x in Pe().items() if n == "09") == [(False, True), (True, True)])
+ped("/api/imprimir/marcar", {"facturas": [PN(1), PN(2)], "estado": "impresa"}); ok("lo impreso sale; la guía sigue", "02" not in qf() and qf()["01"] == (False, True, False), qf())
+# el Excel en línea trae una guía que el programa no tenía: se lee sin esperar el minuto y sin escribir en él
+sv_ = (app.sinc.e, app.base.ajuste("excel_linea"), app.base.ajuste("carpeta_guias")); od = os.path.join(d, "od"); os.makedirs(od, exist_ok=True); xl = os.path.join(od, "linea.xlsx")
+app.base.poner_ajuste("excel_linea", xl); excel.exportar(app.base, xl); app.sinc.e = {"conectado": time.time(), "copias": {}}; app.sinc._escribir(xl, app.sinc._sello(xl)); ok("al día no toca nada", app.sinc.leer() == "")
+def enExcel(n, col, v):
+    w = ox_.load_workbook(xl); h = next(x for x in w if reglas.clave(x.title) == reglas.clave(excel.REP)); cab = [reglas.clave(c.value) for c in h[1]]
+    for r in h.iter_rows(min_row=2):
+        if r[cab.index("SECUENCIAL")].value == PN(n): r[cab.index(col)].value = v; break
+    w.save(xl)
+enExcel(1, "GUIA", "748122001"); an = open(xl, "rb").read(); app.cotejar_solo(); ok("la guía del Excel entra antes de decir qué falta", "01" not in qf() and app.base.linea(Lp[1])["guia"] == "748122001", app.revision); ok("y no escribió en el Excel de los compañeros", open(xl, "rb").read() == an)
+hn = len(app.base.q("SELECT 1 FROM historial")); app.cotejar_solo(); app.sinc._desde = app.sinc.escrito = 0; app.sinc._firma = app.sinc._sello(xl); app.sinc.ciclo(); ok("el ciclo de siempre sigue sin repetir", len(app.base.q("SELECT 1 FROM historial")) == hn and not app.sinc.error, app.sinc.error)
+# los dos cambian lo mismo: queda lo del programa
+app.base.cambiar("J", "despachos", Lp[5], "guia", "748122005"); enExcel(5, "GUIA", "748199999"); app.cotejar_solo(); ok("si los dos cambian, manda el programa", app.base.linea(Lp[5])["guia"] == "748122005")
+# PDF: el seguro se pone solo; el dudoso se muestra en su factura
+gp = os.path.join(d, "gp"); os.makedirs(gp, exist_ok=True); gc0, gc = gc, gp; app.base.poner_ajuste("carpeta_guias", gp); pdf(PN(7) + " PEN.pdf", "748122007 OTRA PERSONA DISTINTA"); app.cotejar_solo(); x = [v for (n, i), v in Pe().items() if n == "07"][0]
+ok("PDF dudoso: lo muestra y pregunta", x["guia"] and x["pdf"] and x["pdf"]["guia"] == "748122007" and app.base.linea(Lp[7])["guia"] == "0", x); ped("/api/guias/poner", {"guias": [x["pdf"]]}); ok("al aceptar sale de la guía", qf()["07"] == (True, False, False), qf())
+app.base.poner_ajuste("guias_auto", "0"); nueva(10, "PEDRO DECIMO EJEMPLO"); pdf(PN(10) + " PEDRO.pdf", "748122010 PEDRO DECIMO EJEMPLO"); app.cotejar_solo(); x = [v for (n, i), v in Pe().items() if n == "10"][0]; ok("registro solo apagado: mira, avisa y no escribe", x["pdf"] and not app.base.linea(Lp[10])["guia"], x)
+app.base.poner_ajuste("guias_auto", "1"); app.guias._vista = None; app.cotejar_solo(); ok("prendido lo registra", app.base.linea(Lp[10])["guia"] == "748122010"); ok("sin problemas lo dice", app.revision["problemas"] == [] and app.revision["cuando"] > 0, app.revision)
+# lo que no se pudo revisar se dice, y nunca se queda trabajando para siempre
+qp = lambda: [z["que"] for z in (app.cotejar_solo(), app.revision["problemas"])[1]]
+os.rename(xl, xl + "x"); ok("Excel perdido", qp() == ["excel"]); open(xl, "w").write("roto"); ok("Excel roto o a medio bajar", qp() == ["excel"]); os.remove(xl); os.rename(xl + "x", xl)
+app.sinc.e["alto"] = "faltan 60 filas"; ok("detenido por seguridad: no se salta", qp() == ["excel"] and app.sinc.e["alto"]); app.sinc.e["alto"] = ""
+app.base.poner_ajuste("carpeta_guias", os.path.join(d, "no-hay")); ok("carpeta perdida", qp() == ["guias"]); app.base.poner_ajuste("carpeta_guias", None); app.base.poner_ajuste("excel_linea", None); ok("sin conectar nada", qp() == ["excel", "guias"])
+from reporte_jat import sistema as si_; oa = si_.onedrive_apagado; si_.onedrive_apagado = lambda: True; ok("OneDrive cerrado", qp()[0] == "onedrive"); si_.onedrive_apagado = oa
+app.base.poner_ajuste("carpeta_guias", gp); au, app.guias.automatico = app.guias.automatico, lambda *a: 1 / 0; ok("un error no la deja colgada", qp() == ["guias"] and app.revision["estado"] == "listo"); app.guias.automatico = au
+hs = [threading.Thread(target=app.cotejar_solo) for _ in range(12)]; [q.start() for q in hs]; [q.join() for q in hs]; ok("doce a la vez, una revisión", app.revision["estado"] == "listo")
+ok("botón Revisar ahora; solo ver no lo toca", ped("/api/pendientes/revisar", {})[0] == 200 and R("Leo", "/api/pendientes/revisar", {})[0] in (401, 403)); time.sleep(.5)
+gc = gc0; app.sinc.e = sv_[0]; app.base.poner_ajuste("excel_linea", sv_[1]); app.base.poner_ajuste("carpeta_guias", sv_[2])
+with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE secuencial LIKE ?", (PN(0)[:-2] + "%",)); app.base._reporte = None
 # actualizaciones (sin internet: se imita a GitHub)
 from reporte_jat import sistema
 bv, iv = sistema.buscar_version, sistema.instalar_version; hay_ = {"version": "99.0.0", "url": "x", "peso": 1, "huella": "", "novedades": "Algo"}; act = lambda: ped("/api/actualizacion")[1]

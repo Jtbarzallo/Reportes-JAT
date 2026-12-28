@@ -48,7 +48,7 @@ const hacer = f => async (...a) => { try { return await f(...a); } catch (e) { f
 const ocupado = (f) => hacer(async ev => { const b = ev.currentTarget; b.disabled = true; try { await f(ev); } finally { b.disabled = false; } });
 
 // ------------------------------------------------------------------ marco
-const VISTAS = () => ({facturas: "Tabla facturas", reporte: "Reporte de facturación", ...(E.yo.solo_ver ? {} : {llenar: "Llenar datos"}), imprimir: "Por imprimir", guias: "Guías PDF", ...(E.yo.solo_ver ? {} : {whatsapp: "WhatsApp"}), ...Object.fromEntries(Object.entries(E.info.secciones).map(([k, s]) => [k, s.titulo])), historial: "Historial",
+const VISTAS = () => ({pendientes: "Pendientes", facturas: "Tabla facturas", reporte: "Reporte de facturación", ...(E.yo.solo_ver ? {} : {llenar: "Llenar datos"}), imprimir: "Por imprimir", guias: "Guías PDF", ...(E.yo.solo_ver ? {} : {whatsapp: "WhatsApp"}), ...Object.fromEntries(Object.entries(E.info.secciones).map(([k, s]) => [k, s.titulo])), historial: "Historial",
   ...(E.yo.jefe ? {ajustes: "Ajustes"} : {}), oneview: "Traer de OneView"});
 
 function olas() {
@@ -59,6 +59,7 @@ const pie = () => h("footer", {}, olas(), h("b", {}, h("i", {}, "Jan"), "Oceans"
 
 // Barra lateral por grupos. Los números de cada pestaña se ponen al vuelo (pintarRevisar).
 const GRUPOS = () => [
+  ["Todos los días", ["pendientes"]],
   ["Facturación", ["facturas", "reporte", "llenar", "imprimir", "online"]],
   ["Despacho y guías", ["guias", "@Servientrega", "@LAAR", "series"]],
   ["Comunicación y clientes", ["whatsapp", "clientes"]],
@@ -81,7 +82,10 @@ function marco() {
     h("div.grupos", {}, GRUPOS().map(grupo)),
     h("div.acciones", {}, !E.yo.solo_ver && h("button.b.oro", {onclick: () => ir("oneview")}, "Traer facturas de OneView"), h("button.b", {onclick: ocupado(sacarExcel)}, "Sacar Excel"),
       E.yo.jefe && h("button.b", {id: "act", onclick: hacer(fichaActualizar)}, "Actualizaciones")));
-  llenar($("#app"), h("div.todo", {}, lado, h("div.der", {}, h("header", {}, h("div.estado", {id: "estado", role: "status"}),
+  const simple = E.vista === "pendientes" && !E.mas;       // la pantalla de todos los días va sola; el resto aparece con Más opciones
+  llenar($("#app"), h("div.todo" + (simple ? ".simple" : ""), {}, !simple && lado, h("div.der", {}, h("header", {}, simple ? h("div.marca", {}, olas(), h("b", {}, h("i", {}, "Jan"), "Oceans"), h("span", {}, "Reporte JAT")) : E.vista !== "pendientes" && h("button.b.oro", {onclick: () => { E.mas = 0; ir("pendientes"); }}, "◀ Pendientes"),
+    simple ? h("div", {style: "flex:1"}) : h("div.estado", {id: "estado", role: "status"}), simple && E.yo.jefe && h("button.b.chico", {id: "act", onclick: hacer(fichaActualizar)}, "Actualizaciones"),
+    E.vista === "pendientes" && h("button.b", {"aria-expanded": String(!!E.mas), onclick: () => { E.mas = !E.mas; hacer(mostrar)(); }}, E.mas ? "Ocultar opciones" : "☰ Más opciones"),
     h("div.yo", {}, h("b", {}, E.yo.nombre), E.yo.solo_ver ? " (solo ver)" : null, !E.yo.jefe && h("button.b.chico", {onclick: hacer(async () => { await pedir("salir", {}); location.reload(); })}, "Salir"))), h("main"), pie())));
   pintarAct(); pintarRevisar(); pintarEstado();
 }
@@ -89,6 +93,7 @@ function marco() {
 const hora = t => { if (!t) return ""; const d = typeof t === "number" ? new Date(t * 1000) : new Date(t.replace(" ", "T")), hoy = new Date().toDateString() === d.toDateString();
   return (hoy ? "" : d.toLocaleDateString("es-EC", {day: "2-digit", month: "2-digit"}) + " ") + d.toLocaleTimeString("es-EC", {hour: "2-digit", minute: "2-digit"}); };
 function pintarEstado() {
+  pintarRevision();
   const e = E.estado, c = $("#estado"); if (!c || !e) return;
   const luz = (color, t, titulo, ir_) => h(ir_ ? "button.luz" : "span.luz", {title: titulo || null, onclick: ir_ || null}, h("i", {style: "background:" + color}), t);
   const x = e.excel, viejo = t => t && Date.now() - new Date(String(t).replace(" ", "T")).getTime() > 3 * 3600e3;
@@ -148,11 +153,11 @@ async function mostrar() {
   if (!E.yo) return;
   if (location.hash === "#guia" && window.opener) return puenteLaar();
   cerrarFicha(true);
-  const v = location.hash.slice(1) || "reporte";
-  E.vista = VISTAS()[v] ? v : "reporte"; E.alFin = false; E.desde = v === "reporte" || v === "series" || !VISTAS()[v] ? "fin" : 0;
+  const v = location.hash.slice(1) || "pendientes";
+  E.vista = VISTAS()[v] ? v : "pendientes"; E.alFin = false; E.desde = v === "reporte" || v === "series" ? "fin" : 0;
   marco();
-  if (E.info.vacio && (E.vista === "reporte" || E.vista === "facturas")) return pintarVacio();
-  await ({facturas: pintarFacturas, reporte: pintarReporte, llenar: pintarLlenar, imprimir: pintarImprimir, guias: pintarGuias, whatsapp: pintarWhatsApp, historial: pintarHistorial, ajustes: pintarAjustes, oneview: pintarOneView}[E.vista] || pintarSeccion)();
+  if (E.info.vacio && (E.vista === "pendientes" || E.vista === "reporte" || E.vista === "facturas")) return pintarVacio();
+  await ({pendientes: pintarPendientes, facturas: pintarFacturas, reporte: pintarReporte, llenar: pintarLlenar, imprimir: pintarImprimir, guias: pintarGuias, whatsapp: pintarWhatsApp, historial: pintarHistorial, ajustes: pintarAjustes, oneview: pintarOneView}[E.vista] || pintarSeccion)();
 }
 addEventListener("hashchange", hacer(mostrar));
 
@@ -426,11 +431,96 @@ async function pintarLlenar(id) {
       r.avisos.length > 0 && h("div.aviso-caja", {style: "margin:0 0 12px"}, r.avisos.join("\n")), form), notas));
   calcular();
 }
+// --------------------------------------------------- Pendientes: la pantalla de todos los días
+// Una lista con lo que falta y una factura a la vez. Todo lo demás está en Más opciones.
+function problemas() {
+  const e = E.estado || {}, v = e.vigia || {}, l = [...(e.revision?.problemas || [])], one = (texto, boton, hace) => l.push({texto, boton, hace}), nav = EN_NAVEGADOR && window.chrome?.webview;
+  const abrirOne = () => nav ? nav.postMessage("pestana:OneView") : window.open(ONEVIEW_WEB, "_blank");
+  if (v.estado === "login") one("OneView cerró la sesión: pueden faltar facturas nuevas. Entra otra vez con tu clave", "Abrir OneView", abrirOne);
+  else if (v.estado === "sin-lista" || v.estado === "sin-facturas") one("No encuentro la lista de facturas de OneView. Ábrela y toca JAT Facturas una vez", "Abrir OneView", abrirOne);
+  else if (v.estado === "revisar") one("Llegaron facturas de OneView que no entendí", "Verlas", () => ir("oneview"));
+  else if (v.estado !== "bien" && v.estado !== "ocupado") one("OneView no se está leyendo solo" + (v.estado === "apagado" ? ": está apagado en el Menú del Navegador JAT" : nav ? " todavía" : ". Abre el Navegador JAT") + (e.oneview ? ". Última factura traída: " + hora(e.oneview) : ""), "Abrir OneView", abrirOne);
+  const va = {excel: ["Conectar Excel", "ajustes"], guias: ["Ver Guías PDF", "guias"]};
+  return l.map(p => ({...p, boton: p.boton || va[p.que]?.[0], hace: p.hace || va[p.que] && (() => ir(va[p.que][1])), jefe: p.que === "excel"}));
+}
+const revisarYa = async () => { E.estado.revision = {...E.estado.revision, estado: "trabajando", avance: {}}; pintarRevision(); window.chrome?.webview?.postMessage("vigia:ahora"); await pedir("pendientes/revisar", {}); };
+function pintarRevision() {
+  const c = $("#revision"), r = E.estado?.revision; if (!c || !r) return;
+  if (r.cuando && E.pend?.espera) return void hacer(pintarPendientes)();      // terminó la primera revisión: ya se puede decir qué falta
+  const trabaja = r.estado === "trabajando" || !r.cuando, mal = trabaja && !r.cuando ? [] : problemas(), a = r.avance || {};
+  const boton = !trabaja && !E.yo.solo_ver && h("button.b.chico", {onclick: ocupado(revisarYa)}, "Revisar ahora");
+  const clave = JSON.stringify([trabaja, trabaja && a.hechas, r.cuando, mal.map(m => m.texto)]); if (c.dataset.k === clave) return; c.dataset.k = clave;
+  c.className = "revision" + (trabaja ? "" : mal.length ? " mal" : " bien");
+  llenar(c, h("div.fila", {style: "margin:0"}, h("b", {}, trabaja ? "Revisando OneDrive…" + (a.total ? ` guía ${a.hechas || 0} de ${a.total}` : "") : mal.length ? `Ojo: la lista puede estar incompleta. Revisado a las ${hora(r.cuando)}` : `✓ Revisado con OneView y OneDrive a las ${hora(r.cuando)}`), boton),
+    mal.map(m => h("div.fila", {style: "margin:8px 0 0"}, h("span", {}, "• " + m.texto), m.boton && (!m.jefe || E.yo.jefe) && h("button.b.chico", {onclick: m.hace}, m.boton))));
+}
+async function pintarPendientes(id) {
+  const P = E.pend ||= {borrador: {}}, d = await pedir("pendientes"); if (E.vista !== "pendientes") return;
+  E.version = d.version; E.estado = d.estado; const m = $("main"), rev = h("div", {id: "revision", role: "status"});
+  P.espera = !d.estado.revision.cuando && !P.sinEsperar;
+  if (P.espera) {
+    llenar(m, rev, h("div.paso", {style: "max-width:760px"}, h("h2", {}, "Un momento: estoy comparando con OneDrive"), h("p", {style: "font-size:1.15rem"}, "Leo el Excel en línea y los PDF de las guías antes de decirte qué falta. La primera vez del día puede tardar."), h("button.b", {onclick: () => { P.sinEsperar = 1; hacer(pintarPendientes)(); }}, "Ver la lista sin esperar")));
+    return pintarRevision();
+  }
+  const fs = [...d.filas.filter(f => !f.antigua), ...d.filas.filter(f => f.antigua)], nuevas = fs.filter(f => !f.antigua).length, viejas = fs.length - nuevas;
+  if (typeof id === "number") P.id = id;
+  let k = fs.findIndex(f => f.id === P.id); if (k < 0) k = Math.min(P.k || 0, Math.max(0, (nuevas || fs.length) - 1)); P.k = k; P.id = fs[k]?.id;
+  const que = f => f.abierta ? "¿Salió el papel?" : f.imprimir && f.guia ? "Imprimir y guía" : f.imprimir ? "Imprimir" : f.pdf ? "Hay un PDF de guía" : "Hacer guía";
+  const una = f => h("button.pen" + (f.id === P.id ? ".aqui" : ""), {"data-sec": f.secuencial, "aria-current": f.id === P.id ? "true" : null, onclick: hacer(() => pintarPendientes(f.id))},
+    h("span.pen-n", {}, cortoSec(f.secuencial)), h("span.pen-c", {}, h("b", {}, f.cliente || "SIN NOMBRE"), h("small", {}, [fecha(f.fecha), f.ciudad].filter(Boolean).join(" · "))), h("span.pen-q" + (f.abierta || f.pdf ? ".ojo" : ""), {}, que(f)));
+  const antes = $(".pen-lista")?.scrollTop || 0;
+  const lista = h("div.pen-lista", {}, fs.slice(0, nuevas).map(una), viejas > 0 && h("details", {open: k >= nuevas || P.viejas, ontoggle: e => { P.viejas = e.target.open; }}, h("summary", {}, `De hace más de una semana: ${viejas}`), fs.slice(nuevas).map(una)));
+  const panel = h("section.pen-panel", {"aria-label": "Factura escogida"});
+  llenar(m, rev, h("h2.pen-t", {}, nuevas ? `Te ${nuevas === 1 ? "falta 1 factura" : "faltan " + nuevas + " facturas"}` : "No te falta ninguna factura de esta semana"),
+    d.distintas > 0 && h("div.fila", {}, h("b", {}, d.distintas === 1 ? "1 guía no coincide entre el PDF y el Excel" : `${d.distintas} guías no coinciden entre el PDF y el Excel`), h("button.b.chico", {onclick: () => ir("guias")}, "Ver cuáles")),
+    fs.length > 0 && h("div.pen-dos", {}, lista, panel));
+  lista.scrollTop = antes; pintarRevision();
+  if (fs[k]) await panelPendiente(panel, fs[k]);
+}
+async function panelPendiente(panel, f) {
+  const puede = !E.yo.solo_ver, g = f.guia ? await pedir("guia/datos?" + new URLSearchParams({id: f.id, tabla: "despachos"})) : null; if (!panel.isConnected) return;
+  const marcar = (e, t) => ocupado(() => marcarImpresion([f.secuencial], e, t + ": " + cortoSec(f.secuencial))), gran = (cl, t, fn) => h("button.b.gran" + cl, {onclick: ocupado(fn)}, t);
+  const papel = !f.imprimir ? h("div.hecho", {}, "✓ Factura impresa")
+    : f.abierta ? h("div.aviso-caja", {}, h("b", {style: "font-size:1.2rem"}, "¿Salió bien el papel?"), h("div.fila", {style: "margin:10px 0 0"}, h("button.b.lleno", {onclick: marcar("impresa", "Impresa")}, "Sí, ya está"), h("button.b", {onclick: ocupado(() => imprimirFactura(f.secuencial))}, "Imprimir otra vez")))
+    : [f.tiene && h("div.aviso-caja", {}, `Ya tiene guía (${f.tiene}). Seguramente ya la imprimiste: revisa y toca “Ya la imprimí”.`), gran(".oro", (f.guia ? "1. " : "") + "Imprimir factura", () => imprimirFactura(f.secuencial)), h("div.fila", {style: "margin-top:8px"}, h("button.b.chico", {onclick: marcar("impresa", "Impresa")}, "Ya la imprimí"), h("button.b.chico", {onclick: marcar("no", "Quitada")}, "No hace falta imprimirla"))];
+  llenar(panel, h("div.num-fac", {}, cortoSec(f.secuencial)), h("div.pen-cli", {}, f.cliente || "SIN NOMBRE"), f.nota && h("div.aviso-caja", {style: "margin:8px 0"}, f.nota),
+    f.notas > 0 && puede && h("button.b.chico", {style: "margin:6px 0", onclick: () => { (E.llenar ||= {}).id = f.id; ir("llenar"); }}, `Ver ${f.notas === 1 ? "la nota" : "las " + f.notas + " notas"} de WhatsApp`),
+    puede ? papel : f.imprimir && h("b", {}, "Falta imprimirla"), g && (puede ? guiaRapida(f, g) : h("p", {}, h("b", {}, "Falta la guía"))));
+}
+// Peso, bultos y listo. Si falta un dato del cliente o hay que decidir algo, abre el formulario completo con lo ya escrito.
+function guiaRapida(f, g) {
+  const b = E.pend.borrador[f.id] ||= {peso: g.peso || "", bultos: g.bultos || "", tamano: ""}, p = () => parseFloat(String(b.peso).replace(",", "."));
+  const tr = h("div.pen-tr"), tam = h("div", {role: "group", "aria-label": "Tamaño"}), casa = [g.calle, g.numero, g.secundaria && "y " + g.secundaria].filter(Boolean).join(" ");
+  const cual = () => g.transporte || (g.laar_siempre ? "LAAR COURIER" : !(p() > 0) ? "" : p() > LIMITE ? "LAAR COURIER" : "SERVIENTREGA");
+  const pinta = () => {
+    const t = cual(); tr.textContent = t === "SERVIENTREGA" ? "Va por SERVIENTREGA" : t === "LAAR COURIER" ? "Va por LAAR" : t ? "Va por " + t : "Escribe el peso para saber el transporte"; tr.className = "pen-tr" + (t === "SERVIENTREGA" ? " servi" : t ? " laar" : "");
+    llenar(tam, t === "LAAR COURIER" && h("div.fila", {style: "margin:0 0 12px;gap:8px"}, h("b", {}, "Tamaño:"), ["Grande", "Mediano", "Pequeño", "Mixto"].map(x => h("button.chip", {type: "button", "aria-pressed": String(b.tamano === x), onclick: () => { b.tamano = x; pinta(); }}, x))));
+  };
+  const casilla_ = (c, t, modo) => h("label", {}, t, h("input.campo", {value: b[c], inputMode: modo, autocomplete: "off", "aria-label": t, oninput: e => { b[c] = e.target.value; pinta(); }}));
+  const completo = aviso => fichaGuia(f.id, "despachos", {...b, aviso});
+  const guardar = (campos, dicho) => ocupado(async () => { await pedir("llenar/guardar", {id: f.id, campos, antes: Object.fromEntries(Object.keys(campos).map(c => [c, f.crudo[c]]))}); avisar(dicho, "bien"); await pintarPendientes(); });
+  const hacerla = hacer(async e => {
+    e.preventDefault();
+    if (!(p() > 0)) { avisar("Escribe el peso en kilos", "mal"); return form.querySelector("input").focus(); }
+    if (!/^\d{1,3}$/.test(String(b.bultos).trim()) || !+b.bultos) { avisar("Escribe cuántos bultos son", "mal"); return form.querySelectorAll("input")[1].focus(); }
+    const t = cual(); if (t === "LAAR COURIER" && !b.tamano) return avisar("Toca el tamaño de la caja", "mal");
+    if (!(t in PAGINA_GUIA)) return completo("Revisa por qué transporte va");
+    if (g.avisos.length) return completo("Este cliente tiene varias direcciones: revisa cuál es antes de seguir");
+    try { const r = await pedir("guia/preparar", {...g, ...b, id: f.id, tabla: "despachos", transporte: t}); pasosGuia(r.id, "despachos", g.nombre, t, r.pdf); }
+    catch (x) { if (x.codigo !== 400) throw x; await completo(x.message); }
+  });
+  const form = h("form", {onsubmit: hacerla}, h("div.pen-casa", {}, h("b", {}, [casa, g.ciudad].filter(Boolean).join(", ") || "Sin dirección guardada"), h("button.b.chico", {type: "button", onclick: () => completo("")}, "Cambiar datos")),
+    g.avisos.length > 0 && h("div.aviso-caja", {}, g.avisos.join("\n")), h("div.dos.pen-peso", {}, casilla_("peso", "Peso (kg)", "decimal"), casilla_("bultos", "Bultos", "numeric")), tr, tam, h("button.b.gran.lleno", {}, (f.imprimir ? "2. " : "") + "Hacer guía"));
+  pinta();
+  return [f.pdf && h("div.aviso-caja", {}, h("b", {}, "Encontré este PDF de guía en OneDrive: " + f.pdf.guia), h("div", {}, f.pdf.archivo), h("div", {}, f.pdf.ojo ? "Revisa: " + f.pdf.ojo : "Revisa que sea de este cliente"),
+      h("div.fila", {style: "margin:10px 0 0"}, h("button.b.lleno", {onclick: ocupado(async () => { const r = await pedir("guias/poner", {guias: [f.pdf]}); avisar(r.hechas ? "Guía puesta: " + f.pdf.guia : "Alguien ya escribió otra guía", r.hechas ? "bien" : "mal"); await pintarPendientes(); })}, "Sí, es su guía"), h("span", {}, "Si no es, haz la guía aquí abajo."))),
+    form, h("div.fila", {style: "margin-top:14px;gap:8px"}, h("b", {}, "¿No lleva guía?"), h("button.b.chico", {onclick: guardar({observaciones: ["SOLO FACTURA", f.nota].filter(Boolean).join(" · ")}, "Solo factura: ya no pide guía")}, "Solo va la factura"), h("button.b.chico", {onclick: guardar({guia: "RETIRO DIRECTO DE BODEGA"}, "Retiro en bodega: ya no pide guía")}, "Retiran en bodega"))];
+}
 // --------------------------------------------------- fila por imprimir
 const cuandoCorto = t => fecha(t).slice(0, 5) + " " + t.slice(11, 16), cortoSec = s => s.slice(-9).replace(/^0+/, "");
 async function marcarImpresion(l, estado, dicho) {
   const r = await pedir("imprimir/marcar", {facturas: l, estado}); l.forEach(s => E.marcas?.delete(s));
-  if (dicho) avisar(dicho, "bien"); if (E.vista === "imprimir") await pintarImprimir(); return r;
+  if (dicho) avisar(dicho, "bien"); if (E.vista === "imprimir") await pintarImprimir(); else if (E.vista === "pendientes") await pintarPendientes(); return r;
 }
 // En el Navegador JAT toca Imprimir en OneView por ti. En otro navegador copia el número y abre OneView.
 async function imprimirFactura(sec) {
@@ -445,7 +535,7 @@ window.jatAbierta = hacer(async sec => {
 });
 window.jatImpresa = hacer(async (sec, si, irAFila) => {
   if (si) await marcarImpresion([sec], "impresa", "Impresa: " + cortoSec(sec)); else await marcarImpresion([sec], "pendiente", "Sigue en la fila: " + cortoSec(sec));
-  if (irAFila && E.vista !== "imprimir") ir("imprimir");
+  if (irAFila && E.vista !== "imprimir" && E.vista !== "pendientes") ir("pendientes");
 });
 async function pintarImprimir() {
   const d = await pedir("imprimir"); if (E.vista !== "imprimir") return;
@@ -495,7 +585,7 @@ function cerrarFicha(callado) {
 $("#velo").onclick = () => cerrarFicha();
 addEventListener("keydown", e => { if (e.key === "Escape" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) cerrarFicha(); });
 const recargar = async () => { E.quieto = !!E.alFin; if (E.alFin) E.desde = "fin"; try { await recargar_(); } finally { E.quieto = false; } };
-const recargar_ = () => E.vista === "facturas" ? cargarFacturas() : E.vista === "reporte" ? (E.info.vacio ? null : cargarReporte()) : E.vista === "imprimir" ? pintarImprimir() : E.vista === "llenar" ? refrescarLlenar() : E.info.secciones[E.vista] ? cargarSeccion() : null;
+const recargar_ = () => E.vista === "pendientes" ? (E.info.vacio ? null : pintarPendientes()) : E.vista === "facturas" ? cargarFacturas() : E.vista === "reporte" ? (E.info.vacio ? null : cargarReporte()) : E.vista === "imprimir" ? pintarImprimir() : E.vista === "llenar" ? refrescarLlenar() : E.info.secciones[E.vista] ? cargarSeccion() : null;
 function abrir(...x) { const a = $("#ficha"), y = a.hidden ? 0 : a.scrollTop; llenar(a, x); a.hidden = $("#velo").hidden = false; a.scrollTop = y; }
 const cabeza = (t, s) => h("div.cab", {}, h("div", {}, s && h("span.sec", {}, s), h("strong", {}, t)), h("button.b", {onclick: () => cerrarFicha()}, "Cerrar"));
 
@@ -551,8 +641,8 @@ const abrirLinea = hacer(async id => {
 const EN_NAVEGADOR = /NavegadorJAT/.test(navigator.userAgent);
 const LAAR_WEB = "https://fenix.laarcourier.com", SERVI_WEB = "https://servicli.servientrega.com.ec", LIMITE = 10.4;
 const PAGINA_GUIA = {"LAAR COURIER": ["LAAR", LAAR_WEB + "/Operaciones/View/Guias/Crear_Guias.aspx"], SERVIENTREGA: ["Servientrega", SERVI_WEB + "/Formularios/ImprimirGuiaA4.aspx"]};
-const fichaGuia = hacer(async (id, tabla = "despachos") => {
-  const d = await pedir("guia/datos?" + new URLSearchParams({id: id || 0, tabla}));
+const fichaGuia = hacer(async (id, tabla = "despachos", previo = {}) => {
+  const d = {...await pedir("guia/datos?" + new URLSearchParams({id: id || 0, tabla})), ...previo};
   if (d.guia) { return avisar("Ya tiene la guía " + d.guia); }
   const i = {}, falta = {nombre: 1, ciudad: 1, calle: 1, secundaria: 1, telefono: 1, celular: 1, contenido: 1, peso: 1, bultos: 1, valor: 1, documento: 1};
   const pone = (k, t, at = {}) => { i[k] = h("input.campo", {value: d[k] ?? "", "aria-label": t, autocomplete: "off", ...at, oninput: () => { marcar(); if (k === "peso") medir(); if (k === "bultos") tam(); }}); return h("label" + (at.ancho ? ".ancho" : ""), {}, t + (falta[k] ? " *" : ""), i[k]); };
@@ -572,8 +662,8 @@ const fichaGuia = hacer(async (id, tabla = "despachos") => {
     for (const k of ["secundaria", "telefono"]) { if (s) delete falta[k]; else falta[k] = 1; i[k]?.classList.toggle("falta", !s && !i[k].value.trim()); }
     llenar(pie, h("button.b.oro", {style: "font-size:1.2rem;padding:14px 24px"}, "Crear guía en " + (s ? "Servientrega" : "LAAR")));
   }
-  let tocado = false;
-  const radios = ["Grande", "Mediano", "Pequeño", "Mixto"].map(t => h("label", {style: "display:inline-flex;gap:8px;align-items:center;font-size:1.1rem;font-weight:700;margin-right:20px"}, h("input", {type: "radio", name: "tam", value: t, style: "width:22px;height:22px", onchange: () => { tocado = true; }}), t));
+  let tocado = !!d.tamano;
+  const radios = ["Grande", "Mediano", "Pequeño", "Mixto"].map(t => h("label", {style: "display:inline-flex;gap:8px;align-items:center;font-size:1.1rem;font-weight:700;margin-right:20px"}, h("input", {type: "radio", name: "tam", value: t, checked: d.tamano === t, style: "width:22px;height:22px", onchange: () => { tocado = true; }}), t));
   const tam = () => { if (!tocado && +i.bultos.value > 1) radios[3].firstChild.checked = true; else if (!tocado) radios[3].firstChild.checked = false; };
   const lista = h("div", {}), poner = c => { for (const k of ["nombre", "ruc", "ciudad", "calle", "numero", "secundaria", "referencia", "telefono", "celular", "correo"]) i[k].value = c[k] || ""; llenar(lista); marcar(); };
   const otro = h("input.campo", {placeholder: "Otro destinatario: escribe la cédula o el nombre", "aria-label": "Buscar destinatario", style: "width:100%;margin-bottom:10px", autocomplete: "off", oninput: () => { clearTimeout(E.tg); E.tg = setTimeout(hacer(async () => {
@@ -585,7 +675,7 @@ const fichaGuia = hacer(async (id, tabla = "despachos") => {
     for (const k in i) x[k] = i[k].value;
     const p = await pedir("guia/preparar", x); pasosGuia(p.id, tabla, x.nombre, actual, p.pdf);
   });
-  abrir(cabeza(d.nombre || (id ? "SIN NOMBRE" : "Guía de egreso u otro"), "Crear guía" + (d.documento ? " · " + d.documento : "")), d.avisos.length > 0 && h("div.aviso-caja", {}, d.avisos.join("\n")), d.observaciones && h("div.aviso-caja", {}, d.observaciones),
+  abrir(cabeza(d.nombre || (id ? "SIN NOMBRE" : "Guía de egreso u otro"), "Crear guía" + (d.documento ? " · " + d.documento : "")), d.aviso && h("div.aviso-caja.rojo", {}, d.aviso), d.avisos.length > 0 && h("div.aviso-caja", {}, d.avisos.join("\n")), d.observaciones && h("div.aviso-caja", {}, d.observaciones),
     h("form", {onsubmit: mandar}, !d.documento && h("div.dos", {}, pone("documento", "Documento", {ancho: 1, placeholder: "EGR-001-001-101-000025097"})), h("div.dos", {}, pone("peso", "Peso total en kg", {inputMode: "decimal", style: "font-size:1.35rem;font-weight:700"}), pone("bultos", "Bultos", {inputMode: "numeric", style: "font-size:1.35rem;font-weight:700"})), tr,
       (cajaTam.append(h("h3", {}, "Tamaño"), h("div", {}, radios)), cajaTam), h("div.dos", {style: "margin-top:12px"}, pone("valor", "Valor de la mercancía ($)", {inputMode: "decimal"}), pone("contenido", "Contenido"), h("label", {}, "Transporte", cual)), h("div", {style: "margin:16px 0"}, pie),
       h("h3", {}, "Destinatario"), cedula, otro, lista, h("div.dos", {}, pone("nombre", "Nombre", {ancho: 1}), pone("ruc", "Cédula o RUC"), pone("ciudad", "Ciudad"), pone("calle", "Calle principal", {maxLength: 100}), pone("numero", "Número de calle", {maxLength: 20}), pone("secundaria", "Calle secundaria", {maxLength: 100}), pone("referencia", "Referencia", {maxLength: 100}),
@@ -1100,7 +1190,7 @@ window.jatVigia = async (info, filas) => {
   try {
     const r = await pedir("oneview/vigia", {...info, filas: filas || null});
     if (r.nuevas.length) { E.porImprimir = r.imprimir; avisar(`${r.nuevas.length === 1 ? "Llegó 1 factura nueva" : "Llegaron " + r.nuevas.length + " facturas nuevas"} de OneView (${r.nuevas.map(cortoSec).join(", ")}).\nPor imprimir: ${r.imprimir}`, "bien"); }
-    if (E.vista === "facturas" || E.vista === "reporte" || E.vista === "imprimir") await recargar();
+    if (E.vista === "facturas" || E.vista === "reporte" || E.vista === "imprimir" || E.vista === "pendientes" && !/INPUT/.test(document.activeElement.tagName)) await recargar();
   } catch (e) { if (!e.red) fallo(e); }
 };
 window.jatRegistrar = hacer(async filas => {
@@ -1241,13 +1331,14 @@ async function arrancar() {
 }
 // Trae lo que cambien los demás, sin interrumpir a quien está escribiendo.
 setInterval(async () => {
-  if (!E.yo || document.hidden || !$("#ficha").hidden || E.info.vacio || !(E.vista === "reporte" || E.vista === "facturas" || E.vista === "imprimir" || E.vista === "llenar" || E.info.secciones[E.vista])) return;
+  if (!E.yo || document.hidden || !$("#ficha").hidden || E.info.vacio || !(E.vista === "reporte" || E.vista === "facturas" || E.vista === "imprimir" || E.vista === "llenar" || E.vista === "pendientes" || E.info.secciones[E.vista])) return;
+  const quieto = E.vista === "pendientes" && /INPUT/.test(document.activeElement.tagName);      // está escribiendo el peso
   if ($("#caja")?.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
   try {
     const d = await pedir("pulso");
     if (JSON.stringify(d.estado) !== JSON.stringify(E.estado) || d.guias !== E.porRevisar || d.imprimir !== E.porImprimir || d.llenar !== E.porLlenar) { E.estado = d.estado; E.porLlenar = d.llenar; E.porRevisar = d.guias; E.porImprimir = d.imprimir; pintarRevisar(); }
     if (E.cortado) { E.cortado = 0; avisar("Conexión recuperada", "bien"); }
-    if (d.version !== E.version) await recargar();
+    if (d.version !== E.version && !quieto) await recargar();
   } catch (e) { if (e.red && !E.cortado) { E.cortado = 1; fallo(e); } }
 }, 4000);
 setInterval(() => { if (!document.hidden && E.estado?.vigia?.cuando) pintarEstado(); }, 1000);

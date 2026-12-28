@@ -34,7 +34,7 @@ def foto(n):
 # ---------------------------------------------------------- páginas imitadas
 P = "FAC-000-001-101-000099"
 EXTRA = []; LOGIN = []
-FILAS = "".join(f"<tr><td>{n}</td><td><a>{P}{n}</a></td><td>2026-12-16</td><td>{c}</td><td>AGENTE A.</td><td>CR</td><td></td><td>10.00</td><td>0.00</td><td>10.00</td><td>1.50</td><td>11.50</td><td>0.00</td><td>11.50</td><td>Detalles <a href=# onclick=\"return imp({n})\">Imprimir</a></td></tr>"
+FILAS = "".join(f"<tr><td>{n}</td><td><a>{P}{n}</a></td><td>{time.strftime('%Y-%m-%d')}</td><td>{c}</td><td>AGENTE A.</td><td>CR</td><td></td><td>10.00</td><td>0.00</td><td>10.00</td><td>1.50</td><td>11.50</td><td>0.00</td><td>11.50</td><td>Detalles <a href=# onclick=\"return imp({n})\">Imprimir</a></td></tr>"
                 for n, c in ((620, "CLIENTE UNO"), (621, "CLIENTE DOS"), (623, 'CLIENTE "TRES" & \'HIJOS\' ÑANDÚ')))
 ONE = "<title>OneView</title><script>function imp(n){setTimeout(function(){var w=window.open('','_blank');setTimeout(function(){w.document.write('<title>Fac '+n+'</title><h1>FACTURA DE PRUEBA '+n+'</h1><p>Teclado de prueba, una unidad, valor 11.50</p>');w.document.close()},600)},500);return false}</script><h1>OneView de prueba</h1><button id=p onclick=\"var w=window.open('','_blank');w.document.write('<title>Recibo</title><h1>RECIBO 1</h1>')\">Imprimir</button> <a id=m href=https://malo.test/>ajena</a> <a id=s href=/sale>sale</a> <button id=v onclick=\"window.open('https://malo.test/v')\">v</button>" \
       "<table border=1><tr><th>No.<th>Secuencial<th>Fecha de comprobante<th>Razón social<th>Agente<th>Evento<th>Secuencial recibo<th>Base imponible<th>Descuento<th>Subtotal<th>Impuesto<th>Total<th>Cancelado<th>Saldo<th></tr>" + FILAS + "</table>"

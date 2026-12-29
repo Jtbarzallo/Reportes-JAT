@@ -471,9 +471,9 @@ async function pintarPendientes(id) {
   if (!f) { llenar(m, rev, h("div.una.fin", {}, h("div.pen-listo", {}, "✓"), h("h2", {}, "¡Listo! No te falta ninguna factura"), h("p", {style: "font-size:1.15rem"}, "Cuando llegue una nueva de OneView aparece aquí sola."), verViejas)); return pintarRevision(); }
   const mueve = n => hacer(() => pintarPendientes(fs[(k + n + fs.length) % fs.length].id));
   const que = x => x.abierta ? "¿Salió el papel?" : x.pdf ? "Guía por confirmar" : x.imprimir ? "Imprimir" : "Hacer guía";
-  const verTodas = () => abrir(cabeza("Escoge una factura", `${todas.length} pendientes`), todas.map(x => h("button.pen", {"data-sec": x.secuencial, onclick: () => { cerrarFicha(); hacer(pintarPendientes)(x.id); }}, h("span.pen-n", {}, cortoSec(x.secuencial)), h("span.pen-c", {}, h("b", {}, x.cliente || "SIN NOMBRE"), h("small", {}, fecha(x.fecha))), h("span.pen-q", {}, que(x)))));
-  const cuerpo = h("div", {id: "paso"}), tarjeta = h("section.una", {"aria-label": "Factura", "data-sec": f.secuencial}, h("div.pen-cuenta", {}, (P.viejas ? "Antigua " : "Factura ") + `${k + 1} de ${fs.length}`), h("div.pen-num", {}, cortoSec(f.secuencial)), h("div.pen-cli", {}, f.cliente || "SIN NOMBRE"), f.nota && h("div.aviso-caja", {style: "margin-bottom:12px"}, f.nota),
-    f.notas > 0 && puede && h("button.b.chico", {style: "margin-bottom:12px", onclick: () => { (E.llenar ||= {}).id = f.id; ir("llenar"); }}, f.notas === 1 ? "Ver la nota de WhatsApp" : `Ver ${f.notas} notas de WhatsApp`), cuerpo);
+  const verTodas = () => abrir(cabeza("Escoge una factura", `${todas.length} pendientes`), todas.map(x => h("button.pen", {"data-sec": x.secuencial, onclick: () => { cerrarFicha(); hacer(pintarPendientes)(x.id); }}, h("span.pen-n", {}, cortoSec(x.secuencial)), h("span.pen-c", {}, h("b", {}, x.cliente || "SIN NOMBRE"), h("small", {}, (x.online ? "VENTA ONLINE · " : "") + fecha(x.fecha))), h("span.pen-q", {}, que(x)))));
+  const cuerpo = h("div", {id: "paso"}), tarjeta = h("section.una", {"aria-label": "Factura", "data-sec": f.secuencial}, h("div.pen-cuenta", {}, (P.viejas ? "Antigua " : "Factura ") + `${k + 1} de ${fs.length}`, f.online && h("span.pen-online", {}, "VENTA ONLINE")), h("div.pen-num", {}, cortoSec(f.secuencial)), h("div.pen-cli", {}, f.cliente || "SIN NOMBRE"), f.nota && h("div.aviso-caja", {style: "margin-bottom:12px"}, f.nota),
+    f.notas > 0 && puede && !f.online && h("button.b.chico", {style: "margin-bottom:12px", onclick: () => { (E.llenar ||= {}).id = f.id; ir("llenar"); }}, f.notas === 1 ? "Ver la nota de WhatsApp" : `Ver ${f.notas} notas de WhatsApp`), cuerpo);
   const g = puede && f.guia && !f.imprimir && !f.pdf ? await pedir("guia/rapida?" + new URLSearchParams({id: f.id})) : null; if (E.vista !== "pendientes" || P.id !== f.id) return;
   llenar(cuerpo, !puede ? h("b", {style: "font-size:1.3rem"}, que(f)) : f.abierta ? pasoPapel(f) : f.pdf ? pasoPdf(f) : f.imprimir ? pasoPapel(f) : pasoGuia(f, g));
   llenar(m, rev, tarjeta, h("div.pen-pie", {}, fs.length > 1 && h("button.b", {onclick: mueve(-1)}, "◀ Anterior"), todas.length > 1 && h("button.b", {onclick: verTodas}, `Ver todas (${todas.length})`), fs.length > 1 && h("button.b", {onclick: mueve(1)}, "Siguiente ▶"), P.viejas && h("button.b", {onclick: () => { P.viejas = false; P.k = 0; P.id = 0; hacer(pintarPendientes)(); }}, "Volver a las de esta semana")));
@@ -494,8 +494,9 @@ function pasoPdf(f) {
 // Solo peso y bultos. La dirección ya viene comparada del Excel y de las guías anteriores; se pregunta únicamente lo que no está en ningún lado.
 function pasoGuia(f, g) {
   const b = E.pend.borrador[f.id] ||= {peso: g.peso || "", bultos: g.bultos || "", tamano: "", extra: {}}, L = g.lugar, p = () => parseFloat(String(b.peso).replace(",", "."));
-  if (L.pregunta && b.lugar == null) return [h("h3.pen-p", {}, L.pregunta), L.opciones.map((o, n) => h("button.b.gran.pen-dir", {type: "button", onclick: hacer(() => { b.lugar = n; return pintarPendientes(); })}, `${o.direccion}, ${o.ciudad}`, h("small", {}, o.origen))), h("div.pen-menos", {}, h("button.b.chico", {type: "button", onclick: () => fichaGuia(f.id)}, "Va a otra dirección"))];
-  const o = L.opciones[b.lugar || 0], d = {...g, ...(o?.campos || {})}, tr = h("div.pen-tr"), tam = h("div"), faltan = h("div.pen-falta");
+  if (L.pregunta && b.lugar == null) return [h("h3.pen-p", {}, L.pregunta), L.opciones.map((o, n) => h("button.b.gran.pen-dir", {type: "button", onclick: hacer(() => { b.lugar = n; return pintarPendientes(); })}, `${o.direccion}, ${o.ciudad}`, h("small", {}, o.origen))), h("div.pen-menos", {}, h("button.b.chico", {type: "button", onclick: () => f.online ? llenar($("#paso"), pedirMensaje(f, L, b)) : fichaGuia(f.id)}, "Va a otra dirección"))];
+  if (L.pedir && !b.factura) return pedirMensaje(f, L, b);
+  const tabla = f.online ? "online" : "despachos", id = Math.abs(f.id), o = b.factura ? L.factura : L.opciones[b.lugar || 0], d = {...g, ...(o?.campos || {})}, tr = h("div.pen-tr"), tam = h("div"), faltan = h("div.pen-falta");
   const cual = () => g.transporte || (g.laar_siempre ? "LAAR COURIER" : !(p() > 0) ? "" : p() > LIMITE ? "LAAR COURIER" : "SERVIENTREGA");
   const campo = (de, c, t, modo) => h("label", {}, t, h("input.campo", {value: de[c] || "", inputMode: modo, autocomplete: "off", "aria-label": t, oninput: e => { de[c] = e.target.value; pinta(); }}));
   let antes = "";
@@ -503,9 +504,9 @@ function pasoGuia(f, g) {
     const t = cual(), s = t === "SERVIENTREGA", pide = [["calle", "Dirección"], ["ciudad", "Ciudad"], ["celular", "Celular", "tel"], s && ["ruc", "Cédula o RUC", "numeric"], s && ["valor", "Valor de la mercancía ($)", "decimal"]].filter(x => x && !d[x[0]]);
     tr.textContent = s ? "Va por SERVIENTREGA" : t === "LAAR COURIER" ? "Va por LAAR" : t ? "Va por " + t : ""; tr.hidden = !t; tr.className = "pen-tr" + (s ? " servi" : t ? " laar" : "");
     llenar(tam, t === "LAAR COURIER" && h("div.pen-tam", {role: "group", "aria-label": "Tamaño"}, ["Grande", "Mediano", "Pequeño", "Mixto"].map(x => h("button.chip", {type: "button", "aria-pressed": String(b.tamano === x), onclick: () => { b.tamano = x; pinta(); }}, x))));
-    if (antes !== (antes = (t && "si") + pide.map(x => x[0]))) llenar(faltan, t && pide.length > 0 && [h("b", {}, "Esto no está en el Excel ni en las guías:"), h("div.dos.pen-peso", {}, pide.map(x => campo(b.extra, ...x)))]);
+    if (antes !== (antes = (t && "si") + pide.map(x => x[0]))) llenar(faltan, t && pide.length > 0 && [h("b", {}, f.online ? "Esto no vino en el mensaje:" : "Esto no está en el Excel ni en las guías:"), h("div.dos.pen-peso", {}, pide.map(x => campo(b.extra, ...x)))]);
   };
-  const guardar = (campos, dicho) => ocupado(async () => { await pedir("llenar/guardar", {id: f.id, campos, antes: Object.fromEntries(Object.keys(campos).map(c => [c, f.crudo[c]]))}); avisar(dicho, "bien"); await pintarPendientes(); });
+  const guardar = (campos, dicho) => ocupado(async () => { if (f.online) for (const c in campos) await pedir("cambiar", {tabla, id, campo: c, valor: campos[c], antes: f.crudo[c]}); else await pedir("llenar/guardar", {id: f.id, campos, antes: Object.fromEntries(Object.keys(campos).map(c => [c, f.crudo[c]]))}); avisar(dicho, "bien"); await pintarPendientes(); });
   const pon = (t, c) => { avisar(t, "mal"); form.querySelector(`[aria-label="${c}"]`)?.focus(); };
   const hacerla = hacer(async e => {
     e.preventDefault(); const t = cual();
@@ -513,13 +514,22 @@ function pasoGuia(f, g) {
     if (!/^\d{1,3}$/.test(String(b.bultos).trim()) || !+b.bultos) return pon("Escribe cuántos bultos son", "Bultos");
     if (t === "LAAR COURIER" && !b.tamano) return pon("Toca el tamaño de la caja", "Tamaño");
     const todo = {...d, ...Object.fromEntries(Object.entries(b.extra).filter(x => x[1].trim()))}; if (!todo.telefono) todo.telefono = todo.celular;
-    if (!(t in PAGINA_GUIA)) return fichaGuia(f.id, "despachos", {...todo, peso: b.peso, bultos: b.bultos, aviso: "Revisa por qué transporte va"});
-    const r = await pedir("guia/preparar", {...todo, peso: b.peso, bultos: b.bultos, tamano: b.tamano, id: f.id, tabla: "despachos", transporte: t, rapida: 1, nueva: o?.nueva ? 1 : 0}); pasosGuia(r.id, "despachos", g.nombre, t, r.pdf);
+    if (!(t in PAGINA_GUIA)) return fichaGuia(id, tabla, {...todo, peso: b.peso, bultos: b.bultos, aviso: "Revisa por qué transporte va"});
+    const r = await pedir("guia/preparar", {...todo, peso: b.peso, bultos: b.bultos, tamano: b.tamano, id, tabla, transporte: t, rapida: 1, nueva: o?.nueva ? 1 : 0}); pasosGuia(r.id, tabla, todo.nombre, t, r.pdf);
   });
-  const form = h("form", {onsubmit: hacerla}, o && h("div.pen-casa", {}, h("div", {}, h("b", {}, `${o.direccion}, ${o.ciudad}`), h("small", {}, "✓ " + o.origen)), h("button.b.chico", {type: "button", onclick: () => L.opciones.length > 1 ? (L.pregunta = "¿A cuál va?", b.lugar = null, llenar($("#paso"), pasoGuia(f, g))) : fichaGuia(f.id, "despachos", {...d, peso: b.peso, bultos: b.bultos, tamano: b.tamano})}, "Cambiar")),
+  const form = h("form", {onsubmit: hacerla}, o && h("div.pen-casa", {}, h("div", {}, h("b", {}, [o.direccion, o.ciudad].filter(Boolean).join(", ")), f.online && h("div.pen-quien", {}, [d.nombre, d.celular, d.ruc && "Cédula " + d.ruc].filter(Boolean).join(" · ")), h("small", {}, "✓ " + o.origen)), h("button.b.chico", {type: "button", onclick: () => f.online ? (b.factura = 0, llenar($("#paso"), pedirMensaje(f, L, b))) : L.opciones.length > 1 ? (L.pregunta = "¿A cuál va?", b.lugar = null, llenar($("#paso"), pasoGuia(f, g))) : fichaGuia(f.id, "despachos", {...d, peso: b.peso, bultos: b.bultos, tamano: b.tamano})}, "Cambiar")),
     h("div.dos.pen-peso", {}, campo(b, "peso", "Peso (kg)", "decimal"), campo(b, "bultos", "Bultos", "numeric")), tr, tam, faltan, h("button.b.gran.lleno", {}, "Hacer guía"));
   pinta();
   return [form, h("details.pen-menos", {}, h("summary", {}, "No lleva guía"), h("div.fila", {}, h("button.b.chico", {onclick: guardar({observaciones: ["SOLO FACTURA", f.nota].filter(Boolean).join(" · ")}, "Solo factura: ya no pide guía")}, "Solo va la factura"), h("button.b.chico", {onclick: guardar({guia: "RETIRO DIRECTO DE BODEGA"}, "Retiro en bodega: ya no pide guía")}, "Retiran en bodega")))];
+}
+// Venta online: la dirección llega por WhatsApp o correo. Se pega el mensaje tal cual y el programa saca los datos.
+function pedirMensaje(f, L, b) {
+  const t = h("textarea.campo.pen-msj", {"aria-label": "Mensaje con la dirección", placeholder: "O pégalo aquí con Ctrl + V", oninput: () => { bu.hidden = !t.value.trim(); }, onpaste: () => setTimeout(hacer(usar), 50)});
+  const usar = async () => { if (!t.value.trim()) { avisar("Primero copia el mensaje y pégalo en el cuadro", "mal"); return t.focus(); } await pedir("pendientes/mensaje", {id: f.id, texto: t.value}); b.lugar = null; b.factura = 0; b.extra = {}; await pintarPendientes(); };
+  const bu = grande("", "Usar este mensaje", usar); bu.hidden = true;
+  const portapapeles = async () => { try { t.value = await navigator.clipboard.readText(); } catch { avisar("Toca el cuadro y pega con Ctrl + V"); return t.focus(); } await usar(); };
+  return [h("h3.pen-p", {}, "¿A dónde va? Copia el mensaje de WhatsApp o el correo y pégalo aquí"), grande(".oro", "Pegar el mensaje", portapapeles), t, bu,
+    h("div.pen-menos", {}, h("button.b.chico", {type: "button", onclick: () => fichaGuia(Math.abs(f.id), "online")}, "Escribirla a mano"), L.factura && h("button.b.chico", {type: "button", onclick: hacer(() => { b.factura = 1; return pintarPendientes(); })}, `Va a la de la factura: ${[L.factura.direccion, L.factura.ciudad].filter(Boolean).join(", ")}`))];
 }
 // --------------------------------------------------- fila por imprimir
 const cuandoCorto = t => fecha(t).slice(0, 5) + " " + t.slice(11, 16), cortoSec = s => s.slice(-9).replace(/^0+/, "");
@@ -1195,7 +1205,7 @@ window.jatVigia = async (info, filas) => {
   try {
     const r = await pedir("oneview/vigia", {...info, filas: filas || null});
     if (r.nuevas.length) { E.porImprimir = r.imprimir; avisar(`${r.nuevas.length === 1 ? "Llegó 1 factura nueva" : "Llegaron " + r.nuevas.length + " facturas nuevas"} de OneView (${r.nuevas.map(cortoSec).join(", ")}).\nPor imprimir: ${r.imprimir}`, "bien"); }
-    if (E.vista === "facturas" || E.vista === "reporte" || E.vista === "imprimir" || E.vista === "pendientes" && !/INPUT/.test(document.activeElement.tagName)) await recargar();
+    if (E.vista === "facturas" || E.vista === "reporte" || E.vista === "imprimir" || E.vista === "pendientes" && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) await recargar();
   } catch (e) { if (!e.red) fallo(e); }
 };
 window.jatRegistrar = hacer(async filas => {
@@ -1337,7 +1347,7 @@ async function arrancar() {
 // Trae lo que cambien los demás, sin interrumpir a quien está escribiendo.
 setInterval(async () => {
   if (!E.yo || document.hidden || !$("#ficha").hidden || E.info.vacio || !(E.vista === "reporte" || E.vista === "facturas" || E.vista === "imprimir" || E.vista === "llenar" || E.vista === "pendientes" || E.info.secciones[E.vista])) return;
-  const quieto = E.vista === "pendientes" && /INPUT/.test(document.activeElement.tagName);      // está escribiendo el peso
+  const quieto = E.vista === "pendientes" && /INPUT|TEXTAREA/.test(document.activeElement.tagName);      // está escribiendo el peso
   if ($("#caja")?.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
   try {
     const d = await pedir("pulso");

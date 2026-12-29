@@ -39,6 +39,18 @@ Jorge pasó una lista grande y eligió hacerla por partes. Decidió: WhatsApp al
 - [ ] Parte 5: pruebas duras de la lista (sesión rota, Excel bloqueado, 3000+ PDF en menos de 3 s, letras raras, red caída, archivos solo en la nube) y modo de bajo consumo en segundo plano
 - Ya estaba: tabla de 100 en 100, PDF leídos una sola vez (caché por fecha y tamaño), aviso de guía repetida, colores por transporte.
 
+## v1.16.0 (29 dic 2026): ventas online en Pendientes
+Pedido de Jorge: "Cómo hacemos con ventas en online". Respondió que las envía a la dirección que le mandan por WhatsApp o correo, no a la de la factura.
+- [x] Salen en Pendientes con la etiqueta VENTA ONLINE: imprimir, dirección, peso, bultos y guía
+- [x] La dirección sale de la nota de WhatsApp, o de un mensaje que se pega con un toque (`recado.py`)
+- [x] La de la factura nunca se usa sola: es un botón aparte
+- [x] Si recibe otra persona, no se le pone la cédula ni el celular del comprador
+- [x] Varias facturas en un mensaje, o direcciones distintas: pregunta
+- [ ] Egresos (EGR) en Pendientes, si Jorge lo pide: se le preguntó y no respondió
+- [ ] Propuesta: leer los correos con la dirección directamente
+
+Lluvia de ideas: usar la dirección de la factura si no hay mensaje (descartado: Jorge dijo que va a otra); poner la primera ciudad que aparezca (descartado: hay calles que se llaman Loja o Quito).
+
 ## v1.15.0 (29 dic 2026): una factura a la vez y direcciones solas
 Pedido de Jorge: "Sigue siendo compleja. Debe cotejar direcciones internamente y validar con OneDrive. Y las guías hechas. No me debe pedir llenar lo que ya existe en OneDrive".
 - [x] Lee dirección, ciudad, teléfono y cédula de los PDF: Servientrega nuevo, Servientrega antiguo y LAAR

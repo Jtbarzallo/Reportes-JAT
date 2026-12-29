@@ -101,7 +101,7 @@ class Notas:
             s = os.stat(self.ruta)
         except OSError:
             return 0
-        visto = (s.st_mtime, s.st_size, *self.base.q("SELECT count(*) n, max(id) m FROM facturas")[0].values())
+        visto = (s.st_mtime, s.st_size, *self.base.q("SELECT count(*) n, max(id) m, (SELECT max(id) FROM online) o FROM facturas")[0].values())
         if visto == self._visto:
             return 0
         chats = {}
@@ -132,6 +132,8 @@ class Notas:
             if (f["fecha"] or "") >= desde and not f["anulada"]:
                 pal = {p for p in re.findall(r"[a-zñ]{3,}", busca(f["cliente"])) if p not in _SOBRA}
                 r.append((f["secuencial"], f["fecha"], pal, ruc.get(clave(f["cliente"]), "").lstrip("0")[:9]))
+        for f in self.base.q("SELECT serie, fecha, cliente, cedula FROM online WHERE serie LIKE 'FAC-%' AND fecha>=?", desde):
+            r.append((f["serie"], f["fecha"], {p for p in re.findall(r"[a-zñ]{3,}", busca(f["cliente"] or "")) if p not in _SOBRA}, re.sub(r"\D", "", f["cedula"] or "").lstrip("0")[:9]))
         return r
 
     def anotar(self, lista, origen):

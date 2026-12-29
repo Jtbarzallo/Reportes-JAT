@@ -178,7 +178,7 @@ def preparar(base, quien, d):
         if tabla == "online":
             f = base.q("SELECT * FROM online WHERE id=?", id)[0]
             for campo, v in (("transporte", tr), ("cedula", x["ruc"]), ("direccion", entera), ("telefono", " • ".join(tels)), ("correo", x["correo"]), ("ciudad", x["ciudad"])):
-                if v and (campo == "transporte" or not f[campo]):
+                if v and (campo == "transporte" or not f[campo] or d.get("nueva") and campo in ("direccion", "telefono", "ciudad")):
                     base.cambiar(quien, "online", id, campo, v)
         elif base.linea(id)["transporte_f"] != tr:
             base.cambiar(quien, tabla, id, "transporte", tr)

@@ -517,7 +517,8 @@ class Pedido(BaseHTTPRequestHandler):
             if ruta == "guia/datos":
                 return self._enviar(200, crear_guia.datos(b, int(p.get("id") or 0), p.get("tabla", "despachos")))
             if ruta == "guia/rapida":
-                return self._enviar(200, lugar.elegir(b, app.guias, int(p.get("id") or 0)))
+                i = int(p.get("id") or 0)
+                return self._enviar(200, lugar.online(b, app.notas.lector(), -i) if i < 0 else lugar.elegir(b, app.guias, i))
             if ruta == "guia/clientes":
                 return self._enviar(200, {"filas": crear_guia.buscar_clientes(b, p.get("texto", ""))})
             if ruta == "guia/pendiente":
@@ -602,6 +603,8 @@ class Pedido(BaseHTTPRequestHandler):
         if ruta == "pendientes/revisar":
             threading.Thread(target=app.cotejar_solo, daemon=True).start()
             return self._enviar(200, {"ok": 1})
+        if ruta == "pendientes/mensaje":
+            return self._enviar(200, lugar.pegar(b, quien, app.notas.lector(), abs(int(d["id"])), str(d.get("texto") or "")))
         if ruta == "pendientes/no-es":
             with b.candado:
                 b.poner_ajuste("guias_no", json.dumps((json.loads(b.ajuste("guias_no") or "[]") + [f"{int(d['id'])}:{str(d['guia'])[:40]}"])[-500:]))

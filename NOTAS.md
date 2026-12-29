@@ -1,8 +1,7 @@
-Pendientes, mucho más sencilla: una sola factura a la vez.
+Las ventas online ya salen en Pendientes, con la etiqueta VENTA ONLINE.
 
-- La dirección, la ciudad, el teléfono y la cédula salen solos: compara el Excel con las guías que ya hiciste y están en OneDrive.
-- Solo escribes peso y bultos (y el tamaño, si va por LAAR). Si un dato no existe en ningún lado, pide solo ese.
-- Si la factura ya tiene guía, no te la muestra. Si encuentra una guía del cliente sin número de factura, te pregunta con un toque.
-- Al terminar pasa sola a la siguiente. Con Ver todas escoges otra.
+- La dirección se toma del mensaje de WhatsApp si el programa ya lo tiene. Si llegó por correo o en otro chat, copias el mensaje y tocas Pegar el mensaje.
+- Del mensaje salen solos el nombre, la dirección, la ciudad, el celular y la cédula. Si algo no vino, pide solo eso.
+- Lo demás es igual: imprimir, peso, bultos y Hacer guía. Se guarda en Ventas online.
 
 Descarga ReporteJAT.exe: el navegador ya viene adentro.

@@ -54,7 +54,7 @@ def marcar(base, quien, secuenciales, estado):
     secs, n, antes = list(dict.fromkeys(str(s).strip().upper() for s in secuenciales))[:500], 0, None
     _estrenar(base)
     with base.candado:
-        hay = [s for s in secs if base.q("SELECT 1 FROM facturas WHERE secuencial=?", s)]
+        hay = [s for s in secs if base.q("SELECT 1 FROM facturas WHERE secuencial=? UNION ALL SELECT 1 FROM online WHERE serie=?", s, s)]
         if not hay:
             raise Invalido("Esa factura no está en Tabla facturas. Tráela primero de OneView")
         ya = {s: de(base, s) for s in hay}

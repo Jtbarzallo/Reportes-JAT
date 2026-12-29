@@ -115,6 +115,13 @@
 - Pruebas: NAVEGADOR_JAT_VIGIA cambia los 300 segundos. En la prueba de Windows se usa 3600 y se dispara con "vigia:ahora".
 - Falta probar con el OneView real: si la lista sale vacía al abrir su dirección, habrá que tocar su botón Buscar.
 
+## 29 dic 2026: v1.16.0, ventas online en Pendientes
+- En la API las ventas online llevan el id en negativo, para no confundirlas con las del Reporte.
+- `recado.leer()` entiende datos con título ("Dirección: …"), con el dato en la línea de abajo, o sueltos. Una cédula sin título se acepta si pasa el dígito verificador.
+- El mensaje pegado se guarda en `notas` (origen "Pegado"), dentro de la base que ya tiene respaldo.
+- Al hacer la guía, la dirección del mensaje reemplaza a la de la factura en la hoja Ventas online (historial con deshacer).
+- Sin el número completo (FAC-000-012-101-000003775) OneView no la puede abrir: esas solo piden la guía.
+
 ## 29 dic 2026: v1.15.0, direcciones solas y una factura a la vez
 - `guias.destinatario()` lee el destinatario; `Guias.destinos()` busca las últimas guías del cliente por el nombre del archivo y comprueba que adentro diga el mismo nombre. `lugar.elegir()` decide la dirección.
 - LAAR pega parroquia y cantón ("EL EMPALMEQuevedo"): se usa la primera. La línea del comentario con la factura se quita de la dirección.

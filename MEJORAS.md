@@ -39,6 +39,19 @@ Jorge pasó una lista grande y eligió hacerla por partes. Decidió: WhatsApp al
 - [ ] Parte 5: pruebas duras de la lista (sesión rota, Excel bloqueado, 3000+ PDF en menos de 3 s, letras raras, red caída, archivos solo en la nube) y modo de bajo consumo en segundo plano
 - Ya estaba: tabla de 100 en 100, PDF leídos una sola vez (caché por fecha y tamaño), aviso de guía repetida, colores por transporte.
 
+## v1.15.0 (29 dic 2026): una factura a la vez y direcciones solas
+Pedido de Jorge: "Sigue siendo compleja. Debe cotejar direcciones internamente y validar con OneDrive. Y las guías hechas. No me debe pedir llenar lo que ya existe en OneDrive".
+- [x] Lee dirección, ciudad, teléfono y cédula de los PDF: Servientrega nuevo, Servientrega antiguo y LAAR
+- [x] Compara esa dirección con el Excel. Manda lo escrito en la factura, después la última guía, al final la ficha del cliente
+- [x] Pregunta con un toque solo si la nota habla de otra dirección, o si hay varias y ninguna guía
+- [x] Si falta un dato pide solo ese. LAAR sin calle secundaria: S/N
+- [x] Una factura a la vez; al terminar pasa a la siguiente. Ver todas para escoger
+- [x] Con guía ya hecha no se muestra (sigue en Por imprimir). Guía del cliente sin número de factura en el archivo: pregunta
+- [ ] Probar con el OneDrive real de Jorge
+- [ ] Propuesta: avisar cuando la dirección de un cliente cambió respecto a su guía anterior
+
+Lluvia de ideas: poner sola la guía cuyo archivo no dice la factura (descartado: si se equivoca, el pedido no sale); usar direcciones de clientes con nombre parecido (descartado: otra persona).
+
 ## v1.14.0 (28 dic 2026): pantalla Pendientes
 Pedido de Jorge: "la interfaz es muy complicada; solo necesito saber qué facturas están pendientes de imprimir, escoger cada una y hacer las guías"; "debe estar actualizada con OneDrive y cotejar la información antes de decirme qué falta". Eligió comparar las dos cosas: los PDF de guías y el Excel en línea.
 - [x] Pantalla de inicio con una lista (qué le falta a cada factura) y la factura escogida al lado: Imprimir, peso, bultos, Hacer guía

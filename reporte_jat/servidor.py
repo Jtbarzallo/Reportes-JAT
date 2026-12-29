@@ -4,7 +4,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import crear_guia, excel, impresion, llenado, mensajes, oneview, reglas, sistema, pendientes
+from . import crear_guia, excel, impresion, llenado, mensajes, oneview, reglas, sistema, pendientes, lugar
 from .datos import Base, Conflicto, Invalido
 from .guias import AUTO, Guias, buscar_carpetas
 from .sinc import Sincronizador, buscar_excel
@@ -88,6 +88,8 @@ class App:
             mal.append({"que": "guias", "texto": "No encuentro la carpeta de las guías. ¿La movieron o OneDrive está cerrado?"})
         else:
             self.guias.automatico(True, avance)
+            for f in pendientes.lista(b, self.guias)[:200]:          # deja leídas las direcciones: la pantalla no espera
+                f["guia"] and self.guias.destinos(f["cliente"])
         if sistema.onedrive_apagado():
             mal.insert(0, {"que": "onedrive", "texto": "OneDrive está cerrado en la computadora principal: lo nuevo de la nube no ha bajado. Ábrelo y revisa otra vez"})
         return mal
@@ -500,7 +502,7 @@ class Pedido(BaseHTTPRequestHandler):
             if ruta == "pendientes":
                 if not app.revision["cuando"]:              # recién encendido: que la revisión empiece ya
                     app.cotejar_ya = True
-                return self._enviar(200, {"filas": pendientes.lista(b, app.guias.resultado), "distintas": len((app.guias.resultado or {}).get("distintas", [])), "estado": app.estado(), "version": b.version})
+                return self._enviar(200, {"filas": pendientes.lista(b, app.guias), "estado": app.estado(), "version": b.version})
             if ruta == "facturas":
                 return self._enviar(200, app.facturas(p))
             if ruta == "linea":
@@ -514,6 +516,8 @@ class Pedido(BaseHTTPRequestHandler):
                 return self._enviar(200, {"total": t, "desde": max(0, t - 100) if n == "fin" else int(n), "filas": f, "version": b.version})
             if ruta == "guia/datos":
                 return self._enviar(200, crear_guia.datos(b, int(p.get("id") or 0), p.get("tabla", "despachos")))
+            if ruta == "guia/rapida":
+                return self._enviar(200, lugar.elegir(b, app.guias, int(p.get("id") or 0)))
             if ruta == "guia/clientes":
                 return self._enviar(200, {"filas": crear_guia.buscar_clientes(b, p.get("texto", ""))})
             if ruta == "guia/pendiente":
@@ -597,6 +601,10 @@ class Pedido(BaseHTTPRequestHandler):
             return self._enviar(200, {"nuevas": [f["secuencial"] for f in r["nuevas"]] if r else [], "online": len(r["online"]) if r else 0, "imprimir": app.por_imprimir()})
         if ruta == "pendientes/revisar":
             threading.Thread(target=app.cotejar_solo, daemon=True).start()
+            return self._enviar(200, {"ok": 1})
+        if ruta == "pendientes/no-es":
+            with b.candado:
+                b.poner_ajuste("guias_no", json.dumps((json.loads(b.ajuste("guias_no") or "[]") + [f"{int(d['id'])}:{str(d['guia'])[:40]}"])[-500:]))
             return self._enviar(200, {"ok": 1})
         if ruta == "imprimir/marcar":
             return self._enviar(200, impresion.marcar(b, quien, list(d["facturas"]), d.get("estado")))

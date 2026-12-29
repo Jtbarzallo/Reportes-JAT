@@ -89,12 +89,34 @@ def leer_pdf(ruta):
     return v
 
 
+def destinatario(t):
+    """A quién y a dónde fue la guía, en los tres formatos: Servientrega nuevo, Servientrega antiguo y LAAR. {} si no se entiende."""
+    ruc = ""
+    if m := re.search(r"Nombre: *(\S[^\n]*)\n(?:[^\n]*\n)?? *Dir\.: *(.*?)\n *Tel[ée]fono: *([^\n]*)", t, re.S):
+        c = re.search(r"DESTINATARIO\s*Destino:\s*([^\n]*?)\s*(?:Palet|\n)", t)
+        nombre, dir_, tel, ciudad = m[1], m[2], m[3], c[1] if c else ""
+        ruc = (re.search(r"CI / RUC: *([\w-]+)", t) or ["", ""])[1]
+    elif m := re.search(r"DESTINATARIO\s*Nombre ([^\n]+)\nDirecci[óo]n\s*(.*?)\n *Destino ([^\n/]*)[^\n]*?Tel[ée]fonos? *([^\n]*)", t, re.S):
+        nombre, dir_, ciudad, tel = m[1], m[2], m[3], m[4]
+    elif m := re.search(r"DESTINO: *([^\n]+)\n(.*?)\n?([^\n]*?) *TEL: *([\d /-]*)", t, re.S):
+        nombre, tel, ciudad = m[1], m[4], m[3].strip()
+        dir_ = "\n".join(x for x in m[2].split("\n") if not DOC.search(reglas.busca(x).upper()))         # la línea del comentario lleva la factura
+        # LAAR pega la parroquia y el cantón: "EL EMPALMEQuevedo", "CUENCACuenca"
+        ciudad = (re.match(r"([A-ZÁÉÍÓÚÑ. ]{3,}?)(?=[A-ZÁÉÍÓÚÑ][a-záéíóúñ])", ciudad) or [0, ciudad])[1]
+    else:
+        return {}
+    l = lambda x: " ".join(str(x or "").split()).strip(" ,/-")
+    if "TECNODIGI" in nombre.upper() or not l(dir_):              # nos la mandaron a nosotros
+        return {}
+    return {"nombre": l(nombre), "direccion": l(dir_), "ciudad": l(ciudad), "telefono": l(tel), "ruc": l(ruc)}
+
+
 class Guias:
     def __init__(self, base, datos):
         self.base, self.archivo = base, os.path.join(datos, "guias_leidas_4.json")
         self.candado = threading.Lock()
         self.estado, self.resultado = {"estado": "nada"}, None
-        self._vista = None
+        self._vista, self._lista, self._dest = None, [], {}
         self.leidas = {}
         with contextlib.suppress(OSError, ValueError):
             with open(self.archivo, encoding="utf-8") as f:
@@ -130,7 +152,7 @@ class Guias:
         if not c or not os.path.isdir(c) or not (solas or mirar) or not self.candado.acquire(timeout=120 if mirar else 0):
             return 0
         try:
-            archivos = self._archivos(c)
+            archivos = self._lista = self._archivos(c)
             vista = (self.base.version, len(archivos), max((a[1] for a in archivos), default=0))
             if vista == self._vista:
                 return 0
@@ -147,6 +169,34 @@ class Guias:
             return n
         finally:
             self.candado.release()
+
+    def destinos(self, cliente, tope=5):
+        """A dónde fueron las últimas guías de este cliente, la más nueva primero. Busca por el nombre del archivo y comprueba el de adentro."""
+        nom = lambda t: set(re.findall(r"[A-ZÑ]{3,}", reglas.busca(t or "").upper())) - {"CIA", "LTDA", "DEL", "LOS", "LAS"}
+        suyas = nom(cliente)
+        if not suyas or len(suyas) == 1 and len(min(suyas)) < 5:
+            return []
+        cabe = lambda t: suyas <= nom(t)
+        # adentro tiene que ser el mismo nombre: ROSA EJEMPLO no es ROSA AMALIA EJEMPLO. Lo que va tras / o - es la tienda o quien recibe
+        mismo = lambda t: suyas in (nom(t), nom(t.split("/")[0]), nom(t.split(" - ")[0]))
+        # las devoluciones y ajustes al final: a veces van a otro lado
+        l = sorted((a for a in self._lista if cabe(os.path.basename(a[0]))), key=lambda a: (bool(APARTE.search(plano(os.path.basename(a[0])))), -a[1]))[:tope]
+        r = []
+        for ruta, mt, tam in l:
+            v = self._dest.get(ruta)
+            if not v or v[0] != (mt, tam):
+                try:
+                    from pypdf import PdfReader
+                    v = ((mt, tam), destinatario(PdfReader(ruta).pages[0].extract_text() or ""), leer_pdf(ruta))
+                except Exception:              # dañado o sin bajar de la nube: se intenta en la próxima
+                    continue
+                self._dest[ruta] = v
+            d, p = v[1], v[2]
+            if d and mismo(d["nombre"]) and len(p["guias"]) == 1:
+                dia = dt.date.fromtimestamp(mt)
+                fecha = min(p["fechas"], key=lambda q: abs((dt.date.fromisoformat(q) - dia).days)) if p["fechas"] else dia.isoformat()
+                r.append(d | {"guia": p["guias"][0], "fecha": fecha, "archivo": os.path.basename(ruta), "peso": p["peso"], "bultos": p["bultos"]})
+        return sorted(r, key=lambda x: (not APARTE.search(plano(x["archivo"])), x["fecha"]), reverse=True)
 
     def por_revisar(self):
         x = self.resultado

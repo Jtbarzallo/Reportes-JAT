@@ -148,7 +148,7 @@ def preparar(base, quien, d):
     if tr not in (reglas.LAAR, reglas.SERVI):
         raise Invalido("Elige LAAR o Servientrega")
     servi = tr == reglas.SERVI
-    falta = [t for k, t in EXIGE.items() if not x[k] and not (servi and k in ("secundaria", "telefono"))]
+    falta = [t for k, t in EXIGE.items() if not x[k] and not (servi and k in ("secundaria", "telefono") or k == "secundaria" and d.get("rapida"))]
     if falta:
         raise Invalido("Falta llenar: " + ", ".join(falta))
     if servi:
@@ -182,6 +182,9 @@ def preparar(base, quien, d):
                     base.cambiar(quien, "online", id, campo, v)
         elif base.linea(id)["transporte_f"] != tr:
             base.cambiar(quien, tabla, id, "transporte", tr)
+        if tabla == "despachos" and d.get("nueva"):              # va a otra dirección que la del Excel: queda escrita en su fila
+            base.cambiar(quien, tabla, id, "direccion", " ".join((entera + (" - " + x["referencia"] if x["referencia"] else "")).split()))
+            base.cambiar(quien, tabla, id, "ciudad", x["ciudad"])
         # lo que faltaba del cliente queda guardado para la próxima
         if x["nombre"] and reglas.clave(x["nombre"]) == reglas.clave(r["cliente"]):
             nuevo, filas = {"ruc": x["ruc"], "telefono": " • ".join(tels), "correo": x["correo"]}, _filas_cliente(base, r["cliente"])
@@ -195,6 +198,7 @@ def preparar(base, quien, d):
                     if v and (not c[campo] or campo == "ruc" and ruc_completo(v) and not ruc_completo(c[campo])):
                         base.cambiar(quien, "clientes", c["id"], campo, v)
     razon, nombres, apellidos = partir_nombre(x["nombre"])
+    x["secundaria"] = x["secundaria"] or ("" if servi else "S/N")            # LAAR exige la calle secundaria
     return x | {"id": id, "tabla": tabla, "documento": doc, "cliente": r["cliente"], "peso": f"{peso:.2f}", "bultos": int(b), "transporte": tr, "servicio": "CARGA", "producto": "MERCANCIA INDUSTRIAL",
                 "valor": str(math.ceil(valor)) if valor else "", "ids": identificaciones(x["ruc"]), "razon": razon, "nombres": nombres, "apellidos": apellidos, "direccion": " ".join((entera + " " + x["referencia"]).split()), "tel1": tels[0], "tel2": tels[1] if len(tels) > 1 else ""}
 

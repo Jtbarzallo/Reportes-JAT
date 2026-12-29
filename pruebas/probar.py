@@ -464,7 +464,7 @@ def nueva(n, cli, dia=0, **k):
 nueva(1, "PEN UNO"); nueva(2, "PEN DOS", guia="748122002"); nueva(3, "PEN TRES", evento="ANULADO"); nueva(4, "PEN CUATRO", observaciones="SOLO FACTURA"); nueva(5, "PEN CINCO", 20); nueva(6, "PEN SEIS", 90); nueva(7, "PEN SIETE", guia="0"); nueva(8, "PEN OCHO", guia="RETIRO DIRECTO DE BODEGA"); i9 = nueva(9, "PEN NUEVE"); app.base.crear("J", "despachos", {"factura_id": i9})
 Pe = lambda: {(x["secuencial"][-2:], x["id"]): x for x in ped("/api/pendientes")[1]["filas"] if x["secuencial"].startswith(PN(0)[:-2])}
 qf = lambda: {n: (x["imprimir"], x["guia"], x["antigua"]) for (n, i), x in Pe().items() if n != "09"}
-ok("qué le falta a cada una", qf() == {"01": (True, True, False), "02": (True, False, False), "04": (True, False, False), "05": (False, True, True), "07": (True, True, False), "08": (True, False, False)}, qf())
+ok("qué le falta a cada una", qf() == {"01": (True, True, False), "04": (True, False, False), "05": (False, True, True), "07": (True, True, False), "08": (True, False, False)}, qf())
 ok("dos guías: se imprime una sola vez", sorted((x["imprimir"], x["guia"]) for (n, i), x in Pe().items() if n == "09") == [(False, True), (True, True)])
 ped("/api/imprimir/marcar", {"facturas": [PN(1), PN(2)], "estado": "impresa"}); ok("lo impreso sale; la guía sigue", "02" not in qf() and qf()["01"] == (False, True, False), qf())
 # el Excel en línea trae una guía que el programa no tenía: se lee sin esperar el minuto y sin escribir en él
@@ -481,7 +481,7 @@ hn = len(app.base.q("SELECT 1 FROM historial")); app.cotejar_solo(); app.sinc._d
 app.base.cambiar("J", "despachos", Lp[5], "guia", "748122005"); enExcel(5, "GUIA", "748199999"); app.cotejar_solo(); ok("si los dos cambian, manda el programa", app.base.linea(Lp[5])["guia"] == "748122005")
 # PDF: el seguro se pone solo; el dudoso se muestra en su factura
 gp = os.path.join(d, "gp"); os.makedirs(gp, exist_ok=True); gc0, gc = gc, gp; app.base.poner_ajuste("carpeta_guias", gp); pdf(PN(7) + " PEN.pdf", "748122007 OTRA PERSONA DISTINTA"); app.cotejar_solo(); x = [v for (n, i), v in Pe().items() if n == "07"][0]
-ok("PDF dudoso: lo muestra y pregunta", x["guia"] and x["pdf"] and x["pdf"]["guia"] == "748122007" and app.base.linea(Lp[7])["guia"] == "0", x); ped("/api/guias/poner", {"guias": [x["pdf"]]}); ok("al aceptar sale de la guía", qf()["07"] == (True, False, False), qf())
+ok("PDF dudoso: lo muestra y pregunta", x["guia"] and x["pdf"] and x["pdf"]["guia"] == "748122007" and app.base.linea(Lp[7])["guia"] == "0", x); ped("/api/guias/poner", {"guias": [x["pdf"]]}); ok("al aceptar sale de la guía", "07" not in qf(), qf())
 app.base.poner_ajuste("guias_auto", "0"); nueva(10, "PEDRO DECIMO EJEMPLO"); pdf(PN(10) + " PEDRO.pdf", "748122010 PEDRO DECIMO EJEMPLO"); app.cotejar_solo(); x = [v for (n, i), v in Pe().items() if n == "10"][0]; ok("registro solo apagado: mira, avisa y no escribe", x["pdf"] and not app.base.linea(Lp[10])["guia"], x)
 app.base.poner_ajuste("guias_auto", "1"); app.guias._vista = None; app.cotejar_solo(); ok("prendido lo registra", app.base.linea(Lp[10])["guia"] == "748122010"); ok("sin problemas lo dice", app.revision["problemas"] == [] and app.revision["cuando"] > 0, app.revision)
 # lo que no se pudo revisar se dice, y nunca se queda trabajando para siempre
@@ -493,6 +493,43 @@ si_.onedrive_apagado = lambda: True; ok("OneDrive cerrado", qp()[0] == "onedrive
 app.base.poner_ajuste("carpeta_guias", gp); au, app.guias.automatico = app.guias.automatico, lambda *a: 1 / 0; ok("un error no la deja colgada", qp() == ["guias"] and app.revision["estado"] == "listo"); app.guias.automatico = au
 hs = [threading.Thread(target=app.cotejar_solo) for _ in range(12)]; [q.start() for q in hs]; [q.join() for q in hs]; ok("doce a la vez, una revisión", app.revision["estado"] == "listo")
 ok("botón Revisar ahora; solo ver no lo toca", ped("/api/pendientes/revisar", {})[0] == 200 and R("Leo", "/api/pendientes/revisar", {})[0] in (401, 403)); time.sleep(.5)
+
+# la dirección sale sola de las guías anteriores (tres formatos) comparada con el Excel
+from reporte_jat import guias as gu_, lugar as lu_
+SN = "REMITENTE\nOrigen: CUENCA\nCliente:\nTECNODIGI CIA. LTDA.\nDir: ANTONIO 8-57\nTlf: Correo: 2891409 x@y.ec\nDESTINATARIO\nDestino:\n{c} Palet Lo cubre: Piezas:\n 1 CL {c}\nNombre: {n}\n{n}\nDir.: {d1} \n{d2} \nTeléfono: {t}--\nCod. Postal:\nCI / RUC: {r}\n"
+SV = "REMITENTE\nCliente TECNODIGI CIA. LTDA./X\nCiudad CUENCA Teléfono 2891409\nDESTINATARIO\nNombre {n}\nDirección\n{d1}\nDestino {c}//PICHINCHA Teléfonos {t}//\nL|ALT|A 0|0|0"
+LA = "REMITENTE: TECNODIGI CIA. LTDA.  -  03182 - BODEGA CUENCA\nANTONIO TEL: 095 880 1947 07\n289 1409\n{g}\nDESTINO: {n}\n {d1}\nAJUSTE FAC-001-101-000030138\n{c} TEL: {t}\n{t}\nPESO: 28 KG"
+D = gu_.destinatario
+ok("Servientrega nuevo", D(SN.format(n="ANA PRUEBA MUESTRA", d1="AV. UNO Y", d2="C.COM.DOS", c="LATACUNGA", t="0991112223", r="0102030405001")) == {"nombre": "ANA PRUEBA MUESTRA", "direccion": "AV. UNO Y C.COM.DOS", "ciudad": "LATACUNGA", "telefono": "0991112223", "ruc": "0102030405001"}, D(SN.format(n="ANA PRUEBA MUESTRA", d1="AV. UNO Y", d2="C.COM.DOS", c="LATACUNGA", t="0991112223", r="0102030405001")))
+ok("Servientrega antiguo", D(SV.format(n="ANA PRUEBA/TIENDA", d1="UNO Y DOS", c="CAYAMBE", t="0991112223")) == {"nombre": "ANA PRUEBA/TIENDA", "direccion": "UNO Y DOS", "ciudad": "CAYAMBE", "telefono": "0991112223", "ruc": ""})
+for c, e in (("EL EMPALMEQuevedo", "EL EMPALME"), ("SALITREDaule", "SALITRE"), ("QUITO", "QUITO"), ("Cuenca", "Cuenca")):
+    x = D(LA.format(g="LC50000009", n="Ana Prueba", d1="vía Uno y Dos", c=c, t="0991112223")); ok("LAAR " + c, x == {"nombre": "Ana Prueba", "direccion": "vía Uno y Dos", "ciudad": e, "telefono": "0991112223", "ruc": ""}, x)
+ok("a nosotros mismos no; basura tampoco", D(SV.format(n="TECNODIGI CIA LTDA", d1="X", c="CUENCA", t="1")) == {} and D("") == {} and D("DESTINO: X") == {} and D("Nombre: \nDir.: \nTeléfono: ") == {})
+I = lambda a, b, c="", e="": lu_.iguales({"direccion": a, "ciudad": c}, {"direccion": b, "ciudad": e})
+ok("misma dirección cortada", I("AV. 5 DE JUNIO MELCHOR DE BENAVIDES Y C.COM.GALAR", "Av 5 de junio, Melchor de Benavides y C. Com. Galarza, local 3")); ok("otra dirección u otra ciudad", not I("AV. LOJA 1-23 Y CUENCA", "GRAN COLOMBIA 5-60 Y SUCRE") and not I("UNO Y DOS", "UNO Y DOS", "QUITO", "LOJA") and not I("", "X"))
+# en el programa, con PDF de verdad (el lector de la prueba los arma en una sola línea, así que se le da el texto)
+txt, rd = {}, gu_.destinatario
+def guiaDe(n, cli, num, dias, texto): a = pdf(n, f"{num} {cli} {dt.date.fromisoformat(di(dias)).strftime('%d/%m/%Y')}"); txt[num] = texto
+gu_.destinatario = lambda t: next((rd(v) for k, v in txt.items() if k in t), {})
+rap = lambda n: ped(f"/api/guia/rapida?id={Lp[n]}")[1]
+app.base.poner_ajuste("carpeta_guias", gp); app.base.poner_ajuste("excel_linea", None)
+A1 = "ROSA AMALIA EJEMPLO"; app.base.crear("J", "clientes", {"razon": A1, "direccion": "AV. LOJA 1-23 Y REMIGIO CRESPO, LOCAL 4", "ciudad": "CUENCA"}); nueva(20, A1)
+guiaDe("FAC-000-001-101-000060001 " + A1 + ".pdf", A1, "748133001", 30, SN.format(n=A1, d1="AV. LOJA 1-23 Y", d2="REMIGIO CRE", c="CUENCA", t="0991112223", r="0102030405001")); app.cotejar_solo(); x = rap(20); L0 = x["lugar"]["opciones"][0]
+ok("coincide: usa la completa del Excel y no pregunta", not x["lugar"]["pregunta"] and L0["direccion"].endswith("LOCAL 4") and "Coincide" in L0["origen"] and not L0["nueva"] and len(x["lugar"]["opciones"]) == 1, x["lugar"]); ok("teléfono y cédula salen de la guía", (L0["campos"]["celular"], L0["campos"]["ruc"]) == ("0991112223", "0102030405001"), L0)
+A2 = "PABLO VARIAS CASAS"; app.base.crear("J", "clientes", {"razon": A2, "direccion": "BOLIVAR 1-11 Y SUCRE", "ciudad": "LOJA"}); app.base.crear("J", "clientes", {"razon": A2, "direccion": "ROCAFUERTE 9-99 Y OLMEDO", "ciudad": "MACHALA"}); nueva(21, A2); app.cotejar_solo(); ok("varias y sin guías: pregunta una vez", rap(21)["lugar"]["pregunta"] and len(rap(21)["lugar"]["opciones"]) == 2, rap(21)["lugar"])
+guiaDe("FAC-000-001-101-000060002 " + A2 + ".pdf", A2, "748133002", 60, SN.format(n=A2, d1="ROCAFUERTE 9-99 Y OLMEDO", d2="", c="MACHALA", t="0991112224", r="0102030405")); guiaDe("FAC-000-001-101-000060003 " + A2 + ".pdf", A2, "748133003", 20, SN.format(n=A2, d1="BOLIVAR 1-11 Y SUCRE", d2="", c="LOJA", t="0991112224", r="0102030405")); app.guias._vista = None; app.cotejar_solo(); x = rap(21)["lugar"]; ok("con guías usa la última", not x["pregunta"] and x["opciones"][0]["ciudad"] == "LOJA", x)
+app.base.cambiar("J", "despachos", Lp[21], "observaciones", "ENTREGAR EN MACHALA"); x = rap(21)["lugar"]; ok("la nota dice otra: pregunta", x["pregunta"].startswith("La nota"), x); app.base.cambiar("J", "despachos", Lp[21], "observaciones", "FRAGIL"); ok("nota cualquiera no pregunta", not rap(21)["lugar"]["pregunta"])
+A3 = "CARLA SIN EXCEL MUESTRA"; nueva(22, A3); guiaDe("FAC-000-001-101-000060004 " + A3 + ".pdf", A3, "LC50000071", 15, LA.format(g="LC50000071", n=A3, d1="Vía a la Costa junto al parque", c="GUAYAQUILGuayaquil", t="0991112225")); app.guias._vista = None; app.cotejar_solo(); x = rap(22); o = x["lugar"]["opciones"][0]; ok("sin ficha: todo sale de la guía", o["nueva"] and o["ciudad"] == "GUAYAQUIL" and not x["lugar"]["pregunta"], x["lugar"])
+e, r = ped("/api/guia/preparar", {**x, **o["campos"], "id": Lp[22], "tabla": "despachos", "peso": "20", "bultos": "2", "tamano": "Mediano", "transporte": "LAAR COURIER", "rapida": 1, "nueva": 1})[:2]; l = app.base.linea(Lp[22]); ok("prepara sin pedir la calle secundaria y deja la dirección en la fila", e == 200 and l["direccion"] == "Vía a la Costa junto al parque" and l["ciudad"] == "GUAYAQUIL" and l["bultos"] == "2/2", (e, r, l["direccion"])); ok("a LAAR le va S/N", app.por_crear and [q for v in app.por_crear.values() for q in v if q["id"] == Lp[22]][-1]["secundaria"] == "S/N")
+nueva(23, "NADIE CONOCIDO NUEVO"); x = rap(23); ok("cliente nuevo: sin opciones, sin inventar", x["lugar"] == {"pregunta": "", "opciones": []} and not x["calle"], x)
+nueva(24, "ROSA EJEMPLO"); ok("nombre parecido no hereda la dirección", rap(24)["lugar"]["opciones"] == [], rap(24)["lugar"])
+# guía ya hecha cuyo archivo no dice la factura
+A5 = "BRUNO HECHO YA PRUEBA"; nueva(25, A5, 2); guiaDe("Bruno Hecho Ya Prueba.pdf", A5, "LC50000081", 1, LA.format(g="LC50000081", n="Bruno Hecho Ya Prueba", d1="Uno y Dos", c="QUITO", t="0991112226")); guiaDe("Bruno Hecho Ya Prueba viejo.pdf", A5, "LC50000082", 40, LA.format(g="LC50000082", n="Bruno Hecho Ya Prueba", d1="Uno y Dos", c="QUITO", t="0991112226")); app.guias._vista = None; app.cotejar_solo()
+x = [v for (n, i), v in Pe().items() if n == "25"][0]["pdf"]; ok("la reconoce por el nombre y la fecha, y pregunta", x and x["guia"] == "LC50000081", x); ped("/api/pendientes/no-es", {"id": Lp[25], "guia": "LC50000081"}); ok("si no es, no insiste", [v for (n, i), v in Pe().items() if n == "25"][0]["pdf"] is None); app.base.poner_ajuste("guias_no", "[]"); ped("/api/guias/poner", {"guias": [x]}); ok("si es, sale de la lista", "25" not in qf() and app.base.linea(Lp[25])["guia"] == "LC50000081")
+nueva(26, A5); ok("una guía ya puesta no se ofrece a otra", [v for (n, i), v in Pe().items() if n == "26"][0]["pdf"] is None)
+gu_.destinatario = rd; app.base.poner_ajuste("carpeta_guias", None)
+with app.base.cambio() as con: con.execute("DELETE FROM clientes WHERE razon IN (?,?,?)", (A1, A2, A3))
+app.base._reporte = None
 si_.onedrive_apagado = oa; gc = gc0; app.sinc.e = sv_[0]; app.base.poner_ajuste("excel_linea", sv_[1]); app.base.poner_ajuste("carpeta_guias", sv_[2])
 with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE secuencial LIKE ?", (PN(0)[:-2] + "%",)); app.base._reporte = None
 # actualizaciones (sin internet: se imita a GitHub)

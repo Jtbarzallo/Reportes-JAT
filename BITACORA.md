@@ -115,6 +115,13 @@
 - Pruebas: NAVEGADOR_JAT_VIGIA cambia los 300 segundos. En la prueba de Windows se usa 3600 y se dispara con "vigia:ahora".
 - Falta probar con el OneView real: si la lista sale vacía al abrir su dirección, habrá que tocar su botón Buscar.
 
+## 29 dic 2026: v1.15.0, direcciones solas y una factura a la vez
+- `guias.destinatario()` lee el destinatario; `Guias.destinos()` busca las últimas guías del cliente por el nombre del archivo y comprueba que adentro diga el mismo nombre. `lugar.elegir()` decide la dirección.
+- LAAR pega parroquia y cantón ("EL EMPALMEQuevedo"): se usa la primera. La línea del comentario con la factura se quita de la dirección.
+- Si va a una dirección distinta de la del Excel, queda escrita en su fila (historial con deshacer).
+- Lo que Jorge responde "No es de esta" se guarda en el ajuste `guias_no`, dentro de la base que ya tiene respaldo.
+- Los cuatro PDF de muestra de Jorge se leyeron bien. No están en el repositorio: es público y tienen datos de clientes.
+
 ## 28 dic 2026: v1.14.0, pantalla Pendientes
 - Jorge: la interfaz es muy complicada. Lo llamó "Explorador JAT", pero las facturas están en este programa.
 - `pendientes.py` arma la lista; `App.revisar()` lee primero el Excel (`Sincronizador.leer`, no escribe) y luego los PDF (`Guias.automatico(True)`). Corre cada 2 minutos y con el botón Revisar ahora; el resultado va en `/api/pulso` como `estado.revision`.

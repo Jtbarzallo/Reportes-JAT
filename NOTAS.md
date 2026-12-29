@@ -1,8 +1,8 @@
-Pantalla nueva y sencilla: Pendientes.
+Pendientes, mucho más sencilla: una sola factura a la vez.
 
-- Al abrir, primero compara OneView con tu OneDrive (el Excel en línea y los PDF de las guías) y después te dice qué facturas faltan.
-- Escoges una factura, tocas Imprimir factura, pones peso y bultos, y tocas Hacer guía. Al terminar sale de la lista.
-- Si algo no se pudo revisar, lo dice en rojo, con un botón para arreglarlo.
-- Lo demás sigue igual, en Más opciones.
+- La dirección, la ciudad, el teléfono y la cédula salen solos: compara el Excel con las guías que ya hiciste y están en OneDrive.
+- Solo escribes peso y bultos (y el tamaño, si va por LAAR). Si un dato no existe en ningún lado, pide solo ese.
+- Si la factura ya tiene guía, no te la muestra. Si encuentra una guía del cliente sin número de factura, te pregunta con un toque.
+- Al terminar pasa sola a la siguiente. Con Ver todas escoges otra.
 
 Descarga ReporteJAT.exe: el navegador ya viene adentro.

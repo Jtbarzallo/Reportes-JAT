@@ -452,69 +452,74 @@ function pintarRevision() {
   const clave = JSON.stringify([trabaja, trabaja && a.hechas, r.cuando, mal.map(m => m.texto)]); if (c.dataset.k === clave) return; c.dataset.k = clave;
   c.className = "revision" + (trabaja ? "" : mal.length ? " mal" : " bien");
   llenar(c, h("div.fila", {style: "margin:0"}, h("b", {}, trabaja ? "Revisando OneDrive…" + (a.total ? ` guía ${a.hechas || 0} de ${a.total}` : "") : mal.length ? `Ojo: la lista puede estar incompleta. Revisado a las ${hora(r.cuando)}` : `✓ Revisado con OneView y OneDrive a las ${hora(r.cuando)}`), boton),
-    mal.map(m => h("div.fila", {style: "margin:8px 0 0"}, h("span", {}, "• " + m.texto), m.boton && (!m.jefe || E.yo.jefe) && h("button.b.chico", {onclick: m.hace}, m.boton))));
+    ((una, l) => [l.slice(0, 1).map(una), l.length > 1 && h("details", {}, h("summary", {}, `Ver ${l.length - 1} más`), l.slice(1).map(una))])(m => h("div.fila", {style: "margin:8px 0 0"}, h("span", {}, "• " + m.texto), m.boton && (!m.jefe || E.yo.jefe) && h("button.b.chico", {onclick: m.hace}, m.boton)), mal));
 }
 async function pintarPendientes(id) {
   const P = E.pend ||= {borrador: {}}, d = await pedir("pendientes"); if (E.vista !== "pendientes") return;
-  E.version = d.version; E.estado = d.estado; const m = $("main"), rev = h("div", {id: "revision", role: "status"});
+  E.version = d.version; E.estado = d.estado; const m = $("main"), rev = h("div", {id: "revision", role: "status"}), puede = !E.yo.solo_ver;
   P.espera = !d.estado.revision.cuando && !P.sinEsperar;
   if (P.espera) {
-    llenar(m, rev, h("div.paso", {style: "max-width:760px"}, h("h2", {}, "Un momento: estoy comparando con OneDrive"), h("p", {style: "font-size:1.15rem"}, "Leo el Excel en línea y los PDF de las guías antes de decirte qué falta. La primera vez del día puede tardar."), h("button.b", {onclick: () => { P.sinEsperar = 1; hacer(pintarPendientes)(); }}, "Ver la lista sin esperar")));
+    llenar(m, rev, h("div.una", {}, h("h2", {}, "Un momento: estoy comparando con OneDrive"), h("p", {style: "font-size:1.15rem"}, "Leo el Excel en línea y las guías ya hechas antes de decirte qué falta. La primera vez del día puede tardar."), h("button.b", {onclick: () => { P.sinEsperar = 1; hacer(pintarPendientes)(); }}, "Seguir sin esperar")));
     return pintarRevision();
   }
-  const fs = [...d.filas.filter(f => !f.antigua), ...d.filas.filter(f => f.antigua)], nuevas = fs.filter(f => !f.antigua).length, viejas = fs.length - nuevas;
-  if (typeof id === "number") P.id = id;
-  let k = fs.findIndex(f => f.id === P.id); if (k < 0) k = Math.min(P.k || 0, Math.max(0, (nuevas || fs.length) - 1)); P.k = k; P.id = fs[k]?.id;
-  const que = f => f.abierta ? "¿Salió el papel?" : f.imprimir && f.guia ? "Imprimir y guía" : f.imprimir ? "Imprimir" : f.pdf ? "Hay un PDF de guía" : "Hacer guía";
-  const una = f => h("button.pen" + (f.id === P.id ? ".aqui" : ""), {"data-sec": f.secuencial, "aria-current": f.id === P.id ? "true" : null, onclick: hacer(() => pintarPendientes(f.id))},
-    h("span.pen-n", {}, cortoSec(f.secuencial)), h("span.pen-c", {}, h("b", {}, f.cliente || "SIN NOMBRE"), h("small", {}, [fecha(f.fecha), f.ciudad].filter(Boolean).join(" · "))), h("span.pen-q" + (f.abierta || f.pdf ? ".ojo" : ""), {}, que(f)));
-  const antes = $(".pen-lista")?.scrollTop || 0;
-  const lista = h("div.pen-lista", {}, fs.slice(0, nuevas).map(una), viejas > 0 && h("details", {open: k >= nuevas || P.viejas, ontoggle: e => { P.viejas = e.target.open; }}, h("summary", {}, `De hace más de una semana: ${viejas}`), fs.slice(nuevas).map(una)));
-  const panel = h("section.pen-panel", {"aria-label": "Factura escogida"});
-  llenar(m, rev, h("h2.pen-t", {}, nuevas ? `Te ${nuevas === 1 ? "falta 1 factura" : "faltan " + nuevas + " facturas"}` : "No te falta ninguna factura de esta semana"),
-    d.distintas > 0 && h("div.fila", {}, h("b", {}, d.distintas === 1 ? "1 guía no coincide entre el PDF y el Excel" : `${d.distintas} guías no coinciden entre el PDF y el Excel`), h("button.b.chico", {onclick: () => ir("guias")}, "Ver cuáles")),
-    fs.length > 0 && h("div.pen-dos", {}, lista, panel));
-  lista.scrollTop = antes; pintarRevision();
-  if (fs[k]) await panelPendiente(panel, fs[k]);
+  const nuevas = d.filas.filter(f => !f.antigua), viejas = d.filas.filter(f => f.antigua), todas = [...nuevas, ...viejas];
+  if (typeof id === "number") { P.id = id; P.viejas = viejas.some(f => f.id === id); }
+  const fs = P.viejas && viejas.length ? viejas : nuevas; if (fs === nuevas) P.viejas = false;
+  // al terminar una sale de la lista y en su lugar queda la siguiente
+  let k = fs.findIndex(f => f.id === P.id); if (k < 0) k = Math.min(P.k || 0, Math.max(0, fs.length - 1)); P.k = k; P.id = fs[k]?.id;
+  const f = fs[k], verViejas = viejas.length > 0 && h("button.b", {onclick: hacer(() => pintarPendientes(viejas[0].id))}, `Ver ${viejas.length} de hace más de una semana`);
+  if (!f) { llenar(m, rev, h("div.una.fin", {}, h("div.pen-listo", {}, "✓"), h("h2", {}, "¡Listo! No te falta ninguna factura"), h("p", {style: "font-size:1.15rem"}, "Cuando llegue una nueva de OneView aparece aquí sola."), verViejas)); return pintarRevision(); }
+  const mueve = n => hacer(() => pintarPendientes(fs[(k + n + fs.length) % fs.length].id));
+  const que = x => x.abierta ? "¿Salió el papel?" : x.pdf ? "Guía por confirmar" : x.imprimir ? "Imprimir" : "Hacer guía";
+  const verTodas = () => abrir(cabeza("Escoge una factura", `${todas.length} pendientes`), todas.map(x => h("button.pen", {"data-sec": x.secuencial, onclick: () => { cerrarFicha(); hacer(pintarPendientes)(x.id); }}, h("span.pen-n", {}, cortoSec(x.secuencial)), h("span.pen-c", {}, h("b", {}, x.cliente || "SIN NOMBRE"), h("small", {}, fecha(x.fecha))), h("span.pen-q", {}, que(x)))));
+  const cuerpo = h("div", {id: "paso"}), tarjeta = h("section.una", {"aria-label": "Factura", "data-sec": f.secuencial}, h("div.pen-cuenta", {}, (P.viejas ? "Antigua " : "Factura ") + `${k + 1} de ${fs.length}`), h("div.pen-num", {}, cortoSec(f.secuencial)), h("div.pen-cli", {}, f.cliente || "SIN NOMBRE"), f.nota && h("div.aviso-caja", {style: "margin-bottom:12px"}, f.nota),
+    f.notas > 0 && puede && h("button.b.chico", {style: "margin-bottom:12px", onclick: () => { (E.llenar ||= {}).id = f.id; ir("llenar"); }}, f.notas === 1 ? "Ver la nota de WhatsApp" : `Ver ${f.notas} notas de WhatsApp`), cuerpo);
+  const g = puede && f.guia && !f.imprimir && !f.pdf ? await pedir("guia/rapida?" + new URLSearchParams({id: f.id})) : null; if (E.vista !== "pendientes" || P.id !== f.id) return;
+  llenar(cuerpo, !puede ? h("b", {style: "font-size:1.3rem"}, que(f)) : f.abierta ? pasoPapel(f) : f.pdf ? pasoPdf(f) : f.imprimir ? pasoPapel(f) : pasoGuia(f, g));
+  llenar(m, rev, tarjeta, h("div.pen-pie", {}, fs.length > 1 && h("button.b", {onclick: mueve(-1)}, "◀ Anterior"), todas.length > 1 && h("button.b", {onclick: verTodas}, `Ver todas (${todas.length})`), fs.length > 1 && h("button.b", {onclick: mueve(1)}, "Siguiente ▶"), P.viejas && h("button.b", {onclick: () => { P.viejas = false; P.k = 0; P.id = 0; hacer(pintarPendientes)(); }}, "Volver a las de esta semana")));
+  pintarRevision();
 }
-async function panelPendiente(panel, f) {
-  const puede = !E.yo.solo_ver, g = f.guia ? await pedir("guia/datos?" + new URLSearchParams({id: f.id, tabla: "despachos"})) : null; if (!panel.isConnected) return;
-  const marcar = (e, t) => ocupado(() => marcarImpresion([f.secuencial], e, t + ": " + cortoSec(f.secuencial))), gran = (cl, t, fn) => h("button.b.gran" + cl, {onclick: ocupado(fn)}, t);
-  const papel = !f.imprimir ? h("div.hecho", {}, "✓ Factura impresa")
-    : f.abierta ? h("div.aviso-caja", {}, h("b", {style: "font-size:1.2rem"}, "¿Salió bien el papel?"), h("div.fila", {style: "margin:10px 0 0"}, h("button.b.lleno", {onclick: marcar("impresa", "Impresa")}, "Sí, ya está"), h("button.b", {onclick: ocupado(() => imprimirFactura(f.secuencial))}, "Imprimir otra vez")))
-    : [f.tiene && h("div.aviso-caja", {}, `Ya tiene guía (${f.tiene}). Seguramente ya la imprimiste: revisa y toca “Ya la imprimí”.`), gran(".oro", (f.guia ? "1. " : "") + "Imprimir factura", () => imprimirFactura(f.secuencial)), h("div.fila", {style: "margin-top:8px"}, h("button.b.chico", {onclick: marcar("impresa", "Impresa")}, "Ya la imprimí"), h("button.b.chico", {onclick: marcar("no", "Quitada")}, "No hace falta imprimirla"))];
-  llenar(panel, h("div.num-fac", {}, cortoSec(f.secuencial)), h("div.pen-cli", {}, f.cliente || "SIN NOMBRE"), f.nota && h("div.aviso-caja", {style: "margin:8px 0"}, f.nota),
-    f.notas > 0 && puede && h("button.b.chico", {style: "margin:6px 0", onclick: () => { (E.llenar ||= {}).id = f.id; ir("llenar"); }}, `Ver ${f.notas === 1 ? "la nota" : "las " + f.notas + " notas"} de WhatsApp`),
-    puede ? papel : f.imprimir && h("b", {}, "Falta imprimirla"), g && (puede ? guiaRapida(f, g) : h("p", {}, h("b", {}, "Falta la guía"))));
+const grande = (cl, t, fn) => h("button.b.gran" + cl, {type: "button", onclick: ocupado(fn)}, t);
+function pasoPapel(f) {
+  const marcar = (e, t) => () => marcarImpresion([f.secuencial], e, t + ": " + cortoSec(f.secuencial));
+  if (f.abierta) return [h("h3.pen-p", {}, "¿Salió bien el papel?"), grande(".lleno", "Sí, ya está", marcar("impresa", "Impresa")), grande("", "No, imprimir otra vez", () => imprimirFactura(f.secuencial))];
+  return [grande(".oro", "Imprimir factura", () => imprimirFactura(f.secuencial)), h("div.pen-menos", {}, h("button.b.chico", {onclick: ocupado(marcar("impresa", "Impresa"))}, "Ya la imprimí"), h("button.b.chico", {onclick: ocupado(marcar("no", "Quitada"))}, "No hace falta"))];
 }
-// Peso, bultos y listo. Si falta un dato del cliente o hay que decidir algo, abre el formulario completo con lo ya escrito.
-function guiaRapida(f, g) {
-  const b = E.pend.borrador[f.id] ||= {peso: g.peso || "", bultos: g.bultos || "", tamano: ""}, p = () => parseFloat(String(b.peso).replace(",", "."));
-  const tr = h("div.pen-tr"), tam = h("div", {role: "group", "aria-label": "Tamaño"}), casa = [g.calle, g.numero, g.secundaria && "y " + g.secundaria].filter(Boolean).join(" ");
+function pasoPdf(f) {
+  const x = f.pdf;
+  return [h("h3.pen-p", {}, "Encontré esta guía ya hecha. ¿Es de esta factura?"), h("div.aviso-caja", {style: "font-size:1.15rem"}, h("b", {}, `${x.guia} · ${fecha(x.fecha)}` + (x.peso ? ` · ${x.peso} kg` : "")), h("div", {}, x.archivo), x.ojo && h("div", {}, "Ojo: " + x.ojo)),
+    grande(".lleno", "Sí, es de esta", async () => { const r = await pedir("guias/poner", {guias: [x]}); avisar(r.hechas ? "Guía puesta: " + x.guia : "Alguien ya escribió otra guía", r.hechas ? "bien" : "mal"); await pintarPendientes(); }),
+    grande("", "No, falta hacerla", async () => { await pedir("pendientes/no-es", {id: f.id, guia: x.guia}); await pintarPendientes(); })];
+}
+// Solo peso y bultos. La dirección ya viene comparada del Excel y de las guías anteriores; se pregunta únicamente lo que no está en ningún lado.
+function pasoGuia(f, g) {
+  const b = E.pend.borrador[f.id] ||= {peso: g.peso || "", bultos: g.bultos || "", tamano: "", extra: {}}, L = g.lugar, p = () => parseFloat(String(b.peso).replace(",", "."));
+  if (L.pregunta && b.lugar == null) return [h("h3.pen-p", {}, L.pregunta), L.opciones.map((o, n) => h("button.b.gran.pen-dir", {type: "button", onclick: hacer(() => { b.lugar = n; return pintarPendientes(); })}, `${o.direccion}, ${o.ciudad}`, h("small", {}, o.origen))), h("div.pen-menos", {}, h("button.b.chico", {type: "button", onclick: () => fichaGuia(f.id)}, "Va a otra dirección"))];
+  const o = L.opciones[b.lugar || 0], d = {...g, ...(o?.campos || {})}, tr = h("div.pen-tr"), tam = h("div"), faltan = h("div.pen-falta");
   const cual = () => g.transporte || (g.laar_siempre ? "LAAR COURIER" : !(p() > 0) ? "" : p() > LIMITE ? "LAAR COURIER" : "SERVIENTREGA");
+  const campo = (de, c, t, modo) => h("label", {}, t, h("input.campo", {value: de[c] || "", inputMode: modo, autocomplete: "off", "aria-label": t, oninput: e => { de[c] = e.target.value; pinta(); }}));
+  let antes = "";
   const pinta = () => {
-    const t = cual(); tr.textContent = t === "SERVIENTREGA" ? "Va por SERVIENTREGA" : t === "LAAR COURIER" ? "Va por LAAR" : t ? "Va por " + t : "Escribe el peso para saber el transporte"; tr.className = "pen-tr" + (t === "SERVIENTREGA" ? " servi" : t ? " laar" : "");
-    llenar(tam, t === "LAAR COURIER" && h("div.fila", {style: "margin:0 0 12px;gap:8px"}, h("b", {}, "Tamaño:"), ["Grande", "Mediano", "Pequeño", "Mixto"].map(x => h("button.chip", {type: "button", "aria-pressed": String(b.tamano === x), onclick: () => { b.tamano = x; pinta(); }}, x))));
+    const t = cual(), s = t === "SERVIENTREGA", pide = [["calle", "Dirección"], ["ciudad", "Ciudad"], ["celular", "Celular", "tel"], s && ["ruc", "Cédula o RUC", "numeric"], s && ["valor", "Valor de la mercancía ($)", "decimal"]].filter(x => x && !d[x[0]]);
+    tr.textContent = s ? "Va por SERVIENTREGA" : t === "LAAR COURIER" ? "Va por LAAR" : t ? "Va por " + t : ""; tr.hidden = !t; tr.className = "pen-tr" + (s ? " servi" : t ? " laar" : "");
+    llenar(tam, t === "LAAR COURIER" && h("div.pen-tam", {role: "group", "aria-label": "Tamaño"}, ["Grande", "Mediano", "Pequeño", "Mixto"].map(x => h("button.chip", {type: "button", "aria-pressed": String(b.tamano === x), onclick: () => { b.tamano = x; pinta(); }}, x))));
+    if (antes !== (antes = (t && "si") + pide.map(x => x[0]))) llenar(faltan, t && pide.length > 0 && [h("b", {}, "Esto no está en el Excel ni en las guías:"), h("div.dos.pen-peso", {}, pide.map(x => campo(b.extra, ...x)))]);
   };
-  const casilla_ = (c, t, modo) => h("label", {}, t, h("input.campo", {value: b[c], inputMode: modo, autocomplete: "off", "aria-label": t, oninput: e => { b[c] = e.target.value; pinta(); }}));
-  const completo = aviso => fichaGuia(f.id, "despachos", {...b, aviso});
   const guardar = (campos, dicho) => ocupado(async () => { await pedir("llenar/guardar", {id: f.id, campos, antes: Object.fromEntries(Object.keys(campos).map(c => [c, f.crudo[c]]))}); avisar(dicho, "bien"); await pintarPendientes(); });
+  const pon = (t, c) => { avisar(t, "mal"); form.querySelector(`[aria-label="${c}"]`)?.focus(); };
   const hacerla = hacer(async e => {
-    e.preventDefault();
-    if (!(p() > 0)) { avisar("Escribe el peso en kilos", "mal"); return form.querySelector("input").focus(); }
-    if (!/^\d{1,3}$/.test(String(b.bultos).trim()) || !+b.bultos) { avisar("Escribe cuántos bultos son", "mal"); return form.querySelectorAll("input")[1].focus(); }
-    const t = cual(); if (t === "LAAR COURIER" && !b.tamano) return avisar("Toca el tamaño de la caja", "mal");
-    if (!(t in PAGINA_GUIA)) return completo("Revisa por qué transporte va");
-    if (g.avisos.length) return completo("Este cliente tiene varias direcciones: revisa cuál es antes de seguir");
-    try { const r = await pedir("guia/preparar", {...g, ...b, id: f.id, tabla: "despachos", transporte: t}); pasosGuia(r.id, "despachos", g.nombre, t, r.pdf); }
-    catch (x) { if (x.codigo !== 400) throw x; await completo(x.message); }
+    e.preventDefault(); const t = cual();
+    if (!(p() > 0)) return pon("Escribe el peso en kilos", "Peso (kg)");
+    if (!/^\d{1,3}$/.test(String(b.bultos).trim()) || !+b.bultos) return pon("Escribe cuántos bultos son", "Bultos");
+    if (t === "LAAR COURIER" && !b.tamano) return pon("Toca el tamaño de la caja", "Tamaño");
+    const todo = {...d, ...Object.fromEntries(Object.entries(b.extra).filter(x => x[1].trim()))}; if (!todo.telefono) todo.telefono = todo.celular;
+    if (!(t in PAGINA_GUIA)) return fichaGuia(f.id, "despachos", {...todo, peso: b.peso, bultos: b.bultos, aviso: "Revisa por qué transporte va"});
+    const r = await pedir("guia/preparar", {...todo, peso: b.peso, bultos: b.bultos, tamano: b.tamano, id: f.id, tabla: "despachos", transporte: t, rapida: 1, nueva: o?.nueva ? 1 : 0}); pasosGuia(r.id, "despachos", g.nombre, t, r.pdf);
   });
-  const form = h("form", {onsubmit: hacerla}, h("div.pen-casa", {}, h("b", {}, [casa, g.ciudad].filter(Boolean).join(", ") || "Sin dirección guardada"), h("button.b.chico", {type: "button", onclick: () => completo("")}, "Cambiar datos")),
-    g.avisos.length > 0 && h("div.aviso-caja", {}, g.avisos.join("\n")), h("div.dos.pen-peso", {}, casilla_("peso", "Peso (kg)", "decimal"), casilla_("bultos", "Bultos", "numeric")), tr, tam, h("button.b.gran.lleno", {}, (f.imprimir ? "2. " : "") + "Hacer guía"));
+  const form = h("form", {onsubmit: hacerla}, o && h("div.pen-casa", {}, h("div", {}, h("b", {}, `${o.direccion}, ${o.ciudad}`), h("small", {}, "✓ " + o.origen)), h("button.b.chico", {type: "button", onclick: () => L.opciones.length > 1 ? (L.pregunta = "¿A cuál va?", b.lugar = null, llenar($("#paso"), pasoGuia(f, g))) : fichaGuia(f.id, "despachos", {...d, peso: b.peso, bultos: b.bultos, tamano: b.tamano})}, "Cambiar")),
+    h("div.dos.pen-peso", {}, campo(b, "peso", "Peso (kg)", "decimal"), campo(b, "bultos", "Bultos", "numeric")), tr, tam, faltan, h("button.b.gran.lleno", {}, "Hacer guía"));
   pinta();
-  return [f.pdf && h("div.aviso-caja", {}, h("b", {}, "Encontré este PDF de guía en OneDrive: " + f.pdf.guia), h("div", {}, f.pdf.archivo), h("div", {}, f.pdf.ojo ? "Revisa: " + f.pdf.ojo : "Revisa que sea de este cliente"),
-      h("div.fila", {style: "margin:10px 0 0"}, h("button.b.lleno", {onclick: ocupado(async () => { const r = await pedir("guias/poner", {guias: [f.pdf]}); avisar(r.hechas ? "Guía puesta: " + f.pdf.guia : "Alguien ya escribió otra guía", r.hechas ? "bien" : "mal"); await pintarPendientes(); })}, "Sí, es su guía"), h("span", {}, "Si no es, haz la guía aquí abajo."))),
-    form, h("div.fila", {style: "margin-top:14px;gap:8px"}, h("b", {}, "¿No lleva guía?"), h("button.b.chico", {onclick: guardar({observaciones: ["SOLO FACTURA", f.nota].filter(Boolean).join(" · ")}, "Solo factura: ya no pide guía")}, "Solo va la factura"), h("button.b.chico", {onclick: guardar({guia: "RETIRO DIRECTO DE BODEGA"}, "Retiro en bodega: ya no pide guía")}, "Retiran en bodega"))];
+  return [form, h("details.pen-menos", {}, h("summary", {}, "No lleva guía"), h("div.fila", {}, h("button.b.chico", {onclick: guardar({observaciones: ["SOLO FACTURA", f.nota].filter(Boolean).join(" · ")}, "Solo factura: ya no pide guía")}, "Solo va la factura"), h("button.b.chico", {onclick: guardar({guia: "RETIRO DIRECTO DE BODEGA"}, "Retiro en bodega: ya no pide guía")}, "Retiran en bodega")))];
 }
 // --------------------------------------------------- fila por imprimir
 const cuandoCorto = t => fecha(t).slice(0, 5) + " " + t.slice(11, 16), cortoSec = s => s.slice(-9).replace(/^0+/, "");

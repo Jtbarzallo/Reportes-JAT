@@ -108,8 +108,11 @@ class Base:
 
     @contextlib.contextmanager
     def cambio(self):
-        """Todo o nada: si algo falla a la mitad, no queda ningún dato a medias."""
+        """Todo o nada: si algo falla a la mitad, no queda ningún dato a medias. Uno dentro de otro es el mismo: se guarda al final, de una vez."""
         with self.candado:
+            if self.con.in_transaction:
+                yield self.con
+                return
             self.con.execute("BEGIN IMMEDIATE")
             try:
                 yield self.con

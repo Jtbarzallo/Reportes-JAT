@@ -126,10 +126,9 @@ def completar(base, guias, lector):
     fichas = {}
     for c in base.q("SELECT razon, direccion, ciudad FROM clientes WHERE razon IS NOT NULL AND direccion IS NOT NULL"):
         fichas.setdefault(reglas.clave(c["razon"]), []).append({"direccion": c["direccion"], "ciudad": c["ciudad"] or ""})
-    dame, n, todo = guias.buscador(), 0, True
+    dame, cambios, todo = guias.buscador(), [], True
 
     def pon(f, quien, campos):
-        nonlocal n
         suya = {"direccion": f["direccion"] or "", "ciudad": f["ciudad"] or ""}
         deja = lambda k: (quien, f["id"], k) not in puso
         libre = lambda k: deja(k) and (f[k] in (None, "") or quien == GUIA_SOLA and puso.get((WHATS_SOLO, f["id"], k)) == f[k])
@@ -143,33 +142,39 @@ def completar(base, guias, lector):
                 va = libre(k) or bool(f["direccion"]) and cambia and deja(k) and not iguales(suya, {"direccion": campos.get("direccion") or "", "ciudad": v})
             else:
                 va = libre(k)
-            if va and base.cambiar(quien, "online", f["id"], k, v, f[k]):
-                n += 1
+            if va:
+                cambios.append((quien, f["id"], k, v, f[k]))
     for f in base.q("SELECT * FROM online WHERE serie IS NOT NULL AND (fecha IS NULL OR fecha>=?) ORDER BY id DESC", (dt.date.today() - dt.timedelta(days=365)).isoformat()):
         if "ANULAD" in f"{f['transporte']} {f['guia']} {f['observaciones']}".upper():
             continue
-        try:
-            if f["guia"] and not f["transporte"] and (t := reglas.courier_de_guia(f["guia"])):
-                pon(f, GUIA_SOLA, {"transporte": t})
-            g = dame(f["serie"], f["guia"], f["cliente"]) if f["guia"] else {}
-            if g is None:
-                todo = False
-            elif g:
-                a, b = _pal(g["nombre"]), _pal(f["cliente"])
-                pon(f, GUIA_SOLA, {"direccion": g["direccion"], "ciudad": g["ciudad"].upper(), "telefono": " • ".join(t for t in dict.fromkeys(reversed(crear_guia.telefonos(g["telefono"]))) if t), "peso": g["peso"], "bultos": g["bultos"],
-                                   "cedula": crear_guia.ruc_completo(g["ruc"]) if not b or a <= b or b <= a else "", "cliente": g["nombre"].upper()})
-            elif f["serie"] in con_nota:
-                x = online(base, lector, f["id"])
-                L, c = x["lugar"], {}
-                if L["opciones"] and not L["pregunta"] and L["opciones"][0]["firme"]:
-                    o, p = L["opciones"][0], L["opciones"][0]["campos"]
-                    c = {"direccion": o["direccion"], "ciudad": o["ciudad"], "telefono": " • ".join(t for t in dict.fromkeys((p["celular"], p["telefono"])) if t), "correo": p["correo"], "cedula": p["ruc"] if p["nombre"] == x["nombre"] else ""}
-                for m in base.q("SELECT texto FROM notas WHERE secuencial=? AND (motivo IN ('factura','sigue','ruc') OR origen='Pegado') ORDER BY cuando DESC, id DESC LIMIT 10", f["serie"]):
-                    if len({r[2] for r in lector.refs(m["texto"]) if r[2]}) <= 1:        # con varias facturas no se sabe de cuál son los bultos
-                        q = lector.datos(re.sub(r"FAC[-\d ]+", " ", m["texto"]))
-                        c.setdefault("peso", q.get("peso"))
-                        c.setdefault("bultos", f"{q['bultos']}/{q['bultos']}" if q.get("bultos") else None)
-                pon(f, WHATS_SOLO, c)
-        except (Conflicto, Invalido):                 # alguien la está escribiendo ahora
-            continue
+        if f["guia"] and not f["transporte"] and (t := reglas.courier_de_guia(f["guia"])):
+            pon(f, GUIA_SOLA, {"transporte": t})
+        g = dame(f["serie"], f["guia"], f["cliente"]) if f["guia"] else {}
+        if g is None:
+            todo = False
+        elif g:
+            a, b = _pal(g["nombre"]), _pal(f["cliente"])
+            pon(f, GUIA_SOLA, {"direccion": g["direccion"], "ciudad": g["ciudad"].upper(), "telefono": " • ".join(t for t in dict.fromkeys(reversed(crear_guia.telefonos(g["telefono"]))) if t), "peso": g["peso"], "bultos": g["bultos"],
+                               "cedula": crear_guia.ruc_completo(g["ruc"]) if not b or a <= b or b <= a else "", "cliente": g["nombre"].upper()})
+        elif f["serie"] in con_nota:
+            x = online(base, lector, f["id"])
+            L, c = x["lugar"], {}
+            if L["opciones"] and not L["pregunta"] and L["opciones"][0]["firme"]:
+                o, p = L["opciones"][0], L["opciones"][0]["campos"]
+                c = {"direccion": o["direccion"], "ciudad": o["ciudad"], "telefono": " • ".join(t for t in dict.fromkeys((p["celular"], p["telefono"])) if t), "correo": p["correo"], "cedula": p["ruc"] if p["nombre"] == x["nombre"] else ""}
+            for m in base.q("SELECT texto FROM notas WHERE secuencial=? AND (motivo IN ('factura','sigue','ruc') OR origen='Pegado') ORDER BY cuando DESC, id DESC LIMIT 10", f["serie"]):
+                if len({r[2] for r in lector.refs(m["texto"]) if r[2]}) <= 1:        # con varias facturas no se sabe de cuál son los bultos
+                    q = lector.datos(re.sub(r"FAC[-\d ]+", " ", m["texto"]))
+                    c.setdefault("peso", q.get("peso"))
+                    c.setdefault("bultos", f"{q['bultos']}/{q['bultos']}" if q.get("bultos") else None)
+            pon(f, WHATS_SOLO, c)
+    # se escribe al final y por grupos: guardar una por una es lento en Windows, y así nadie espera mientras se leen los PDF
+    n = 0
+    for i in range(0, len(cambios), 200):
+        with base.cambio():
+            for quien, id, k, v, antes in cambios[i:i + 200]:
+                try:
+                    n += bool(base.cambiar(quien, "online", id, k, v, antes))
+                except (Conflicto, Invalido):         # alguien la está escribiendo ahora
+                    continue
     return n, todo

@@ -121,7 +121,8 @@
 - El PDF tiene que decir el mismo número de guía que la fila; el nombre del archivo solo no basta.
 - La cédula se llena solo si recibe el mismo comprador.
 - Respaldo: son cambios normales de la base, con sus copias y el historial.
-- Velocidad: 5000 ventas en menos de 6 segundos; sin cambios, nada.
+- Velocidad: la primera prueba en Windows tardó 27 s con 5000 ventas, y con 5000 PDF en la carpeta pasaba de 4 minutos. Se arregló con un índice de nombres de archivo (`Guias._por_nombre`, sirve también a Pendientes) y guardando de 200 en 200: 1,5 s. Sin cambios, no trabaja.
+- `Base.cambio()` ya se puede usar dentro de otro: es la misma transacción.
 
 ## 29 dic 2026: v1.16.0, ventas online en Pendientes
 - En la API las ventas online llevan el id en negativo, para no confundirlas con las del Reporte.

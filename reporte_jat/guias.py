@@ -111,12 +111,16 @@ def destinatario(t):
     return {"nombre": l(nombre), "direccion": l(dir_), "ciudad": l(ciudad), "telefono": l(tel), "ruc": l(ruc)}
 
 
+def _nom(t):
+    return set(re.findall(r"[A-ZÑ]{3,}", reglas.busca(t or "").upper())) - {"CIA", "LTDA", "DEL", "LOS", "LAS"}
+
+
 class Guias:
     def __init__(self, base, datos):
         self.base, self.archivo = base, os.path.join(datos, "guias_leidas_4.json")
         self.candado = threading.Lock()
         self.estado, self.resultado = {"estado": "nada"}, None
-        self._vista, self._lista, self._dest = None, [], {}
+        self._vista, self._lista, self._dest, self._indice = None, [], {}, (None, {})
         self.leidas = {}
         with contextlib.suppress(OSError, ValueError):
             with open(self.archivo, encoding="utf-8") as f:
@@ -207,17 +211,27 @@ class Guias:
             return next((x for x in self.destinos(cliente) if x["guia"] == g), {})
         return dame
 
+    def _por_nombre(self, suyas):
+        """Los PDF cuyo nombre lleva todas esas palabras. El índice se arma una vez por lista: hay miles de archivos y miles de clientes."""
+        if self._indice[0] is not self._lista:
+            i = {}
+            for a in self._lista:
+                for p in _nom(os.path.basename(a[0])):
+                    i.setdefault(p, set()).add(a)
+            self._indice = (self._lista, i)
+        l = sorted((self._indice[1].get(p, set()) for p in suyas), key=len)
+        return set.intersection(*l) if l else set()
+
     def destinos(self, cliente, tope=5):
         """A dónde fueron las últimas guías de este cliente, la más nueva primero. Busca por el nombre del archivo y comprueba el de adentro."""
-        nom = lambda t: set(re.findall(r"[A-ZÑ]{3,}", reglas.busca(t or "").upper())) - {"CIA", "LTDA", "DEL", "LOS", "LAS"}
+        nom = _nom
         suyas = nom(cliente)
         if not suyas or len(suyas) == 1 and len(min(suyas)) < 5:
             return []
-        cabe = lambda t: suyas <= nom(t)
         # adentro tiene que ser el mismo nombre: ROSA EJEMPLO no es ROSA AMALIA EJEMPLO. Lo que va tras / o - es la tienda o quien recibe
         mismo = lambda t: suyas in (nom(t), nom(t.split("/")[0]), nom(t.split(" - ")[0]))
         # las devoluciones y ajustes al final: a veces van a otro lado
-        l = sorted((a for a in self._lista if cabe(os.path.basename(a[0]))), key=lambda a: (bool(APARTE.search(plano(os.path.basename(a[0])))), -a[1]))[:tope]
+        l = sorted(self._por_nombre(suyas), key=lambda a: (bool(APARTE.search(plano(os.path.basename(a[0])))), -a[1]))[:tope]
         r = []
         for ruta, mt, tam in l:
             if not (v := self._abrir(ruta, mt, tam)):

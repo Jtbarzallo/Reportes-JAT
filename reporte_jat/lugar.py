@@ -131,7 +131,7 @@ def completar(base, guias, lector):
     def pon(f, quien, campos):
         suya = {"direccion": f["direccion"] or "", "ciudad": f["ciudad"] or ""}
         deja = lambda k: (quien, f["id"], k) not in puso
-        libre = lambda k: deja(k) and (f[k] in (None, "") or quien == GUIA_SOLA and puso.get((WHATS_SOLO, f["id"], k)) == f[k])
+        libre = lambda k: deja(k) and (f[k] in (None, "", "0", 0) or quien == GUIA_SOLA and puso.get((WHATS_SOLO, f["id"], k)) == f[k])
         cambia = libre("direccion") or deja("direccion") and any(iguales(suya, x) for x in fichas.get(reglas.clave(f["cliente"]), []))
         for k, v in campos.items():
             if v in (None, "") or v == f[k]:
@@ -178,3 +178,31 @@ def completar(base, guias, lector):
                 except (Conflicto, Invalido):         # alguien la está escribiendo ahora
                     continue
     return n, todo
+
+
+def completar_reporte(base, guias, huecos, dias=60):
+    """Reporte de facturación: a las facturas con guía ya hecha les pone lo que falta, leído de su PDF. Devuelve si terminó.
+
+    huecos: {id: campos que en el Excel se ven vacíos o en 0}. Lo escrito manda; lo que alguien borró o corrigió no se vuelve a poner."""
+    puso = {(h["fila"], h["campo"]) for h in base.q("SELECT fila, campo FROM historial WHERE tabla='despachos' AND quien=?", GUIA_SOLA)}
+    desde, dame, cambios, todo = (dt.date.today() - dt.timedelta(days=dias)).isoformat(), guias.buscador(), [], True
+    for r in base.reporte():
+        if (r["fecha"] or r["fecha_guia"] or "") < desde or not reglas.courier_de_guia(r["guia"]) or r["anulada"] or reglas.es_solo_documento(r["observaciones"]):
+            continue
+        ve = huecos.get(r["id"], ())
+        falta = [k for k in ("direccion", "ciudad", "peso", "bultos") if (r["id"], k) not in puso and r[k] in (None, "", "0", 0) and (k in ve or not r[k + "_f"] or r[k + "_f"] == "0")]
+        if not falta:
+            continue
+        g = dame(r["secuencial"], r["guia"], r["cliente"])
+        if g is None:
+            todo = False
+            continue
+        cambios += [(r["id"], k, g[k].upper() if k == "ciudad" else g[k], r[k]) for k in falta if g.get(k)]
+    if cambios:
+        with base.cambio():
+            for i, k, v, antes in cambios:
+                try:
+                    base.cambiar(GUIA_SOLA, "despachos", i, k, v, antes)
+                except (Conflicto, Invalido):
+                    continue
+    return todo

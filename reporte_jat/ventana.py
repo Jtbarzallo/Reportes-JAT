@@ -101,7 +101,7 @@ def principal():
         app.vivo = False
         try:
             app.respaldo_completo()
-            app.sinc.ciclo(ya=True)
+            app.sinc.ciclo()
         except Exception:
             sistema.anotar_error(traceback.format_exc())
         app.base.cerrar()

@@ -78,7 +78,7 @@ class App:
         b, mal = self.base, []
         t = self.sinc.leer()
         if not self.sinc.ruta:
-            mal.append({"que": "excel", "texto": "El Excel en línea no está conectado: no puedo compararlo"})
+            mal.append({"que": "excel", "texto": "Falta conectar el Excel que llenan todos los días: sin él no sé qué ya está hecho"})
         elif t:
             mal.append({"que": "excel", "texto": "Excel en línea: " + t})
         c = b.ajuste("carpeta_guias")
@@ -90,10 +90,19 @@ class App:
             self.guias.automatico(True, avance)
             for f in pendientes.lista(b, self.guias)[:200]:          # deja leídas las direcciones: la pantalla no espera
                 f["guia"] and self.guias.destinos(f["cliente"])
+            self.llenar_reporte()
         self.llenar_online()                                  # aunque no haya carpeta de guías, WhatsApp sí sirve
         if sistema.onedrive_apagado():
             mal.insert(0, {"que": "onedrive", "texto": "OneDrive está cerrado en la computadora principal: lo nuevo de la nube no ha bajado. Ábrelo y revisa otra vez"})
         return mal
+
+    def llenar_reporte(self):
+        """A lo que tiene guía hecha se le pone la dirección, ciudad, peso y bultos que falten, leídos de la guía."""
+        h = {i: set(c) for i, (_, c) in (self.sinc.huecos or {}).get("despachos", {}).items()}
+        v = (self.base.version, len(self.guias._lista), max((a[1] for a in self.guias._lista), default=0), self.sinc.e.get("cuando"))
+        if v != getattr(self, "_reporte_visto", None):
+            todo = lugar.completar_reporte(self.base, self.guias, h)
+            self._reporte_visto = (self.base.version, *v[1:]) if todo else None
 
     def llenar_online(self):
         """La hoja Ventas online se llena sola. Si no cambió nada desde la última vez, no hace nada."""
@@ -185,7 +194,7 @@ class App:
             self.tarea = {"estado": "error", "error": "El Excel está abierto en esta computadora. Ciérralo y vuelve a intentar"}
         except Exception:
             sistema.anotar_error(traceback.format_exc())
-            self.tarea = {"estado": "error", "error": "No se pudo conectar. Tu Excel original está guardado en Documentos › Reporte JAT › Excel original"}
+            self.tarea = {"estado": "error", "error": "No se pudo conectar. Tu Excel no se cambió"}
 
     def vigilar(self):
         n = 0
@@ -569,7 +578,7 @@ class Pedido(BaseHTTPRequestHandler):
             if ruta == "guias/buscar":
                 jefe(); return self._enviar(200, {"carpetas": buscar_carpetas(sistema.carpetas_onedrive())})
             if ruta == "linea/buscar":
-                jefe(); return self._enviar(200, {"archivos": buscar_excel(sistema.carpetas_onedrive())})
+                jefe(); return self._enviar(200, {"archivos": [{"ruta": r, "cuando": t} for t, r in buscar_excel(sistema.carpetas_onedrive())]})
             if ruta == "ajustes":
                 jefe()
                 return self._enviar(200, {"mi_nombre": quien, "direccion": sistema.mi_direccion(), "carpeta": app.docs,

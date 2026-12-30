@@ -81,6 +81,11 @@ def leer_pdf(ruta):
     elif m := re.search(r"P\.F\.\|P\.VER\|PIEZAS\s*(\d+(?:[.,]\d+)?)\s*\|[^|]*\|\s*\d+/(\d{1,3})", t):
         # etiqueta antigua de Servientrega: peso total | peso volumen | pieza 1/n
         v["peso"], v["bultos"] = reglas.numero(m[1]), f"{m[2]}/{m[2]}"
+    elif m := re.search(r"PESO\s*KG\s*(\d+(?:[.,]\d+)?)\s*\n", t):
+        # etiqueta de Servientrega desde diciembre de 2026: "CL CIUDAD", piezas, …, "Peso Kg 9.00"
+        v["peso"] = reglas.numero(m[1]) or None
+        n = re.match(r"\s*CL [^\n]+\n\s*(\d{1,3})\s*\n", t)
+        v["bultos"] = f"{n[1]}/{n[1]}" if n and n[1] != "0" else None
     elif v["guias"]:
         p = re.search(r"PESO \(KG\):\s*(\d+(?:[.,]\d+)?)", t)
         v["peso"] = reglas.numero(p[1]) if p else None
@@ -90,7 +95,7 @@ def leer_pdf(ruta):
 
 
 def destinatario(t):
-    """A quién y a dónde fue la guía, en los tres formatos: Servientrega nuevo, Servientrega antiguo y LAAR. {} si no se entiende."""
+    """A quién y a dónde fue la guía, en los cuatro formatos: tres de Servientrega y LAAR. {} si no se entiende."""
     ruc = ""
     if m := re.search(r"Nombre: *(\S[^\n]*)\n(?:[^\n]*\n)?? *Dir\.: *(.*?)\n *Tel[ée]fono: *([^\n]*)", t, re.S):
         c = re.search(r"DESTINATARIO\s*Destino:\s*([^\n]*?)\s*(?:Palet|\n)", t)
@@ -98,6 +103,9 @@ def destinatario(t):
         ruc = (re.search(r"CI / RUC: *([\w-]+)", t) or ["", ""])[1]
     elif m := re.search(r"DESTINATARIO\s*Nombre ([^\n]+)\nDirecci[óo]n\s*(.*?)\n *Destino ([^\n/]*)[^\n]*?Tel[ée]fonos? *([^\n]*)", t, re.S):
         nombre, dir_, ciudad, tel = m[1], m[2], m[3], m[4]
+    elif m := re.match(r"\s*CL [^\n]+\n\s*\d+\s*\n[^\n]*\n([^\n]*)\n\s*\*\d{9}\*.*?Peso\s*Kg\s*[\d.,]+\s*\n([^\n]+)\n[^\n]*\n(.*?)\n\|[^\n]*\d:\d\d", t, re.S):
+        nombre, tel, dir_ = m[2], re.sub(r"(?<=\d{7})-|-(?=-|$)", "/", m[1]), re.sub(r"(?m)^\s*REIMPRESO\s*$", "", m[3])
+        ciudad = [x for x in t.split("\n") if x.strip()][-1]
     elif m := re.search(r"DESTINO: *([^\n]+)\n(.*?)\n?([^\n]*?) *TEL: *([\d /-]*)", t, re.S):
         nombre, tel, ciudad = m[1], m[4], m[3].strip()
         dir_ = "\n".join(x for x in m[2].split("\n") if not DOC.search(reglas.busca(x).upper()))         # la línea del comentario lleva la factura
@@ -124,7 +132,8 @@ class Guias:
         self.leidas = {}
         with contextlib.suppress(OSError, ValueError):
             with open(self.archivo, encoding="utf-8") as f:
-                self.leidas = json.load(f)
+                # las que quedaron sin peso ni bultos se leen otra vez: puede ser un formato que antes no se entendía
+                self.leidas = {k: v for k, v in json.load(f).items() if v[1].get("peso") or v[1].get("bultos") or not v[1].get("guias")}
 
     def empezar(self, dias=0):
         """En segundo plano, para no congelar la pantalla."""

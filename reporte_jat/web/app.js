@@ -1304,22 +1304,22 @@ function enLinea(v) {
   const mandar = (ruta, c, t) => ocupado(async () => { await pedir("linea/" + ruta, c); avisar(t, "bien"); await pintarAjustes(); });
   const conectar = ruta => hacer(async () => {
     if (!ruta) throw Object.assign(new Error("Escribe o elige el archivo"), {codigo: 400});
-    if (!confirm("El programa tomará todo lo que hay en ese Excel y desde hoy irán juntos.\n\nAntes se guarda una copia completa de tu Excel original. ¿Conectar?")) return;
+    if (!confirm("¿Este es el Excel que llenan todos los días?\n\nEl programa traerá todo lo que hay ahí. Tu Excel conserva sus fórmulas y colores.")) return;
     await seguirTarea("Conectando tu Excel", () => pedir("linea/conectar", {ruta}));
   });
   if (v.ruta) return h("div.paso", {}, h("h2", {}, "Excel en línea conectado"), h("b", {style: "overflow-wrap:anywhere"}, v.ruta),
-    h("p", {}, "Lo que se escribe en el programa pasa al Excel, y lo que se escribe en el Excel pasa al programa. El enlace es el mismo de siempre."),
+    h("p", {}, "Lo que llenas en el Excel entra solo al programa. El programa pone en el Excel únicamente lo que está vacío o en 0, en el Reporte y en Ventas online. Tus fórmulas y colores no se tocan."),
     v.alto ? [h("div.aviso-caja.rojo", {}, "Detenido para proteger tus datos.\n" + v.alto), h("div.fila", {style: "margin-top:10px"},
       h("button.b.oro", {onclick: mandar("resolver", {usar_excel: false}, "Listo, quedó lo del programa")}, "Dejar lo del programa"),
       h("button.b", {onclick: ev => { if (confirm("Los datos borrados o cambiados en el Excel también cambiarán en el programa. Antes se guarda un respaldo. ¿Continuar?")) mandar("resolver", {usar_excel: true}, "Listo, quedó lo del Excel")(ev); }}, "Aceptar lo del Excel"))]
     : v.error ? h("div.aviso-caja.rojo", {}, v.error) : v.espera && h("div.aviso-caja", {}, v.espera),
-    v.cuando > 0 && h("p", {}, "Última vez que quedaron iguales: ", h("b", {}, new Date(v.cuando * 1000).toLocaleString("es-EC", {dateStyle: "long", timeStyle: "short"}))),
+    v.cuando > 0 && h("p", {}, "Última vez que se leyó: ", h("b", {}, new Date(v.cuando * 1000).toLocaleString("es-EC", {dateStyle: "long", timeStyle: "short"}))),
     h("div.fila", {}, !v.alto && h("button.b.lleno", {onclick: mandar("ya", {}, "Programa y Excel al día")}, "Igualar ahora"),
       h("button.b", {onclick: ev => { if (confirm("¿Desconectar? El Excel se queda como está y ya no se actualizará.")) mandar("desconectar", {}, "Desconectado")(ev); }}, "Desconectar")));
   if (!v.onedrive.length) return h("div.paso", {}, h("h2", {}, "Excel en línea"), h("div", {}, "No encontré OneDrive en esta computadora. Abre OneDrive, entra con tu cuenta y vuelve a encender Reporte JAT."));
   const c = h("input.campo", {style: "flex:1 1 420px", "aria-label": "Ruta del Excel"}), l = h("div", {}, "Buscando tu Excel en OneDrive…");
-  pedir("linea/buscar").then(d => llenar(l, d.archivos.length ? d.archivos.map(x => h("div.lugar", {}, h("div", {}, x), h("button.b.chico.oro", {onclick: conectar(x)}, "Conectar este"))) : "No lo encontré solo. Escribe abajo dónde está.")).catch(fallo);
-  return h("div.paso", {}, h("h2", {}, "Excel en línea"), h("p", {}, "Conecta el Excel que ya compartes por OneDrive. El enlace no cambia y los dos se mantienen iguales."), l,
+  pedir("linea/buscar").then(d => llenar(l, d.archivos.length ? d.archivos.map(x => h("div.lugar", {}, h("div", {}, h("b", {}, x.ruta.split(/[\\/]/).pop()), h("div", {}, "Último cambio: " + new Date(x.cuando * 1000).toLocaleString("es-EC", {dateStyle: "long", timeStyle: "short"})), h("div", {style: "overflow-wrap:anywhere"}, x.ruta)), h("button.b.chico.oro", {onclick: conectar(x.ruta)}, "Conectar este"))) : "No lo encontré solo. Escribe abajo dónde está.")).catch(fallo);
+  return h("div.paso", {}, h("h2", {}, "Excel en línea"), h("p", {}, "Conecta el Excel que llenan todos los días. Fíjate en la fecha del último cambio: tiene que ser de hoy o de ayer. Si no aparece, ese Excel no está en el OneDrive de esta computadora."), l,
     h("details", {}, h("summary", {style: "font-weight:700;padding:8px 0"}, "Está en otro lugar"), h("div.fila", {}, c, h("button.b", {onclick: () => conectar(c.value)()}, "Conectar"))));
 }
 async function pintarAjustes() {

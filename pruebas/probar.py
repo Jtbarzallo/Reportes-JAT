@@ -322,86 +322,108 @@ app.base.cambiar("J", "despachos", next(x["id"] for x in app.base.reporte() if x
 ok("solo ver no quita", R("Leo", "/api/oneview/quitar", {"facturas": g["ids"], "online": []})[0] == 403); ok("deshacer lo pegado respeta lo ya llenado", ped("/api/oneview/quitar", {"facturas": g["ids"], "online": []})[1]["quitadas"] == 1 and [x["cliente"] for x in app.base.reporte() if "SALTO" in (x["cliente"] or "")] == ["SALTO DOS"])
 hq = next(x["id"] for x in ped("/api/historial")[1]["filas"] if x["accion"] == "borrar"); ok("y se recupera en Historial", ped("/api/deshacer", {"id": hq})[0] == 200 and "SALTO UNO" in [x["cliente"] for x in app.base.reporte()])
 with app.base.cambio() as con: con.execute("DELETE FROM facturas WHERE cliente LIKE 'SALTO%'"); app.base._reporte = None
-# Excel en línea, doble vía (aquí "el Excel" lo edita openpyxl como lo haría una persona)
-import shutil
-from reporte_jat import sinc
-od = os.path.join(d, "OneDrive"); os.makedirs(os.path.join(od, "BODEGA")); os.environ["OneDrive"] = od; vr = os.path.join(od, "BODEGA", "REPORTE_DE_FACTURACION.xlsx"); shutil.copyfile(ruta, vr); original = open(vr, "rb").read()
-ok("lo encuentra solo", ped("/api/linea/buscar")[1]["archivos"] == [vr]); ok("solo dentro de OneDrive", all(ped("/api/linea/conectar", {"ruta": x})[0] == 400 for x in (ruta, od, os.path.join(od, "..", "a.xlsx"), vr + "z")))
-ok("compañero no conecta", R("Ana", "/api/linea/conectar", {"ruta": vr})[0] == 403); ino = os.stat(vr).st_ino
-ok("conecta", ped("/api/linea/conectar", {"ruta": vr})[0] == 200)
-for _ in range(200):
-    if ped("/api/tarea")[1]["estado"] != "trabajando": break
-    time.sleep(.1)
-S, B = app.sinc, app.base; orig = os.path.join(app.docs, "Excel original"); ok("conectado y original guardado", S.ruta == vr and len(os.listdir(orig)) == 1 and open(os.path.join(orig, os.listdir(orig)[0]), "rb").read() == original, ped("/api/tarea"))
-ok("mismo archivo, mismo enlace", os.stat(vr).st_ino == ino); ok("nada que hacer", not S.ciclo(ya=True))
-X = lambda n: next(x for x in B.reporte() if x["secuencial"].endswith(str(n)))
-CO = {"cli": 3, "obs": 6, "dir": 8, "tra": 10, "gui": 11, "pes": 12, "bul": 14}
+# Excel en línea: aquí "el Excel" lo edita openpyxl como lo haría una persona. El programa solo llena lo vacío y nunca toca fórmulas
+import shutil, zipfile
+from reporte_jat import libro, sinc
+od = os.path.join(d, "OneDrive"); os.makedirs(os.path.join(od, "BODEGA")); os.environ["OneDrive"] = od; vr = os.path.join(od, "BODEGA", "REPORTE_DE_FACTURACION.xlsx"); hx = dt.date.today()
+REPO, FACT = "reporte de facturacion", "tabla facturas"; CO = {"fec": 1, "cli": 3, "obs": 6, "dir": 8, "ciu": 9, "tra": 10, "gui": 11, "pes": 12, "bul": 14}
 def excel_edita(f, donde=None):
     w = openpyxl.load_workbook(vr); f(w); w.save(donde or vr); time.sleep(.02)
-def fila(w, n, h="reporte de facturacion"): return next(r for r in range(2, w[h].max_row + 1) if str(w[h].cell(r, 2).value).endswith(str(n)))
+def fila(w, n, h=REPO): return next(r for r in range(2, w[h].max_row + 1) if str(w[h].cell(r, 2).value).endswith(str(n)))
 def pon(n, **k):
     def f(w):
-        for a, v in k.items(): w["reporte de facturacion"].cell(fila(w, n), CO[a]).value = v
+        for a_, v in k.items(): w[REPO].cell(fila(w, n), CO[a_]).value = v
     return f
-def ve(n, c): w = openpyxl.load_workbook(vr); return w["reporte de facturacion"].cell(fila(w, n), CO[c]).value
-C = lambda n, campo, v: B.cambiar("Jorge", "despachos", X(n)["id"], campo, v)
-H = lambda a="choque": len(B.q("SELECT 1 FROM historial WHERE accion=?", a))
-C(4, "bultos", "3/3"); ok("espera si alguien puede estar escribiendo", not S.ciclo() and S.espera); ok("programa → Excel", S.ciclo(ya=True) and ve(4, "bul") == "3/3")
-excel_edita(pon(4, gui="LC55", pes="8,5")); S.ciclo(ya=True); ok("Excel → programa", (X(4)["guia"], X(4)["peso"], X(4)["transporte_f"]) == ("LC55", 8.5, "SERVIENTREGA")); ok("y el Excel se recalcula", ve(4, "tra") == "SERVIENTREGA" and X(4)["fecha_guia"])
-ok("queda quién fue", B.q("SELECT quien FROM historial WHERE campo='guia' ORDER BY id DESC")[0]["quien"] == "Excel en línea")
-excel_edita(pon(4, obs="OJO")); C(4, "peso", 20); S.ciclo(ya=True); ok("los dos a la vez en casillas distintas", X(4)["observaciones"] == "OJO" and ve(4, "pes") == 20 and ve(4, "obs") == "OJO")
-h = H(); excel_edita(pon(4, bul="DEL EXCEL")); C(4, "bultos", "DEL PROGRAMA"); S.ciclo(ya=True); ok("misma casilla: queda el programa y se anota", X(4)["bultos"] == ve(4, "bul") == "DEL PROGRAMA" and H() == h + 1 and "DEL EXCEL" in B.q("SELECT antes FROM historial WHERE accion='choque' ORDER BY id DESC")[0]["antes"])
-h = H(); excel_edita(pon(4, pes="doce")); S.ciclo(ya=True); ok("peso con letras no borra el bueno", X(4)["peso"] == ve(4, "pes") == 20 and H() == h + 1)
-excel_edita(pon(4, obs=None)); S.ciclo(ya=True); ok("borrar una casilla sí pasa", X(4)["observaciones"] is None)
-excel_edita(pon(1, dir="OTRA 99")); S.ciclo(ya=True); ok("dirección a mano desde Excel", X(1)["direccion"] == "OTRA 99"); excel_edita(pon(1, dir=None)); S.ciclo(ya=True); ok("al borrarla vuelve la del cliente", ve(1, "dir") == X(1)["direccion_f"] == "CALLE 1")
-n = len(B.reporte()); excel_edita(lambda w: w["reporte de facturacion"].delete_rows(fila(w, 2))); S.ciclo(ya=True); ok("borrar fila en Excel no borra en el programa y vuelve", len(B.reporte()) == n and ve(2, "gui") == 730000001, n)
-def nuevas(w):
-    w["VENTAS ONLINE"].append([None, "FAC-011-101-000000055", "WEB NUEVA"]); w["SERVICIO TECNICO"].append(["ayer", "X", "G9"])
-    w["reporte de facturacion"].append([None, P + "1", "ANA PÉREZ", None, None, None, None, None, None, None, "LC777", 3]); w["reporte de facturacion"].append([None, P + "6", "CLIENTE SEIS", None, None, None, None, "AQUÍ", "LOJA", None, 799999999, 2]); w["reporte de facturacion"].append([None, None, "SIN NUMERO"])
-h = H(); excel_edita(nuevas); S.ciclo(ya=True); ok("filas nuevas entran", B.q("SELECT cliente FROM online WHERE serie LIKE '%55'")[0]["cliente"] == "WEB NUEVA" and sum(x["secuencial"].endswith("1") for x in B.reporte()) == 2 and (X(6)["cliente"], X(6)["direccion"], X(6)["guia"]) == ("CLIENTE SEIS", "AQUÍ", "799999999"))
-ok("fecha rara no se pierde", "ayer" in B.q("SELECT otros FROM servicio WHERE guia='G9'")[0]["otros"]); ok("fila sin número queda anotada", H() == h + 1 and "SIN NUMERO" in B.q("SELECT antes FROM historial WHERE accion='choque' ORDER BY id DESC")[0]["antes"])
-cuenta = lambda: [B.q(f"SELECT COUNT(*) n FROM {t}")[0]["n"] for t in sinc.HOJAS]
-n = cuenta(); S.ciclo(ya=True); excel_edita(pon(6, bul=1)); S.ciclo(ya=True); ok("no se duplican", cuenta() == n, (n, cuenta()))
-# el Excel no se deja escribir: los datos entran una sola vez
-esc, S._escribir = S._escribir, lambda *a: (_ for _ in ()).throw(PermissionError()); excel_edita(lambda w: w["VENTAS ONLINE"].append([None, "FAC-011-101-000000066", "UNA VEZ"])); S.ciclo(ya=True); S.ciclo(ya=True); ok("abierto en la PC: avisa", "abierto" in S.error); S._escribir = esc; S.ciclo(ya=True); ok("entra una sola vez", B.q("SELECT COUNT(*) n FROM online WHERE cliente='UNA VEZ'")[0]["n"] == 1 and not S.error)
-# alguien ordena la hoja
+def ve(n, c): w = openpyxl.load_workbook(vr); return w[REPO].cell(fila(w, n), CO[c]).value
+def con_hoy(w):
+    for k in range(1000, 1012): w[FACT].append([k, P + str(k)[-1] if 0 else f"FAC-000-001-101-00000{k}", dt.datetime(hx.year, hx.month, hx.day), f"CLIENTE {k}", "AG", "CR"] + [None] * 8); w[REPO].append([None, f"FAC-000-001-101-00000{k}", f"CLIENTE {k}"])
+    w[REPO].cell(fila(w, 1001), 6).value = "SOLO FAC"; w[REPO].cell(fila(w, 1002), 11).value = 748000002; w[REPO].cell(fila(w, 1002), 12).value = 8.9
+    for c_ in (8, 9): w[REPO].cell(fila(w, 1002), c_).value = "=0"
+    w[REPO].cell(fila(w, 1003), 11).value = '=IF(F3="SOLO FAC","SOLO DOCUMENTO","")'; w.create_sheet("DICCIONARIO FÓRMULAS").append(["=1+1"]); w[REPO]["H2"].fill = openpyxl.styles.PatternFill("solid", fgColor="16A34A")
+shutil.copyfile(ruta, vr); excel_edita(con_hoy); original = open(vr, "rb").read()
+def tarea(r_):
+    e_ = ped("/api/linea/conectar", {"ruta": r_})[0]
+    for _ in range(300):
+        if ped("/api/tarea")[1]["estado"] != "trabajando": break
+        time.sleep(.1)
+    return e_, ped("/api/tarea")[1]
+ok("lo encuentra solo y dice de cuándo es", [x["ruta"] for x in ped("/api/linea/buscar")[1]["archivos"]] == [vr] and ped("/api/linea/buscar")[1]["archivos"][0]["cuando"] > 0); ok("solo dentro de OneDrive", all(ped("/api/linea/conectar", {"ruta": x})[0] == 400 for x in (ruta, od, os.path.join(od, "..", "a.xlsx"), vr + "z")))
+ok("compañero no conecta", R("Ana", "/api/linea/conectar", {"ruta": vr})[0] == 403); ino = os.stat(vr).st_ino; B, S = app.base, app.sinc
+# un Excel viejo no se conecta: fue lo que pasó el 30 de diciembre
+nv = B.crear("J", "facturas", {"secuencial": "FAC-000-001-101-000009000", "cliente": "DE HOY", "fecha": hx.isoformat()}); B.crear("J", "despachos", {"factura_id": nv}); nf = len(B.q("SELECT 1 FROM facturas")); z = tarea(vr); ok("Excel viejo: no conecta y no cambia nada", z[1]["estado"] == "error" and "no es el actual" in z[1]["error"] and not S.ruta and len(B.q("SELECT 1 FROM facturas")) == nf, z)
+with B.cambio() as con: con.execute("DELETE FROM facturas WHERE id=?", (nv,)); con.execute("DELETE FROM facturas WHERE secuencial LIKE '%0000770%' OR secuencial LIKE '%0000096%' OR secuencial LIKE '%0000097%'"); B._reporte = None
+con_id = os.path.join(od, "REPORTE FACTURA id.xlsx"); w_ = openpyxl.load_workbook(vr); w_[REPO].cell(1, 17).value = "ID JAT"; w_.save(con_id); z = tarea(con_id); ok("una copia hecha por el programa no se conecta", "copia que hizo" in z[1].get("error", ""), z); os.remove(con_id)
+with B.cambio() as con: con.execute("DELETE FROM facturas"); B._reporte = None
+z = tarea(vr); ok("si le faltan muchas facturas en medio, tampoco", "faltan las facturas" in z[1].get("error", "") and not S.ruta, z)
+llega = B.crear("J", "facturas", {"secuencial": "FAC-000-001-101-000001012", "cliente": "SOLO EN ONEVIEW", "fecha": hx.isoformat()}); B.crear("J", "despachos", {"factura_id": llega, "peso": 4})
+sinc.Sincronizador._revisar_actual, rv_ = (lambda self, d: None), sinc.Sincronizador._revisar_actual; z = tarea(vr); sinc.Sincronizador._revisar_actual = rv_
+ok("conecta", z[1]["estado"] == "listo" and S.ruta == vr, z); ok("al conectar no cambia el Excel y guarda una copia", open(vr, "rb").read() == original and any(open(os.path.join(app.docs, "Excel original", x), "rb").read() == original for x in os.listdir(os.path.join(app.docs, "Excel original"))))
+X = lambda n: next(x for x in B.reporte() if x["secuencial"].endswith(str(n))); C = lambda n, c, v: B.cambiar("Jorge", "despachos", X(n)["id"], c, v); H = lambda: len(B.q("SELECT 1 FROM historial WHERE accion='choque'"))
+ok("lo que solo está en OneView no se pierde", X(1012)["cliente"] == "SOLO EN ONEVIEW" and X(1012)["peso"] == 4); ok("SOLO FAC del Excel: no pide guía", not X(1001)["sin_guia"] and X(1001)["id"] not in {f["id"] for f in ped("/api/pendientes")[1]["filas"] if f["guia"]})
+ok("nada que hacer: no escribe", not S.ciclo(ya=True) and open(vr, "rb").read() == original)
+# casillas en 0 o vacías: el dato sale de la guía
+gx = os.path.join(d, "gx"); os.makedirs(gx); gant = B.ajuste("carpeta_guias"); B.poner_ajuste("carpeta_guias", gx)
+from reporte_jat import guias as g_
+NUEVA = "CL {c}\n 2 \nTIENDA INVENTADA\n0990000001-022000001-\n*{g}*\nRemitente\nANTONIO 8-57\nContenido\nAdicional\nINSTRUMENTOS MUSICALES\nValor \nMercancía\nValor \nDeclarado\n$1,00 $0,00\nPeso\nKg\n 9.00\n{n}\nusuario\n{d} \nPISO 2 \nREIMPRESO\n|  17:10\nTECNODIGI CIA. LTDA.\nALGUIEN\n {g} \nDestinatario\n29-Dec-2026\n00 - 00\n1 /\nCUENCA\n{c2}"
+t_ = NUEVA.format(c="LAGO AGRIO", g="748000002", n="CLIENTE 1002", d="AV. UNO Y DOS", c2="EL COCA"); x = g_.destinatario(t_)
+ok("guía nueva de Servientrega: a dónde va", (x["nombre"], x["direccion"], x["ciudad"]) == ("CLIENTE 1002", "AV. UNO Y DOS PISO 2", "EL COCA") and __import__("reporte_jat.crear_guia").crear_guia.telefonos(x["telefono"]) == ("022000001", "0990000001"), x)
+import pypdf; PR = pypdf.PdfReader; textos = {}
+class Falso:
+    def __init__(self, r): self.pages = [type("H", (), {"extract_text": lambda s_: textos[os.path.basename(r)]})()]
+pypdf.PdfReader = Falso
+def guia_en(n, g, cli, **k): a_ = f"FAC-000-001-101-00000{n} {cli}.pdf"; textos[a_] = NUEVA.format(**{"c": "X", "g": g, "n": cli, "d": "AV. UNO Y DOS", "c2": "EL COCA"} | k); open(os.path.join(gx, a_), "w").write("x")
+guia_en(1002, "748000002", "CLIENTE 1002"); guia_en(1004, "748000004", "CLIENTE 1004", d="TRES & CUATRO <5>"); x = g_.leer_pdf(os.path.join(gx, "FAC-000-001-101-000001002 CLIENTE 1002.pdf")); ok("y su peso y bultos", (x["peso"], x["bultos"], x["guias"]) == (9, "2/2", ["748000002"]), x)
+app.cotejar_solo(); ok("busca la guía y saca los datos que faltan", (X(1002)["direccion"], X(1002)["ciudad"], X(1002)["bultos"], X(1002)["peso"]) == ("AV. UNO Y DOS PISO 2", "EL COCA", "2/2", 8.9), X(1002)); ok("la factura sin guía recibe su guía y todo lo demás", (X(1004)["guia"], X(1004)["peso"], X(1004)["direccion"]) == ("748000004", 9, "TRES & CUATRO <5> PISO 2"), X(1004))
+ok("leer nunca escribe en el Excel", open(vr, "rb").read() == original); ok("espera si alguien puede estar escribiendo", not S.ciclo() and "Espero" in S.espera and open(vr, "rb").read() == original, S.espera)
+ok("llena las casillas en 0 y las vacías", S.ciclo(ya=True) and [ve(1002, c) for c in ("dir", "ciu", "gui", "pes", "bul")] == ["AV. UNO Y DOS PISO 2", "EL COCA", 748000002, 8.9, "2/2"] and (ve(1004, "gui"), ve(1004, "pes"), ve(1004, "dir")) == (748000004, 9, "TRES & CUATRO <5> PISO 2"), S.error)
+wv = openpyxl.load_workbook(vr); ok("fórmulas, hojas y colores siguen igual", ve(1003, "gui").startswith("=IF(") and wv["DICCIONARIO FÓRMULAS"]["A1"].value == "=1+1" and wv[REPO]["H2"].fill.fgColor.rgb.endswith("16A34A") and ve(1, "dir") == "=1"); ok("mismo archivo, mismo enlace", os.stat(vr).st_ino == ino)
+ok("la de solo factura no se toca", [ve(1001, c) for c in ("gui", "pes", "dir")] == [None] * 3); n_ = os.stat(vr).st_mtime_ns; app.cotejar_solo(); ok("al día: no vuelve a escribir", not S.ciclo(ya=True) and os.stat(vr).st_mtime_ns == n_, S.error)
+# del Excel al programa
+excel_edita(pon(1005, gui="LC5500001", pes="8,5", obs="OJO")); S.leer(); ok("Excel → programa", (X(1005)["guia"], X(1005)["peso"], X(1005)["observaciones"]) == ("LC5500001", 8.5, "OJO")); ok("queda quién fue", B.q("SELECT quien FROM historial WHERE campo='guia' ORDER BY id DESC")[0]["quien"] == "Excel en línea")
+C(1005, "peso", 20); excel_edita(pon(1005, pes=21)); S.leer(); ok("si los dos cambian, manda el Excel", X(1005)["peso"] == 21); C(1005, "peso", 30); S.ciclo(ya=True); ok("lo que ya tiene dato en el Excel no se pisa", ve(1005, "pes") == 21 and X(1005)["peso"] == 30)
+excel_edita(pon(1005, obs=None)); S.leer(); ok("borrar una casilla sí pasa", X(1005)["observaciones"] is None); h = H(); excel_edita(pon(1005, pes="-5")); S.leer(); ok("un peso imposible queda anotado", H() == h + 1 and X(1005)["peso"] == 30)
+excel_edita(pon(1004, dir=None)); app.cotejar_solo(); S.ciclo(ya=True); ok("si alguien borra lo que se llenó solo, se respeta", ve(1004, "dir") is None and X(1004)["direccion"] is None, ve(1004, "dir"))
+n = len(B.reporte()); excel_edita(lambda w: w[REPO].delete_rows(fila(w, 1006))); S.ciclo(ya=True); ok("borrar fila en el Excel no borra en el programa", len(B.reporte()) == n and not S.error)
+# ventas online
+def web(w): w["VENTAS ONLINE"].append([dt.datetime(hx.year, hx.month, hx.day), "VENTAS ONLINE FAC-012-101-000000055", "WEB NUEVA"] + [None] * 6 + [748000055]); w["SERVICIO TECNICO"].append(["ayer", "X", "G9"])
+excel_edita(web); textos["VENTAS ONLINE FAC-012-101-000000055 WEB NUEVA.pdf"] = NUEVA.format(c="X", g="748000055", n="WEB NUEVA", d="SEIS Y SIETE", c2="LOJA"); open(os.path.join(gx, "VENTAS ONLINE FAC-012-101-000000055 WEB NUEVA.pdf"), "w").write("x")
+B.crear("OneView automático", "online", {"fecha": hx.isoformat(), "serie": "FAC-000-012-101-000000055", "cliente": "WEB NUEVA"}); B.crear("J", "online", {"fecha": hx.isoformat(), "serie": "FAC-000-012-101-000000056", "cliente": "WEB SIN HOJA", "peso": 3}); B.crear("J", "online", {"fecha": "2026-01-02", "serie": "FAC-000-012-101-000000001", "cliente": "ANTIGUA"})
+app.cotejar_solo(); S.ciclo(ya=True); von = lambda: {str(r[1])[-2:]: r for r in openpyxl.load_workbook(vr)["VENTAS ONLINE"].iter_rows(min_row=2, values_only=True) if r[1]}; o = von()
+ok("Ventas online se llena con la guía", (o["55"][4], o["55"][7], o["55"][8], o["55"][10], o["55"][12]) == ("SEIS Y SIETE PISO 2", "LOJA", "SERVIENTREGA", 9, "2/2"), o.get("55")); ok("la misma venta escrita de otra forma no se duplica", len(B.q("SELECT 1 FROM online WHERE serie LIKE '%0055'")) == 1 and len(o) == 3, list(o)); ok("la venta que faltaba se agrega; las antiguas no", o["56"][2] == "WEB SIN HOJA" and o["56"][10] == 3 and "ANTIGUA" not in str(o))
+n_ = os.stat(vr).st_mtime_ns; app.cotejar_solo(); S.ciclo(ya=True); ok("y una sola vez", os.stat(vr).st_mtime_ns == n_ and len(von()) == 3); ok("fecha rara no se pierde", "ayer" in B.q("SELECT otros FROM servicio WHERE guia='G9'")[0]["otros"])
+# ordenar, insertar columnas, facturas nuevas pegadas en el Excel
 def ordena(w):
-    k = w["reporte de facturacion"]; f = sorted(([c.value for c in r] for r in k.iter_rows(min_row=2)), key=lambda r: str(r[2]), reverse=True)
-    for a, r in enumerate(f, 2):
-        for c, v in enumerate(r, 1): k.cell(a, c).value = v
-a = foto2 = json.dumps([x["guia_f"] for x in B.reporte()]); excel_edita(ordena); S.ciclo(ya=True); ok("ordenar la hoja no mezcla datos", json.dumps([x["guia_f"] for x in B.reporte()]) == a)
-excel_edita(lambda w: (w["reporte de facturacion"].insert_cols(3), w["reporte de facturacion"].cell(1, 3, "MI COLUMNA"))); C(4, "bultos", "8/8"); S.ciclo(ya=True); ok("columna insertada no corre los datos", X(4)["guia"] == "LC55" and ve(4, "bul") == "8/8")
-# versión atrasada que pisa lo último
-viejo = open(vr, "rb").read(); C(4, "bultos", "9/9"); S.ciclo(ya=True); open(vr, "wb").write(viejo); time.sleep(.02); S.ciclo(ya=True); ok("versión atrasada no regresa los datos", X(4)["bultos"] == ve(4, "bul") == "9/9")
-# copia en conflicto de OneDrive
-copia = vr[:-5] + "-PC-VENTAS.xlsx"; excel_edita(pon(4, obs="DESDE LA COPIA"), copia); C(1, "bultos", "5/5"); S.ciclo(ya=True); t0 = time.time() - 60; S.e["conectado"] = t0 - 60; os.utime(copia, (t0, t0)); n = cuenta(); S.ciclo(ya=True)
-ok("copia en conflicto también entra", X(4)["observaciones"] == ve(4, "obs") == "DESDE LA COPIA" and X(1)["bultos"] == "5/5" and cuenta() == n, (X(4)["observaciones"], cuenta(), n)); ok("y una sola vez", not S.ciclo(ya=True)); os.remove(copia)
+    k = w[REPO]; f = sorted(([c.value for c in r] for r in k.iter_rows(min_row=2)), key=lambda r: str(r[2]), reverse=True)
+    for a_, r in enumerate(f, 2):
+        for c, v in enumerate(r, 1): k.cell(a_, c).value = v
+fo_ = lambda: json.dumps([(x["secuencial"], x["guia"], x["peso"], x["observaciones"], x["bultos"]) for x in B.reporte()]); a = fo_(); excel_edita(ordena); S.leer(); ok("ordenar la hoja no mezcla datos", fo_() == a and not S.error, S.error)
+excel_edita(lambda w: (w[REPO].insert_cols(3), w[REPO].cell(1, 3, "MI COLUMNA"))); S.leer(); ok("columna insertada no corre los datos", fo_() == a and not S.error, S.error); C(1007, "guia", "748000007"); S.ciclo(ya=True); w_ = openpyxl.load_workbook(vr)[REPO]; ok("y escribe en la columna correcta", w_.cell(next(r for r in range(2, 60) if str(w_.cell(r, 2).value).endswith("1007")), 12).value == 748000007); excel_edita(lambda w: w[REPO].delete_cols(3)); S.leer()
+def pega(w): w[FACT].append([1012, "FAC-000-001-101-000001012", None, "SOLO EN ONEVIEW"]); w[FACT].append([1013, "FAC-000-001-101-000001013", dt.datetime(hx.year, hx.month, hx.day), "NUEVA EN EXCEL"]); w[REPO].append([None, "FAC-000-001-101-000001012", "SOLO EN ONEVIEW", None, None, "FRÁGIL"]); w[REPO].append([None, "FAC-000-001-101-000001013", "NUEVA EN EXCEL"]); w[REPO].append([None, "FAC-000-001-101-000001013", "NUEVA EN EXCEL", None, None, None, None, None, None, None, "LC5500013"])
+excel_edita(pega); S.leer(); l13 = [x["guia"] for x in B.reporte() if x["secuencial"].endswith("1013")]; ok("facturas nuevas entran sin duplicar", sum(x["secuencial"].endswith("1012") for x in B.reporte()) == 1 and (X(1012)["observaciones"], X(1012)["peso"]) == ("FRÁGIL", 4) and l13 == [None, "LC5500013"], l13)
+S.ciclo(ya=True); ok("el peso que solo tenía el programa llega al Excel", ve(1012, "pes") == 4)
 # desastres
 def falla_excel(nombre, f, dice):
-    buen, antes = open(vr, "rb").read(), [x["guia_f"] for x in B.reporte()]; f(); S.ciclo(ya=True); ok(nombre, dice in S.error and [x["guia_f"] for x in B.reporte()] == antes, S.error); open(vr, "wb").write(buen); time.sleep(.02); S.ciclo(ya=True); ok(nombre + ", se recupera", not S.error, S.error)
-falla_excel("hoja borrada", lambda: excel_edita(lambda w: w.remove(w["SERIES YAMAHA"])), "falta la hoja"); falla_excel("columna borrada", lambda: excel_edita(lambda w: w["reporte de facturacion"].delete_cols(11)), "falta la columna"); falla_excel("archivo a medio bajar", lambda: open(vr, "wb").write(b"PK basura"), "No pude leer"); falla_excel("archivo movido", lambda: os.remove(vr), "No encuentro")
+    buen, antes = open(vr, "rb").read(), fo_(); f(); S.leer(); ok(nombre, dice in S.error and fo_() == antes, S.error); open(vr, "wb").write(buen); time.sleep(.02); S.leer(); ok(nombre + ", se recupera", not S.error, S.error)
+falla_excel("columna borrada", lambda: excel_edita(lambda w: w[REPO].delete_cols(11)), "falta la columna"); falla_excel("archivo a medio bajar", lambda: open(vr, "wb").write(b"PK basura"), "No se pudo abrir"); falla_excel("archivo movido", lambda: os.remove(vr), "No encuentro")
+ew, S._escribir = S._escribir, lambda *a: (_ for _ in ()).throw(PermissionError()); C(1008, "guia", "748000008"); S.ciclo(ya=True); ok("abierto en la PC: avisa", "abierto" in S.error); S._escribir = ew; S.ciclo(ya=True); ok("y después sí lo pone", ve(1008, "gui") == 748000008 and not S.error)
+os.environ["COMPUTERNAME"] = "PC-BODEGA"; copia = vr[:-5] + "-PC-BODEGA.xlsx"; shutil.copyfile(vr, copia); n_ = os.stat(vr).st_mtime_ns; C(1009, "guia", "748000009"); S.ciclo(ya=True); ok("si OneDrive no aceptó y sacó otra copia, no insiste y lo dice", "otra copia" in S.error and os.stat(vr).st_mtime_ns == n_, S.error); os.remove(copia); S.ciclo(ya=True); ok("al borrarla sigue solo", ve(1009, "gui") == 748000009 and not S.error)
 for k in range(120): B.crear("J", "servicio", {"fecha": "1/2/2026", "descripcion": f"M{k}"})
-S.ciclo(ya=True); n = cuenta(); excel_edita(lambda w: w["SERVICIO TECNICO"].delete_rows(2, 110)); S.ciclo(ya=True); ok("si falta mucho, se detiene", bool(S.e.get("alto")) and cuenta() == n and not S.ciclo()); ped("/api/linea/resolver", {"usar_excel": False}); ok("queda lo del programa", not S.e.get("alto") and openpyxl.load_workbook(vr)["SERVICIO TECNICO"].max_row >= 121)
-def vacia(w):
-    for r in range(2, 120): w["SERVICIO TECNICO"].cell(r, 7).value = None
-excel_edita(vacia); S.ciclo(ya=True); ok("borrado masivo se detiene", "datos borrados" in S.e.get("alto", "")); ped("/api/linea/resolver", {"usar_excel": True}); ok("se acepta a propósito", not S.e.get("alto") and B.q("SELECT COUNT(*) n FROM servicio WHERE descripcion IS NULL")[0]["n"] >= 110, (S.e.get("alto"), S.error))
-# apagón a media escritura, y pérdida de la foto
-S.e["escribiendo"] = True; S._guardar(); open(vr, "wb").write(b"a medias"); S2 = sinc.Sincronizador(B, app.datos, app.docs); ok("apagón a media escritura", S2.ciclo(ya=True) and ve(4, "gui") == "LC55"); app.sinc = S = S2
-os.remove(S.archivo); S = app.sinc = sinc.Sincronizador(B, app.datos, app.docs); a = [x["guia_f"] for x in B.reporte()]; S.ciclo(ya=True); ok("sin foto no se daña nada", [x["guia_f"] for x in B.reporte()] == a and not S.error and S.e.get("foto"), S.error)
-# Excel conectado con una versión anterior, sin la columna nueva
-def sin_col(w):
-    k = w["CLIENTES UNIFICADOS"]; n = [c.value for c in k[1]].index("DIRECCION FACTURA") + 1; k.delete_cols(n)
-S.ciclo(ya=True); excel_edita(sin_col); p = S.e["cols"]["clientes"].index("direccion_factura"); S.e["cols"] = {t: [c for c in l if c != "direccion_factura"] for t, l in S.e["cols"].items()}
-for k in ("foto", "prev"):
-    for v in (S.e.get(k) or {}).get("clientes", {}).values(): v.pop(p)
-cq = B.q("SELECT id FROM clientes LIMIT 1")[0]["id"]; B.cambiar("J", "clientes", cq, "direccion_factura", "FISCAL 1"); S.ciclo(ya=True); wv = openpyxl.load_workbook(vr)["CLIENTES UNIFICADOS"]; ok("una versión nueva agrega su columna sola", not S.error and "DIRECCION FACTURA" in [c.value for c in wv[1]] and B.q("SELECT direccion_factura d FROM clientes WHERE id=?", cq)[0]["d"] == "FISCAL 1", S.error)
-# azar: 25 rondas con los dos lados cambiando; al final deben quedar iguales
-import random; random.seed(7); esperado = {}
-for k in range(25):
-    ns = [1, 2, 3, 4, 6, 8]; ns = [x for x in ns if any(y["secuencial"].endswith(str(x)) for y in B.reporte())]; p1, e1 = random.sample(ns, 2); c1, c2 = random.choice(["gui", "obs", "bul"]), random.choice(["gui", "obs", "bul"]); v1, v2 = f"P{k}", f"E{k}"
-    NOM = {"gui": "guia", "obs": "observaciones", "bul": "bultos"}; C(p1, NOM[c1], v1); excel_edita(pon(e1, **{c2: v2})); S.ciclo(ya=True); esperado[p1, c1], esperado[e1, c2] = v1, v2
-ok("25 rondas al azar quedan iguales", all(X(q)[NOM[c]] == v == ve(q, c) for (q, c), v in esperado.items()), [(q, c, v, X(q)[NOM[c]], ve(q, c)) for (q, c), v in esperado.items() if not X(q)[NOM[c]] == v == ve(q, c)])
-ped("/api/linea/desconectar", {}); C(4, "bultos", "ZZ"); ok("desconectado no escribe", not S.ciclo(ya=True) and ve(4, "bul") != "ZZ" and os.path.exists(vr))
+excel_edita(lambda w: [w["SERVICIO TECNICO"].append(["1/2/2026", "T", f"S{k}", None, None, None, f"M{k}"]) for k in range(130)]); S.leer(); n = fo_(); excel_edita(lambda w: w["SERVICIO TECNICO"].delete_rows(2, 110)); S.leer(); ok("si falta mucho, se detiene", bool(S.e.get("alto")) and fo_() == n and not S.ciclo(ya=True)); ped("/api/linea/resolver", {"usar_excel": False}); ok("queda lo del programa y sigue", not S.e.get("alto") and S.leer() == "" and len(B.q("SELECT 1 FROM servicio WHERE guia LIKE 'S%'")) >= 130, S.error)
+def vacia_(w):
+    for r in range(2, w["SERVICIO TECNICO"].max_row + 1): w["SERVICIO TECNICO"].cell(r, 7).value = w["SERVICIO TECNICO"].cell(r, 2).value = w["SERVICIO TECNICO"].cell(r, 1).value = w["SERVICIO TECNICO"].cell(r, 5).value = w["SERVICIO TECNICO"].cell(r, 6).value = None
+excel_edita(lambda w: [w["SERVICIO TECNICO"].cell(r, c_, "R") for c_ in (5, 6) for r in range(2, w["SERVICIO TECNICO"].max_row + 1)]); S.leer(); excel_edita(vacia_); S.leer(); ok("borrado masivo se detiene", "datos borrados" in S.e.get("alto", ""), S.e.get("alto")); ped("/api/linea/resolver", {"usar_excel": True}); ok("se acepta a propósito", not S.e.get("alto") and not S.error, S.error)
+C(1010, "guia", "748000010"); S.ciclo(ya=True); buen = open(vr, "rb").read(); open(os.path.join(app.docs, "Excel original", "~por escribir.xlsx"), "wb").write(buen); S.e["escribiendo"] = True; S._guardar(); open(vr, "wb").write(b"a medias"); app.sinc = S = sinc.Sincronizador(B, app.datos, app.docs); S.leer(); ok("apagón a media escritura: se completa", open(vr, "rb").read() == buen and not S.error, S.error)
+# fórmula compartida: si se escribe en la primera, las de abajo siguen
+co = os.path.join(d, "comp.xlsx"); w_ = openpyxl.Workbook(); w_.active.append(["=1", 2]); w_.save(co)
+def meter(x_):
+    z = zipfile.ZipFile(co); t = {n: z.read(n) for n in z.namelist()}; z.close(); k = "xl/worksheets/sheet1.xml"; t[k] = t[k].decode().replace("<sheetData>", "<sheetData>", 1).encode(); i_ = t[k].index(b"<sheetData>"); f_ = t[k].index(b"</sheetData>"); t[k] = t[k][:i_ + 11] + x_.encode() + t[k][f_:]
+    with zipfile.ZipFile(co, "w") as z: [z.writestr(n, v) for n, v in t.items()]
+meter('<row r="1"><c r="A1"><f t="shared" ref="A1:A3" si="0">B1&amp;"x"</f><v>1</v></c><c r="B1"><v>2</v></c></row><row r="2"><c r="A2"><f t="shared" si="0"/><v>1</v></c></row><row r="3"><c r="A3"><f t="shared" si="0"/><v>1</v></c></row><row r="4"/><row r="9"><c r="C9"><f t="array" ref="C9:C10">B1</f></c></row>')
+dat, he = libro.poner(co, {"Sheet": {(1, 1): "MANO", (4, 2): 7, (6, 1): "a<b", (9, 3): "NO", (2, 2): 1.5}}); open(co, "wb").write(dat); w_ = openpyxl.load_workbook(co).active
+ok("fórmula compartida sigue viva", (w_["A1"].value, w_["A2"].value, w_["A3"].value) == ("MANO", '=B2&"x"', '=B3&"x"'), (w_["A2"].value, w_["A3"].value)); ok("filas y casillas que no existían", (w_["B4"].value, w_["A6"].value, w_["B2"].value) == (7, "a<b", 1.5)); ok("fórmula de varias casillas no se rompe", ("Sheet", 9, 3) not in he and w_["C9"].value.text.endswith("B1"))
+# lo conectado con la versión anterior (reemplazaba el Excel entero) se suelta
+S.e["modo"] = 1; S._guardar(); app.sinc = S = sinc.Sincronizador(B, app.datos, app.docs); ok("la conexión de la versión anterior se suelta", not S.ruta and os.path.exists(vr)); C(1011, "bultos", "ZZ"); ok("desconectado no escribe", not S.ciclo(ya=True) and ve(1011, "bul") is None)
+pypdf.PdfReader = PR; B.poner_ajuste("carpeta_guias", gant); app.guias._dest = {}; app.guias._lista = []; app.guias._vista = None; app.guias.resultado = None; os.environ.pop("COMPUTERNAME", None)
 sn = ped("/api/lista?tabla=servicio")[1]["total"]
 # diez personas escribiendo al mismo tiempo
 er = []
@@ -469,7 +491,7 @@ ok("dos guías: se imprime una sola vez", sorted((x["imprimir"], x["guia"]) for 
 ped("/api/imprimir/marcar", {"facturas": [PN(1), PN(2)], "estado": "impresa"}); ok("lo impreso sale; la guía sigue", "02" not in qf() and qf()["01"] == (False, True, False), qf())
 # el Excel en línea trae una guía que el programa no tenía: se lee sin esperar el minuto y sin escribir en él
 sv_ = (app.sinc.e, app.base.ajuste("excel_linea"), app.base.ajuste("carpeta_guias")); od = os.path.join(d, "od"); os.makedirs(od, exist_ok=True); xl = os.path.join(od, "linea.xlsx")
-app.base.poner_ajuste("excel_linea", xl); excel.exportar(app.base, xl); app.sinc.e = {"conectado": time.time(), "copias": {}}; app.sinc._escribir(xl, app.sinc._sello(xl)); ok("al día no toca nada", app.sinc.leer() == "")
+app.base.poner_ajuste("excel_linea", xl); excel.exportar(app.base, xl); app.sinc.e = {"modo": 2, "conectado": time.time(), "puestas": {}}; ok("al día no toca nada", app.sinc.leer() == "")
 def enExcel(n, col, v):
     w = ox_.load_workbook(xl); h = next(x for x in w if reglas.clave(x.title) == reglas.clave(excel.REP)); cab = [reglas.clave(c.value) for c in h[1]]
     for r in h.iter_rows(min_row=2):
@@ -477,8 +499,8 @@ def enExcel(n, col, v):
     w.save(xl)
 enExcel(1, "GUIA", "748122001"); an = open(xl, "rb").read(); app.cotejar_solo(); ok("la guía del Excel entra antes de decir qué falta", "01" not in qf() and app.base.linea(Lp[1])["guia"] == "748122001", app.revision); ok("y no escribió en el Excel de los compañeros", open(xl, "rb").read() == an)
 hn = len(app.base.q("SELECT 1 FROM historial")); app.cotejar_solo(); app.sinc._desde = app.sinc.escrito = 0; app.sinc._firma = app.sinc._sello(xl); app.sinc.ciclo(); ok("el ciclo de siempre sigue sin repetir", len(app.base.q("SELECT 1 FROM historial")) == hn and not app.sinc.error, app.sinc.error)
-# los dos cambian lo mismo: queda lo del programa
-app.base.cambiar("J", "despachos", Lp[5], "guia", "748122005"); enExcel(5, "GUIA", "748199999"); app.cotejar_solo(); ok("si los dos cambian, manda el programa", app.base.linea(Lp[5])["guia"] == "748122005")
+# los dos cambian lo mismo: queda lo del Excel
+app.base.cambiar("J", "despachos", Lp[5], "guia", "748122005"); enExcel(5, "GUIA", "748199999"); app.cotejar_solo(); ok("si los dos cambian, manda el Excel", app.base.linea(Lp[5])["guia"] == "748199999")
 # PDF: el seguro se pone solo; el dudoso se muestra en su factura
 gp = os.path.join(d, "gp"); os.makedirs(gp, exist_ok=True); gc0, gc = gc, gp; app.base.poner_ajuste("carpeta_guias", gp); pdf(PN(7) + " PEN.pdf", "748122007 OTRA PERSONA DISTINTA"); app.cotejar_solo(); x = [v for (n, i), v in Pe().items() if n == "07"][0]
 ok("PDF dudoso: lo muestra y pregunta", x["guia"] and x["pdf"] and x["pdf"]["guia"] == "748122007" and app.base.linea(Lp[7])["guia"] == "0", x); ped("/api/guias/poner", {"guias": [x["pdf"]]}); ok("al aceptar sale de la guía", "07" not in qf(), qf())

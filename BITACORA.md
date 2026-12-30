@@ -115,6 +115,17 @@
 - Pruebas: NAVEGADOR_JAT_VIGIA cambia los 300 segundos. En la prueba de Windows se usa 3600 y se dispara con "vigia:ahora".
 - Falta probar con el OneView real: si la lista sale vacía al abrir su dirección, habrá que tocar su botón Buscar.
 
+## 30 dic 2026: v1.19.0, el Excel manda y conserva sus fórmulas
+- Qué pasaba: el programa se conectó a una copia de octubre que estaba en el OneDrive de la PC. Por eso le faltaban 711 facturas y pedía guías de facturas que en el Excel real ya decían SOLO FAC. Además, conectar reemplazaba el Excel entero por valores.
+- `sinc.py` se escribió de nuevo. Cambia lo decidido en v1.0.0: ahora manda el Excel, y hacia el Excel solo salen casillas vacías o en 0 (Reporte de los últimos 60 días y Ventas online) y las ventas online que falten.
+- `libro.py` cambia solo el texto de esas casillas dentro del .xlsx. Quita `calcChain.xml` y pide recálculo al abrir; Excel lo rehace. Si la casilla es la primera de una fórmula compartida, la siguiente pasa a ser la dueña.
+- Casilla llenada y luego borrada por alguien: no se vuelve a llenar (`puestas`). Máximo 3 intentos por casilla.
+- Lee el Excel por el título de las columnas, no por su lugar.
+- Lo conectado con versiones anteriores se suelta solo al actualizar: hay que conectar otra vez el Excel correcto.
+- Guía nueva de Servientrega: empieza con "CL CIUDAD"; la ciudad verdadera es la última línea; el nombre de la persona va después del peso.
+- Respaldo: copia del Excel al conectar y una por día antes de escribir, en Documentos › Reporte JAT › Excel original.
+- Probado con una copia del Excel real de octubre (6800 filas): cambiaron solo las casillas pedidas. Falta el Excel en línea actual.
+
 ## 29 dic 2026: v1.18.0, inicio con 3 botones
 - `E.pend.modo`: vacío es el inicio; "papel" y "guia" son las dos tareas. Usan la misma lista de `/api/pendientes`.
 - Estado nuevo en `impresas`: "falta". Se pone al preparar o crear una guía de una factura sin imprimir (`impresion.sigue`). Sin eso, al tener guía se daba por salida y desaparecía de Imprimir.

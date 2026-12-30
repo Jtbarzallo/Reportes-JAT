@@ -39,6 +39,21 @@ Jorge pasó una lista grande y eligió hacerla por partes. Decidió: WhatsApp al
 - [ ] Parte 5: pruebas duras de la lista (sesión rota, Excel bloqueado, 3000+ PDF en menos de 3 s, letras raras, red caída, archivos solo en la nube) y modo de bajo consumo en segundo plano
 - Ya estaba: tabla de 100 en 100, PDF leídos una sola vez (caché por fecha y tamaño), aviso de guía repetida, colores por transporte.
 
+## v1.19.0 (30 dic 2026): el Excel manda y conserva sus fórmulas
+Pedido de Jorge: "Debe actualizarse con Excel y si no encuentra llenada una celda, primero debe buscar la guía, luego llenar los datos faltantes"; "además tienes que llenar los datos en la hoja de ventas online".
+- [x] Lo del Excel entra al programa; si los dos cambian lo mismo, manda el Excel
+- [x] Casilla vacía o en 0: busca la guía PDF y pone dirección, ciudad, peso y bultos, en el programa y en el Excel
+- [x] Ventas online: llena lo vacío y agrega las ventas que falten en la hoja
+- [x] Escribe solo esas casillas: fórmulas, colores, hojas y enlace quedan igual
+- [x] No deja conectar un Excel viejo ni una copia hecha por el programa; la lista muestra la fecha del último cambio
+- [x] Lee la guía nueva de Servientrega (diciembre de 2026)
+- [ ] Probar con el Excel en línea real abierto en el navegador: OneDrive puede no aceptar lo escrito y sacar otra copia (se avisa y no se insiste)
+- [ ] Propuesta: marcar con color en el Excel las casillas que llenó el programa
+- [ ] Propuesta: escribir directo en el Excel en línea con una cuenta de Microsoft conectada, para no depender de que nadie lo tenga abierto
+- [ ] Propuesta: pegar también en “tabla facturas” las facturas nuevas de OneView
+
+Lluvia de ideas: seguir reemplazando el Excel entero (descartado: borraba las fórmulas y las hojas de apoyo); usar openpyxl para guardar (descartado: pierde partes del archivo); pisar la dirección calculada del Excel con la de la guía (descartado: solo se llena lo vacío); escribir la dirección de la ficha del cliente cuando no hay guía (descartado: puede no ser a donde va).
+
 ## v1.18.0 (29 dic 2026): inicio con 3 botones
 Pedido de Jorge: "Sigo pensando que es un poco complicada la interfaz, debe ser más sencilla, más fácil de entender". Vio el dibujo de la idea y dijo "Hazlo".
 - [x] Inicio "¿Qué vas a hacer?": Imprimir facturas y Hacer guías con su número, y Ver ventas online

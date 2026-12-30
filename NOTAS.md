@@ -1,8 +1,8 @@
-La hoja Ventas online se llena sola.
+Interfaz nueva, mucho más sencilla.
 
-- Con la guía ya hecha en OneDrive: dirección, ciudad, teléfono, cédula, transporte, peso y bultos.
-- Si todavía no hay guía, con el mensaje de WhatsApp de esa factura.
-- Solo llena lo vacío. Lo que escribes a mano se respeta, y si corriges algo no lo vuelve a cambiar.
-- En Historial queda de dónde salió cada dato, y se puede deshacer.
+- Al abrir hay 3 botones: Imprimir facturas, Hacer guías y Ver ventas online. Los dos primeros dicen cuántas faltan.
+- Cada tarea va aparte, una factura a la vez y con pocos botones.
+- Puedes hacer la guía antes de imprimir: la factura sigue en Imprimir facturas hasta que la imprimas.
+- Lo demás no se borró: está en Otras cosas.
 
 Descarga ReporteJAT.exe: el navegador ya viene adentro.

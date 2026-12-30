@@ -115,6 +115,12 @@
 - Pruebas: NAVEGADOR_JAT_VIGIA cambia los 300 segundos. En la prueba de Windows se usa 3600 y se dispara con "vigia:ahora".
 - Falta probar con el OneView real: si la lista sale vacía al abrir su dirección, habrá que tocar su botón Buscar.
 
+## 29 dic 2026: v1.18.0, inicio con 3 botones
+- `E.pend.modo`: vacío es el inicio; "papel" y "guia" son las dos tareas. Usan la misma lista de `/api/pendientes`.
+- Estado nuevo en `impresas`: "falta". Se pone al preparar o crear una guía de una factura sin imprimir (`impresion.sigue`). Sin eso, al tener guía se daba por salida y desaparecía de Imprimir.
+- Las guías que llegan de OneDrive o del Excel siguen contando como ya salidas.
+- Respaldo: el estado va en la misma base, con sus copias.
+
 ## 29 dic 2026: v1.17.0, Ventas online se llena sola
 - `lugar.completar()` corre después de cada cotejo (2 minutos) y solo si cambió la base o la carpeta. Mira las ventas del último año; abre hasta 60 PDF por vuelta para no recargar OneDrive.
 - En el historial firma como "Guía PDF (solo)" y "WhatsApp (solo)". Con eso sabe qué puso él y no insiste si alguien lo corrige.

@@ -678,6 +678,8 @@ class Pedido(BaseHTTPRequestHandler):
             return self._enviar(200, x | {"fila": app.publica(b.linea(int(d["id"])))})
         if ruta == "guia/preparar":
             x = crear_guia.preparar(b, quien, d)
+            if x["documento"].startswith("FAC"):
+                impresion.sigue(b, x["documento"], quien)
             app.por_crear[quien] = [y for y in app.por_crear.get(quien, []) if y["documento"] != x["documento"]][-30:] + [x]
             return self._enviar(200, {"id": x["id"], "pdf": crear_guia.nombre_pdf(x["documento"], x["cliente"])})
         if ruta == "guia/creada":

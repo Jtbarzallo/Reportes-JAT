@@ -48,7 +48,7 @@ const hacer = f => async (...a) => { try { return await f(...a); } catch (e) { f
 const ocupado = (f) => hacer(async ev => { const b = ev.currentTarget; b.disabled = true; try { await f(ev); } finally { b.disabled = false; } });
 
 // ------------------------------------------------------------------ marco
-const VISTAS = () => ({pendientes: "Pendientes", facturas: "Tabla facturas", reporte: "Reporte de facturación", ...(E.yo.solo_ver ? {} : {llenar: "Llenar datos"}), imprimir: "Por imprimir", guias: "Guías PDF", ...(E.yo.solo_ver ? {} : {whatsapp: "WhatsApp"}), ...Object.fromEntries(Object.entries(E.info.secciones).map(([k, s]) => [k, s.titulo])), historial: "Historial",
+const VISTAS = () => ({pendientes: "Inicio", facturas: "Tabla facturas", reporte: "Reporte de facturación", ...(E.yo.solo_ver ? {} : {llenar: "Llenar datos"}), imprimir: "Por imprimir", guias: "Guías PDF", ...(E.yo.solo_ver ? {} : {whatsapp: "WhatsApp"}), ...Object.fromEntries(Object.entries(E.info.secciones).map(([k, s]) => [k, s.titulo])), historial: "Historial",
   ...(E.yo.jefe ? {ajustes: "Ajustes"} : {}), oneview: "Traer de OneView"});
 
 function olas() {
@@ -82,10 +82,10 @@ function marco() {
     h("div.grupos", {}, GRUPOS().map(grupo)),
     h("div.acciones", {}, !E.yo.solo_ver && h("button.b.oro", {onclick: () => ir("oneview")}, "Traer facturas de OneView"), h("button.b", {onclick: ocupado(sacarExcel)}, "Sacar Excel"),
       E.yo.jefe && h("button.b", {id: "act", onclick: hacer(fichaActualizar)}, "Actualizaciones")));
-  const simple = E.vista === "pendientes" && !E.mas;       // la pantalla de todos los días va sola; el resto aparece con Más opciones
-  llenar($("#app"), h("div.todo" + (simple ? ".simple" : ""), {}, !simple && lado, h("div.der", {}, h("header", {}, simple ? h("div.marca", {}, olas(), h("b", {}, h("i", {}, "Jan"), "Oceans"), h("span", {}, "Reporte JAT")) : E.vista !== "pendientes" && h("button.b.oro", {onclick: () => { E.mas = 0; ir("pendientes"); }}, "◀ Pendientes"),
+  const simple = (E.vista === "pendientes" || E.vista === "online") && !E.mas;       // lo de todos los días va sin menú; el resto está en Otras cosas
+  llenar($("#app"), h("div.todo" + (simple ? ".simple" : ""), {}, !simple && lado, h("div.der", {}, h("header", {}, simple ? h("div.marca", {}, olas(), h("b", {}, h("i", {}, "Jan"), "Oceans"), h("span", {}, "Reporte JAT")) : null, E.vista !== "pendientes" && h("button.b.oro", {onclick: () => { E.mas = 0; if (E.pend) E.pend.modo = null; ir("pendientes"); }}, "◀ Inicio"),
     simple ? h("div", {style: "flex:1"}) : h("div.estado", {id: "estado", role: "status"}), simple && E.yo.jefe && h("button.b.chico", {id: "act", onclick: hacer(fichaActualizar)}, "Actualizaciones"),
-    E.vista === "pendientes" && h("button.b", {"aria-expanded": String(!!E.mas), onclick: () => { E.mas = !E.mas; hacer(mostrar)(); }}, E.mas ? "Ocultar opciones" : "☰ Más opciones"),
+    E.vista === "pendientes" && h("button.b.chico", {"aria-expanded": String(!!E.mas), onclick: () => { E.mas = !E.mas; hacer(mostrar)(); }}, E.mas ? "Cerrar" : "Otras cosas"),
     h("div.yo", {}, h("b", {}, E.yo.nombre), E.yo.solo_ver ? " (solo ver)" : null, !E.yo.jefe && h("button.b.chico", {onclick: hacer(async () => { await pedir("salir", {}); location.reload(); })}, "Salir"))), h("main"), pie())));
   pintarAct(); pintarRevisar(); pintarEstado();
 }
@@ -432,7 +432,7 @@ async function pintarLlenar(id) {
   calcular();
 }
 // --------------------------------------------------- Pendientes: la pantalla de todos los días
-// Una lista con lo que falta y una factura a la vez. Todo lo demás está en Más opciones.
+// Una lista con lo que falta y una factura a la vez. Todo lo demás está en Otras cosas.
 function problemas() {
   const e = E.estado || {}, v = e.vigia || {}, l = [...(e.revision?.problemas || [])], one = (texto, boton, hace) => l.push({texto, boton, hace}), nav = EN_NAVEGADOR && window.chrome?.webview;
   const abrirOne = () => nav ? nav.postMessage("pestana:OneView") : window.open(ONEVIEW_WEB, "_blank");
@@ -448,43 +448,42 @@ function pintarRevision() {
   const c = $("#revision"), r = E.estado?.revision; if (!c || !r) return;
   if (r.cuando && E.pend?.espera) return void hacer(pintarPendientes)();      // terminó la primera revisión: ya se puede decir qué falta
   const trabaja = r.estado === "trabajando" || !r.cuando, mal = trabaja && !r.cuando ? [] : problemas(), a = r.avance || {};
-  const boton = !trabaja && !E.yo.solo_ver && h("button.b.chico", {onclick: ocupado(revisarYa)}, "Revisar ahora");
-  const clave = JSON.stringify([trabaja, trabaja && a.hechas, r.cuando, mal.map(m => m.texto)]); if (c.dataset.k === clave) return; c.dataset.k = clave;
-  c.className = "revision" + (trabaja ? "" : mal.length ? " mal" : " bien");
-  llenar(c, h("div.fila", {style: "margin:0"}, h("b", {}, trabaja ? "Revisando OneDrive…" + (a.total ? ` guía ${a.hechas || 0} de ${a.total}` : "") : mal.length ? `Ojo: la lista puede estar incompleta. Revisado a las ${hora(r.cuando)}` : `✓ Revisado con OneView y OneDrive a las ${hora(r.cuando)}`), boton),
-    ((una, l) => [l.slice(0, 1).map(una), l.length > 1 && h("details", {}, h("summary", {}, `Ver ${l.length - 1} más`), l.slice(1).map(una))])(m => h("div.fila", {style: "margin:8px 0 0"}, h("span", {}, "• " + m.texto), m.boton && (!m.jefe || E.yo.jefe) && h("button.b.chico", {onclick: m.hace}, m.boton)), mal));
+  const clave = JSON.stringify([trabaja, trabaja && a.hechas, r.cuando, mal.map(m => m.texto)]); if (c.dataset.k === clave) return; const abierto = !!$("#revision details")?.open; c.dataset.k = clave;
+  c.className = "revision" + (trabaja ? "" : mal.length ? " mal" : " bien"); const ya = !trabaja && !E.yo.solo_ver && h("button.b.chico", {onclick: ocupado(revisarYa)}, "Revisar ahora");
+  llenar(c, trabaja ? h("b", {}, "Revisando OneDrive…" + (a.total ? ` guía ${a.hechas || 0} de ${a.total}` : "")) : h("details", {open: abierto}, h("summary", {}, h("i.punto"), mal.length ? "Falta arreglar algo. Toca aquí" : "Todo al día"),
+    mal.map(m => h("div.fila", {style: "margin:10px 0 0"}, h("span", {}, m.texto), m.boton && (!m.jefe || E.yo.jefe) && h("button.b.chico", {onclick: m.hace}, m.boton))), h("div.fila", {style: "margin:10px 0 0"}, h("span", {}, `Revisado con OneView y OneDrive a las ${hora(r.cuando)}`), ya)));
 }
+// Inicio: tres botones con su número. Cada tarea se hace sola, una factura a la vez.
 async function pintarPendientes(id) {
   const P = E.pend ||= {borrador: {}}, d = await pedir("pendientes"); if (E.vista !== "pendientes") return;
-  E.version = d.version; E.estado = d.estado; const m = $("main"), rev = h("div", {id: "revision", role: "status"}), puede = !E.yo.solo_ver;
-  P.espera = !d.estado.revision.cuando && !P.sinEsperar;
+  E.version = d.version; E.estado = d.estado; const m = $("main"), puede = !E.yo.solo_ver, r = d.estado.revision, inicio = () => { P.modo = null; hacer(pintarPendientes)(); };
+  P.espera = !r.cuando && !P.sinEsperar;
   if (P.espera) {
-    llenar(m, rev, h("div.una", {}, h("h2", {}, "Un momento: estoy comparando con OneDrive"), h("p", {style: "font-size:1.15rem"}, "Leo el Excel en línea y las guías ya hechas antes de decirte qué falta. La primera vez del día puede tardar."), h("button.b", {onclick: () => { P.sinEsperar = 1; hacer(pintarPendientes)(); }}, "Seguir sin esperar")));
+    llenar(m, h("div.una", {}, h("h2.pen-h", {}, "Un momento…"), h("p", {style: "font-size:1.3rem"}, "Estoy revisando OneDrive para decirte qué falta."), h("div", {id: "revision", role: "status"}), h("div.pen-pie", {}, h("button.b", {onclick: () => { P.sinEsperar = 1; hacer(pintarPendientes)(); }}, "Seguir sin esperar"))));
     return pintarRevision();
   }
-  const nuevas = d.filas.filter(f => !f.antigua), viejas = d.filas.filter(f => f.antigua), todas = [...nuevas, ...viejas];
+  const de = {papel: d.filas.filter(f => f.imprimir), guia: d.filas.filter(f => f.guia)}, recientes = l => l.filter(f => !f.antigua);
+  if (!P.modo) {
+    const boton = (t, n, fn) => h("button.b.pen-ini", {type: "button", onclick: fn}, h("span", {}, t), n != null && h("span.pen-cant" + (n ? "" : ".cero"), {}, n || "✓")), abre = k => () => { P.modo = k; P.id = P.k = 0; P.viejas = false; hacer(pintarPendientes)(); };
+    llenar(m, h("div.una", {}, h("h2.pen-h", {}, "¿Qué vas a hacer?"), boton("Imprimir facturas", recientes(de.papel).length, abre("papel")), boton("Hacer guías", recientes(de.guia).length, abre("guia")), boton("Ver ventas online", null, () => ir("online"))), h("div", {id: "revision", role: "status"}));
+    return pintarRevision();
+  }
+  const papel = P.modo === "papel", todas = [...recientes(de[P.modo]), ...de[P.modo].filter(f => f.antigua)], nuevas = recientes(todas), viejas = todas.filter(f => f.antigua);
   if (typeof id === "number") { P.id = id; P.viejas = viejas.some(f => f.id === id); }
   const fs = P.viejas && viejas.length ? viejas : nuevas; if (fs === nuevas) P.viejas = false;
   // al terminar una sale de la lista y en su lugar queda la siguiente
   let k = fs.findIndex(f => f.id === P.id); if (k < 0) k = Math.min(P.k || 0, Math.max(0, fs.length - 1)); P.k = k; P.id = fs[k]?.id;
-  const f = fs[k], verViejas = viejas.length > 0 && h("button.b", {onclick: hacer(() => pintarPendientes(viejas[0].id))}, `Ver ${viejas.length} de hace más de una semana`);
-  if (!f) { llenar(m, rev, h("div.una.fin", {}, h("div.pen-listo", {}, "✓"), h("h2", {}, "¡Listo! No te falta ninguna factura"), h("p", {style: "font-size:1.15rem"}, "Cuando llegue una nueva de OneView aparece aquí sola."), verViejas)); return pintarRevision(); }
-  const mueve = n => hacer(() => pintarPendientes(fs[(k + n + fs.length) % fs.length].id));
-  const que = x => x.abierta ? "¿Salió el papel?" : x.pdf ? "Guía por confirmar" : x.imprimir ? "Imprimir" : "Hacer guía";
-  const verTodas = () => abrir(cabeza("Escoge una factura", `${todas.length} pendientes`), todas.map(x => h("button.pen", {"data-sec": x.secuencial, onclick: () => { cerrarFicha(); hacer(pintarPendientes)(x.id); }}, h("span.pen-n", {}, cortoSec(x.secuencial)), h("span.pen-c", {}, h("b", {}, x.cliente || "SIN NOMBRE"), h("small", {}, (x.online ? "VENTA ONLINE · " : "") + fecha(x.fecha))), h("span.pen-q", {}, que(x)))));
-  const cuerpo = h("div", {id: "paso"}), tarjeta = h("section.una", {"aria-label": "Factura", "data-sec": f.secuencial}, h("div.pen-cuenta", {}, (P.viejas ? "Antigua " : "Factura ") + `${k + 1} de ${fs.length}`, f.online && h("span.pen-online", {}, "VENTA ONLINE")), h("div.pen-num", {}, cortoSec(f.secuencial)), h("div.pen-cli", {}, f.cliente || "SIN NOMBRE"), f.nota && h("div.aviso-caja", {style: "margin-bottom:12px"}, f.nota),
-    f.notas > 0 && puede && !f.online && h("button.b.chico", {style: "margin-bottom:12px", onclick: () => { (E.llenar ||= {}).id = f.id; ir("llenar"); }}, f.notas === 1 ? "Ver la nota de WhatsApp" : `Ver ${f.notas} notas de WhatsApp`), cuerpo);
-  const g = puede && f.guia && !f.imprimir && !f.pdf ? await pedir("guia/rapida?" + new URLSearchParams({id: f.id})) : null; if (E.vista !== "pendientes" || P.id !== f.id) return;
-  llenar(cuerpo, !puede ? h("b", {style: "font-size:1.3rem"}, que(f)) : f.abierta ? pasoPapel(f) : f.pdf ? pasoPdf(f) : f.imprimir ? pasoPapel(f) : pasoGuia(f, g));
-  llenar(m, rev, tarjeta, h("div.pen-pie", {}, fs.length > 1 && h("button.b", {onclick: mueve(-1)}, "◀ Anterior"), todas.length > 1 && h("button.b", {onclick: verTodas}, `Ver todas (${todas.length})`), fs.length > 1 && h("button.b", {onclick: mueve(1)}, "Siguiente ▶"), P.viejas && h("button.b", {onclick: () => { P.viejas = false; P.k = 0; P.id = 0; hacer(pintarPendientes)(); }}, "Volver a las de esta semana")));
-  pintarRevision();
+  const f = fs[k];
+  if (!f) return llenar(m, h("div.una.fin", {}, h("div.pen-listo", {}, "✓"), h("h2.pen-h", {}, papel ? "¡Listo! Todo está impreso" : "¡Listo! No falta ninguna guía"), h("button.b.gran.lleno", {type: "button", onclick: inicio}, "Volver al inicio"), viejas.length > 0 && h("div.pen-pie", {}, h("button.b", {onclick: hacer(() => pintarPendientes(viejas[0].id))}, `Ver ${viejas.length} de hace más de una semana`))));
+  const escoger = () => abrir(cabeza("Escoge una factura", `${todas.length} pendientes`), todas.map(x => h("button.pen", {"data-sec": x.secuencial, onclick: () => { cerrarFicha(); hacer(pintarPendientes)(x.id); }}, h("span.pen-n", {}, cortoSec(x.secuencial)), h("span.pen-c", {}, h("b", {}, x.cliente || "SIN NOMBRE"), h("small", {}, (x.online ? "VENTA ONLINE · " : "") + fecha(x.fecha))))));
+  const g = puede && !papel && !f.pdf ? await pedir("guia/rapida?" + new URLSearchParams({id: f.id})) : null; if (E.vista !== "pendientes" || P.id !== f.id || !P.modo) return;
+  const cuerpo = h("div", {id: "paso"});
+  llenar(m, h("section.una", {"aria-label": "Factura", "data-sec": f.secuencial}, h("div.pen-cuenta", {}, papel ? "Imprimir facturas" : "Hacer guías", ` · ${k + 1} de ${fs.length}`, f.online && h("span.pen-online", {}, "VENTA ONLINE")), h("div.pen-num", {}, cortoSec(f.secuencial)), h("div.pen-cli", {}, f.cliente || "SIN NOMBRE"), f.nota && h("div.aviso-caja", {style: "margin-bottom:12px"}, f.nota), cuerpo),
+    h("div.pen-pie", {}, h("button.b", {onclick: inicio}, "◀ Volver al inicio"), todas.length > 1 && h("button.b", {onclick: escoger}, "Escoger otra")));
+  llenar(cuerpo, !puede ? null : papel ? pasoPapel(f) : f.pdf ? pasoPdf(f) : pasoGuia(f, g));
 }
 const grande = (cl, t, fn) => h("button.b.gran" + cl, {type: "button", onclick: ocupado(fn)}, t);
-function pasoPapel(f) {
-  const marcar = (e, t) => () => marcarImpresion([f.secuencial], e, t + ": " + cortoSec(f.secuencial));
-  if (f.abierta) return [h("h3.pen-p", {}, "¿Salió bien el papel?"), grande(".lleno", "Sí, ya está", marcar("impresa", "Impresa")), grande("", "No, imprimir otra vez", () => imprimirFactura(f.secuencial))];
-  return [grande(".oro", "Imprimir factura", () => imprimirFactura(f.secuencial)), h("div.pen-menos", {}, h("button.b.chico", {onclick: ocupado(marcar("impresa", "Impresa"))}, "Ya la imprimí"), h("button.b.chico", {onclick: ocupado(marcar("no", "Quitada"))}, "No hace falta"))];
-}
+const pasoPapel = f => [grande(".oro", f.abierta ? "Imprimir otra vez" : "Imprimir", () => imprimirFactura(f.secuencial)), grande("", "Ya está, siguiente", () => marcarImpresion([f.secuencial], "impresa", "Impresa: " + cortoSec(f.secuencial)))];
 function pasoPdf(f) {
   const x = f.pdf;
   return [h("h3.pen-p", {}, "Encontré esta guía ya hecha. ¿Es de esta factura?"), h("div.aviso-caja", {style: "font-size:1.15rem"}, h("b", {}, `${x.guia} · ${fecha(x.fecha)}` + (x.peso ? ` · ${x.peso} kg` : "")), h("div", {}, x.archivo), x.ojo && h("div", {}, "Ojo: " + x.ojo)),
@@ -496,13 +495,13 @@ function pasoGuia(f, g) {
   const b = E.pend.borrador[f.id] ||= {peso: g.peso || "", bultos: g.bultos || "", tamano: "", extra: {}}, L = g.lugar, p = () => parseFloat(String(b.peso).replace(",", "."));
   if (L.pregunta && b.lugar == null) return [h("h3.pen-p", {}, L.pregunta), L.opciones.map((o, n) => h("button.b.gran.pen-dir", {type: "button", onclick: hacer(() => { b.lugar = n; return pintarPendientes(); })}, `${o.direccion}, ${o.ciudad}`, h("small", {}, o.origen))), h("div.pen-menos", {}, h("button.b.chico", {type: "button", onclick: () => f.online ? llenar($("#paso"), pedirMensaje(f, L, b)) : fichaGuia(f.id)}, "Va a otra dirección"))];
   if (L.pedir && !b.factura) return pedirMensaje(f, L, b);
-  const tabla = f.online ? "online" : "despachos", id = Math.abs(f.id), o = b.factura ? L.factura : L.opciones[b.lugar || 0], d = {...g, ...(o?.campos || {})}, tr = h("div.pen-tr"), tam = h("div"), faltan = h("div.pen-falta");
+  const tabla = f.online ? "online" : "despachos", id = Math.abs(f.id), o = b.factura ? L.factura : L.opciones[b.lugar || 0], d = {...g, ...(o?.campos || {})}, bo = h("button.b.gran.lleno"), tam = h("div"), faltan = h("div.pen-falta");
   const cual = () => g.transporte || (g.laar_siempre ? "LAAR COURIER" : !(p() > 0) ? "" : p() > LIMITE ? "LAAR COURIER" : "SERVIENTREGA");
   const campo = (de, c, t, modo) => h("label", {}, t, h("input.campo", {value: de[c] || "", inputMode: modo, autocomplete: "off", "aria-label": t, oninput: e => { de[c] = e.target.value; pinta(); }}));
   let antes = "";
   const pinta = () => {
     const t = cual(), s = t === "SERVIENTREGA", pide = [["calle", "Dirección"], ["ciudad", "Ciudad"], ["celular", "Celular", "tel"], s && ["ruc", "Cédula o RUC", "numeric"], s && ["valor", "Valor de la mercancía ($)", "decimal"]].filter(x => x && !d[x[0]]);
-    tr.textContent = s ? "Va por SERVIENTREGA" : t === "LAAR COURIER" ? "Va por LAAR" : t ? "Va por " + t : ""; tr.hidden = !t; tr.className = "pen-tr" + (s ? " servi" : t ? " laar" : "");
+    bo.textContent = "Hacer guía" + (t ? " por " + (t === "LAAR COURIER" ? "LAAR" : t) : "");
     llenar(tam, t === "LAAR COURIER" && h("div.pen-tam", {role: "group", "aria-label": "Tamaño"}, ["Grande", "Mediano", "Pequeño", "Mixto"].map(x => h("button.chip", {type: "button", "aria-pressed": String(b.tamano === x), onclick: () => { b.tamano = x; pinta(); }}, x))));
     if (antes !== (antes = (t && "si") + pide.map(x => x[0]))) llenar(faltan, t && pide.length > 0 && [h("b", {}, f.online ? "Esto no vino en el mensaje:" : "Esto no está en el Excel ni en las guías:"), h("div.dos.pen-peso", {}, pide.map(x => campo(b.extra, ...x)))]);
   };
@@ -517,10 +516,11 @@ function pasoGuia(f, g) {
     if (!(t in PAGINA_GUIA)) return fichaGuia(id, tabla, {...todo, peso: b.peso, bultos: b.bultos, aviso: "Revisa por qué transporte va"});
     const r = await pedir("guia/preparar", {...todo, peso: b.peso, bultos: b.bultos, tamano: b.tamano, id, tabla, transporte: t, rapida: 1, nueva: o?.nueva ? 1 : 0}); pasosGuia(r.id, tabla, todo.nombre, t, r.pdf);
   });
-  const form = h("form", {onsubmit: hacerla}, o && h("div.pen-casa", {}, h("div", {}, h("b", {}, [o.direccion, o.ciudad].filter(Boolean).join(", ")), f.online && h("div.pen-quien", {}, [d.nombre, d.celular, d.ruc && "Cédula " + d.ruc].filter(Boolean).join(" · ")), h("small", {}, "✓ " + o.origen)), h("button.b.chico", {type: "button", onclick: () => f.online ? (b.factura = 0, llenar($("#paso"), pedirMensaje(f, L, b))) : L.opciones.length > 1 ? (L.pregunta = "¿A cuál va?", b.lugar = null, llenar($("#paso"), pasoGuia(f, g))) : fichaGuia(f.id, "despachos", {...d, peso: b.peso, bultos: b.bultos, tamano: b.tamano})}, "Cambiar")),
-    h("div.dos.pen-peso", {}, campo(b, "peso", "Peso (kg)", "decimal"), campo(b, "bultos", "Bultos", "numeric")), tr, tam, faltan, h("button.b.gran.lleno", {}, "Hacer guía"));
+  const form = h("form", {onsubmit: hacerla}, o && h("div.pen-casa", {}, h("div", {}, h("b", {}, [o.direccion, o.ciudad].filter(Boolean).join(", ")), f.online && h("div.pen-quien", {}, [d.nombre, d.celular, d.ruc && "Cédula " + d.ruc].filter(Boolean).join(" · ")))),
+    h("div.dos.pen-peso", {}, campo(b, "peso", "Peso (kg)", "decimal"), campo(b, "bultos", "Bultos", "numeric")), tam, faltan, bo);
+  const cambiar = () => f.online ? (b.factura = 0, llenar($("#paso"), pedirMensaje(f, L, b))) : L.opciones.length > 1 ? (L.pregunta = "¿A cuál va?", b.lugar = null, llenar($("#paso"), pasoGuia(f, g))) : fichaGuia(f.id, "despachos", {...d, peso: b.peso, bultos: b.bultos, tamano: b.tamano});
   pinta();
-  return [form, h("details.pen-menos", {}, h("summary", {}, "No lleva guía"), h("div.fila", {}, h("button.b.chico", {onclick: guardar({observaciones: ["SOLO FACTURA", f.nota].filter(Boolean).join(" · ")}, "Solo factura: ya no pide guía")}, "Solo va la factura"), h("button.b.chico", {onclick: guardar({guia: "RETIRO DIRECTO DE BODEGA"}, "Retiro en bodega: ya no pide guía")}, "Retiran en bodega")))];
+  return [form, h("details.pen-menos", {}, h("summary", {}, "La dirección está mal o no lleva guía"), o && h("p", {}, "Dirección: " + o.origen), h("div.fila", {}, o && h("button.b.chico", {type: "button", onclick: cambiar}, "Cambiar la dirección"), h("button.b.chico", {onclick: guardar({observaciones: ["SOLO FACTURA", f.nota].filter(Boolean).join(" · ")}, "Solo factura: ya no pide guía")}, "Solo va la factura"), h("button.b.chico", {onclick: guardar({guia: "RETIRO DIRECTO DE BODEGA"}, "Retiro en bodega: ya no pide guía")}, "Retiran en bodega")))];
 }
 // Venta online: la dirección llega por WhatsApp o correo. Se pega el mensaje tal cual y el programa saca los datos.
 function pedirMensaje(f, L, b) {

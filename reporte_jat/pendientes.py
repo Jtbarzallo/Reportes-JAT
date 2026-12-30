@@ -23,7 +23,7 @@ def _online(base):
             continue
         e = estados.get(f["serie"])
         # sin el número completo OneView no la puede abrir: solo se pide la guía
-        p = f["fecha"] >= d and re.fullmatch(r"FAC-\d{3}-\d{3}-\d{3}-\d{9}", f["serie"]) and (not e or e["estado"] == "abierta")
+        p = f["fecha"] >= d and re.fullmatch(r"FAC-\d{3}-\d{3}-\d{3}-\d{9}", f["serie"]) and (not e or e["estado"] in ("abierta", "falta"))
         yield {"id": -f["id"], "secuencial": f["serie"], "cliente": f["cliente"], "guia": f["guia"], "observaciones": f["observaciones"], "ciudad_f": f["ciudad"], "fecha": f["fecha"],
                "sin_guia": not f["guia"] and not reglas.es_solo_documento(f["observaciones"]), "papel": {"estado": e and e["estado"], "cuando": e and e["cuando"]} if p else None}
 
@@ -50,8 +50,8 @@ def lista(base, guias):
         s, dia = r["secuencial"], r["fecha"] or r.get("fecha_guia") or ""
         p = r["papel"] if r["id"] < 0 else papel.get(s) if s not in visto else None         # con dos guías, la factura se imprime una sola vez
         guia = dia >= desde and (r["sin_guia"] or bool(r["guia"]) and sin_numero(r["guia"]))
-        if p and p["estado"] != "abierta" and not guia and (GUIA.search((r["guia"] or "").upper()) or GRM.search((r["guia"] or "").upper())):
-            p = None                     # sigue en Más opciones › Por imprimir
+        if p and not p["estado"] and not guia and (GUIA.search((r["guia"] or "").upper()) or GRM.search((r["guia"] or "").upper())):
+            p = None                     # sigue en Otras cosas › Por imprimir
         if not p and not guia:
             continue
         visto.add(s)

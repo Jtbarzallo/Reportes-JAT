@@ -4,7 +4,7 @@ El programa nunca genera la guía: llena las casillas y la persona revisa y toca
 """
 import datetime as dt, math, re
 
-from . import reglas
+from . import impresion, reglas
 from .datos import Invalido
 
 CAMPOS = ("nombre", "ruc", "ciudad", "calle", "numero", "secundaria", "telefono", "celular", "correo", "contenido", "tamano", "comentario")
@@ -232,5 +232,7 @@ def creada(base, quien, pendientes, guia, destino="", documento=""):
                       "UNION ALL SELECT serie FROM online WHERE guia=? AND NOT (?='online' AND id=?)", guia, tabla, id, guia, tabla, id)
         if otra:
             raise Invalido(f"La guía {guia} ya está en {otra[0]['s']}. No la repetí")
+        if p["documento"].startswith("FAC"):
+            impresion.sigue(base, p["documento"], quien)
         base.cambiar(quien, tabla, id, "guia", guia)
     return {"guia": guia, "secuencial": p["documento"], "cliente": p["cliente"], "pdf": nombre_pdf(p["documento"], p["cliente"])}

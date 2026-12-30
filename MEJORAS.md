@@ -39,6 +39,19 @@ Jorge pasó una lista grande y eligió hacerla por partes. Decidió: WhatsApp al
 - [ ] Parte 5: pruebas duras de la lista (sesión rota, Excel bloqueado, 3000+ PDF en menos de 3 s, letras raras, red caída, archivos solo en la nube) y modo de bajo consumo en segundo plano
 - Ya estaba: tabla de 100 en 100, PDF leídos una sola vez (caché por fecha y tamaño), aviso de guía repetida, colores por transporte.
 
+## v1.18.0 (29 dic 2026): inicio con 3 botones
+Pedido de Jorge: "Sigo pensando que es un poco complicada la interfaz, debe ser más sencilla, más fácil de entender". Vio el dibujo de la idea y dijo "Hazlo".
+- [x] Inicio "¿Qué vas a hacer?": Imprimir facturas y Hacer guías con su número, y Ver ventas online
+- [x] Cada tarea aparte, una factura a la vez. Imprimir: 2 botones. Guía: dirección, peso, bultos y un botón que dice el transporte
+- [x] El menú, en Otras cosas. Ventas online también se abre sin menú
+- [x] El estado es un punto: verde "Todo al día", rojo "Falta arreglar algo. Toca aquí"
+- [x] Lo poco usado, junto y escondido: cambiar la dirección, solo factura, retiran en bodega
+- [x] La guía se puede hacer antes de imprimir y la factura no se pierde
+- [ ] Que Jorge la use un día y diga qué sobra
+- [ ] Propuesta: letra más grande con un botón, para quien no ve bien
+
+Lluvia de ideas: quitar las secciones viejas (descartado: las usan los compañeros); un asistente que obligue a imprimir y luego hacer la guía (era lo de antes, mezclaba las dos tareas).
+
 ## v1.17.0 (29 dic 2026): la hoja Ventas online se llena sola
 Pedido de Jorge: "tienes que llenar el cuadro de ventas online con los datos de WhatsApp y o de la guías".
 - [x] Con la guía PDF: dirección, ciudad, teléfono, cédula, transporte, peso y bultos (también en los egresos)

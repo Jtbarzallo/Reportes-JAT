@@ -550,6 +550,14 @@ venta(11, "UNO JUNTO"); venta(12, "DOS JUNTO"); app.notas.anotar([{"cuando": hoy
 guiaDe(ON(12) + " DOS JUNTO.pdf", "DOS JUNTO", "748144012", 0, SN.format(n="DOS JUNTO", d1="A Y B", d2="", c="QUITO", t="0991112226", r="0102030400")); app.guias._vista = None; app.cotejar_solo(); ok("guía ya hecha en OneDrive: no la pide", 12 not in oq() or not oq()[12][1] or po()[Lo[12]]["pdf"], oq())
 for t in ("", None, "Dirección:", "\n" * 5000, "Dirección: " + "x" * 9000, "0" * 5000, "Nombre: <b>X</b>\nDirección: <script>1</script> y Dos", ": : :\n= =", "Cédula: 99999999999999999999"):
     x = rc_.leer(t, ["quito"]); ok("mensaje raro no lo rompe", len(x["direccion"]) <= 250 and len(x["nombre"]) <= 100, x)
+# la guía se puede hacer antes de imprimir: la factura no se pierde de Imprimir
+nueva(40, "GUIA ANTES PRUEBA"); venta(40, "GUIA ANTES ONLINE"); pq = lambda i: next(((x["imprimir"], x["guia"]) for x in ped("/api/pendientes")[1]["filas"] if x["id"] == i), None)
+dg = dict(nombre="GUIA ANTES PRUEBA", ruc="0102030400", ciudad="QUITO", calle="UNO", numero="1", secundaria="DOS", telefono="0991112240", celular="0991112240", contenido="X", peso="3", bultos="1", valor="50", transporte="SERVIENTREGA", rapida=1)
+for i, t, sx_, gn in ((Lp[40], "despachos", PN(40), "748166040"), (-Lo[40], "online", ON(40), "748166041")):
+    ok("prepara " + t, ped("/api/guia/preparar", dg | {"id": abs(i), "tabla": t, "comentario": sx_})[0] == 200); ok("creada " + t, ped("/api/guia/creada", {"guia": gn, "documento": sx_})[0] == 200)
+    ok("sigue por imprimir y ya no pide guía " + t, pq(i) == (True, False), pq(i)); ped("/api/imprimir/marcar", {"facturas": [sx_], "estado": "abierta"}); ped("/api/imprimir/marcar", {"facturas": [sx_], "estado": "pendiente"}); ok("“No salió” no la pierde " + t, pq(i) == (True, False), pq(i)); ped("/api/imprimir/marcar", {"facturas": [sx_], "estado": "impresa"}); ok("impresa sale " + t, pq(i) is None)
+nueva(41, "GUIA DE FUERA", guia="748166042"); ok("con guía de OneDrive sin imprimir: no se pide", pq(Lp[41]) is None)
+nueva(42, "IMPRESA ANTES"); ped("/api/imprimir/marcar", {"facturas": [PN(42)], "estado": "impresa"}); ped("/api/guia/preparar", dg | {"id": Lp[42], "tabla": "despachos", "comentario": PN(42)}); ok("preparar no borra que ya salió", pq(Lp[42]) == (False, True))
 # la hoja Ventas online se llena sola con la guía y con WhatsApp
 fo = lambda n: app.base.q("SELECT * FROM online WHERE id=?", Lo[n])[0]; llena = lambda: (setattr(app.guias, "_vista", None), app.cotejar_solo()); av = lambda n, t, q="Ventas": app.notas.anotar([{"cuando": hoy_, "quien": q, "texto": t}], "Alertas JAT")
 venta(20, "ELSA GUIA PRUEBA", guia="748155020"); guiaDe(ON(20) + " ELSA.pdf", "ELSA GUIA PRUEBA", "748155020", 0, SN.format(n="ELSA GUIA PRUEBA", d1="AV. NUEVE 1-2 Y DIEZ", d2="", c="LATACUNGA", t="0991112230", r="0102030400")); llena(); x = fo(20)

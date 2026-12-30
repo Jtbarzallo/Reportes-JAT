@@ -1,6 +1,6 @@
 """Fila de facturas por imprimir: qué falta, qué ya salió en papel, cuándo y quién.
 
-Estados: abierta (se abrió en OneView, falta confirmar el papel), impresa, no (no hace falta) y antes (ya estaba al estrenar la fila).
+Estados: abierta (se abrió en OneView, falta confirmar el papel), falta (ya se le hizo la guía aquí, pero no se ha impreso), impresa, no (no hace falta) y antes (ya estaba al estrenar la fila).
 La que no tiene estado está pendiente.
 """
 import datetime as dt
@@ -35,7 +35,7 @@ def fila(base):
         return []
     f = base.q("SELECT f.secuencial, f.cliente, f.fecha, f.evento, i.estado, i.cuando, i.quien, (SELECT id FROM despachos WHERE factura_id=f.id ORDER BY id LIMIT 1) AS id,"
                " (SELECT observaciones FROM despachos WHERE factura_id=f.id ORDER BY id LIMIT 1) AS nota FROM facturas f LEFT JOIN impresas i ON i.secuencial=f.secuencial"
-               " WHERE (i.estado IS NULL OR i.estado='abierta') AND (f.fecha IS NULL OR f.fecha>=?) AND f.secuencial IS NOT NULL ORDER BY f.secuencial", desde)
+               " WHERE (i.estado IS NULL OR i.estado IN ('abierta','falta')) AND (f.fecha IS NULL OR f.fecha>=?) AND f.secuencial IS NOT NULL ORDER BY f.secuencial", desde)
     return [x | {"nota": reglas.limpio(x["nota"] or "")[:200]} for x in f if "ANULAD" not in (x["evento"] or "").upper()]
 
 
@@ -46,6 +46,12 @@ def hechas(base):
 def de(base, sec):
     r = base.q("SELECT * FROM impresas WHERE secuencial=?", sec)
     return r[0] if r else None
+
+
+def sigue(base, sec, quien):
+    """Se le hace la guía sin haberla impreso: que no se dé por salida. Lo que ya tenga estado no se toca."""
+    with base.cambio() as con:
+        con.execute("INSERT OR IGNORE INTO impresas VALUES(?,'falta',?,?)", (sec, ahora(), quien))
 
 
 def marcar(base, quien, secuenciales, estado):
@@ -65,6 +71,8 @@ def marcar(base, quien, secuenciales, estado):
                     continue
                 if estado == "pendiente":
                     con.execute("DELETE FROM impresas WHERE secuencial=?", (s,))
+                    if any(r["guia"] for r in base.q("SELECT d.guia FROM despachos d JOIN facturas f ON f.id=d.factura_id WHERE f.secuencial=? UNION ALL SELECT guia FROM online WHERE serie=?", s, s)):
+                        sigue(base, s, quien)
                 else:
                     con.execute("INSERT OR REPLACE INTO impresas VALUES(?,?,?,?)", (s, estado, ahora(), quien))
                 n += 1

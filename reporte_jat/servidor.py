@@ -90,9 +90,17 @@ class App:
             self.guias.automatico(True, avance)
             for f in pendientes.lista(b, self.guias)[:200]:          # deja leídas las direcciones: la pantalla no espera
                 f["guia"] and self.guias.destinos(f["cliente"])
+        self.llenar_online()                                  # aunque no haya carpeta de guías, WhatsApp sí sirve
         if sistema.onedrive_apagado():
             mal.insert(0, {"que": "onedrive", "texto": "OneDrive está cerrado en la computadora principal: lo nuevo de la nube no ha bajado. Ábrelo y revisa otra vez"})
         return mal
+
+    def llenar_online(self):
+        """La hoja Ventas online se llena sola. Si no cambió nada desde la última vez, no hace nada."""
+        v = (self.base.version, len(self.guias._lista), max((a[1] for a in self.guias._lista), default=0))
+        if v != getattr(self, "_online_visto", None):
+            n, todo = lugar.completar(self.base, self.guias, self.notas.lector())
+            self._online_visto = (self.base.version, *v[1:]) if todo else None
 
     def cotejar_solo(self):
         """Cada 2 minutos, y al abrir Pendientes. Una revisión a la vez."""

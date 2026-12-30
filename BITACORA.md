@@ -115,6 +115,14 @@
 - Pruebas: NAVEGADOR_JAT_VIGIA cambia los 300 segundos. En la prueba de Windows se usa 3600 y se dispara con "vigia:ahora".
 - Falta probar con el OneView real: si la lista sale vacía al abrir su dirección, habrá que tocar su botón Buscar.
 
+## 29 dic 2026: v1.17.0, Ventas online se llena sola
+- `lugar.completar()` corre después de cada cotejo (2 minutos) y solo si cambió la base o la carpeta. Mira las ventas del último año; abre hasta 60 PDF por vuelta para no recargar OneDrive.
+- En el historial firma como "Guía PDF (solo)" y "WhatsApp (solo)". Con eso sabe qué puso él y no insiste si alguien lo corrige.
+- El PDF tiene que decir el mismo número de guía que la fila; el nombre del archivo solo no basta.
+- La cédula se llena solo si recibe el mismo comprador.
+- Respaldo: son cambios normales de la base, con sus copias y el historial.
+- Velocidad: 5000 ventas en menos de 6 segundos; sin cambios, nada.
+
 ## 29 dic 2026: v1.16.0, ventas online en Pendientes
 - En la API las ventas online llevan el id en negativo, para no confundirlas con las del Reporte.
 - `recado.leer()` entiende datos con título ("Dirección: …"), con el dato en la línea de abajo, o sueltos. Una cédula sin título se acepta si pasa el dígito verificador.

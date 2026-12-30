@@ -314,7 +314,8 @@ def guardar_ride(base, quien, datos):
                 if v is not None and f[0][k] is None:
                     n |= base.cambiar(quien, "facturas", f[0]["id"], k, v)
         else:
-            for k, v in (("cedula", d["ruc"]), ("direccion", dire), ("ciudad", ciu), ("correo", d["correo"]), ("telefono", d["telefono"]), ("valor", d["total"])):
+            # la dirección de la factura no: la venta online va a la que llega por WhatsApp o correo (queda en la ficha del cliente)
+            for k, v in (("cedula", d["ruc"]), ("correo", d["correo"]), ("telefono", d["telefono"]), ("valor", d["total"])):
                 if v is not None and online[0][k] in (None, ""):
                     n |= base.cambiar(quien, "online", online[0]["id"], k, v)
     return {"estado": "guardada" if n else "igual", "numero": d["numero"], "cliente": nombre}

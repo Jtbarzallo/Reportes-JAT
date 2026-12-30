@@ -39,6 +39,18 @@ Jorge pasó una lista grande y eligió hacerla por partes. Decidió: WhatsApp al
 - [ ] Parte 5: pruebas duras de la lista (sesión rota, Excel bloqueado, 3000+ PDF en menos de 3 s, letras raras, red caída, archivos solo en la nube) y modo de bajo consumo en segundo plano
 - Ya estaba: tabla de 100 en 100, PDF leídos una sola vez (caché por fecha y tamaño), aviso de guía repetida, colores por transporte.
 
+## v1.17.0 (29 dic 2026): la hoja Ventas online se llena sola
+Pedido de Jorge: "tienes que llenar el cuadro de ventas online con los datos de WhatsApp y o de la guías".
+- [x] Con la guía PDF: dirección, ciudad, teléfono, cédula, transporte, peso y bultos (también en los egresos)
+- [x] Sin guía todavía: con el mensaje de WhatsApp. Cuando llega la guía, ella corrige lo que puso WhatsApp
+- [x] Solo casillas vacías. Lo escrito, corregido o borrado a mano se respeta. Historial con deshacer
+- [x] La dirección de la factura ya no entra en esta hoja; si estaba, la guía la reemplaza
+- [x] Mensaje de varias facturas o con direcciones distintas: no adivina, se decide en Pendientes
+- [ ] Probar con los mensajes y las guías reales de Jorge
+- [ ] Propuesta: marcar con color las casillas que se llenaron solas
+
+Lluvia de ideas: llenar también con la dirección de la factura (descartado: no es a donde va); reemplazar siempre con la guía (descartado: borraría lo escrito a mano).
+
 ## v1.16.0 (29 dic 2026): ventas online en Pendientes
 Pedido de Jorge: "Cómo hacemos con ventas en online". Respondió que las envía a la dirección que le mandan por WhatsApp o correo, no a la de la factura.
 - [x] Salen en Pendientes con la etiqueta VENTA ONLINE: imprimir, dirección, peso, bultos y guía

@@ -170,6 +170,43 @@ class Guias:
         finally:
             self.candado.release()
 
+    def _abrir(self, ruta, mt, tam):
+        """(sello, destinatario, datos) de un PDF, leído una sola vez."""
+        v = self._dest.get(ruta)
+        if not v or v[0] != (mt, tam):
+            try:
+                from pypdf import PdfReader
+                v = ((mt, tam), destinatario(PdfReader(ruta).pages[0].extract_text() or ""), leer_pdf(ruta))
+            except Exception:              # dañado o sin bajar de la nube: se intenta en la próxima
+                return None
+            self._dest[ruta] = v
+        return v
+
+    def buscador(self, tope=60):
+        """Función que da los datos de una guía ya puesta en una fila: {} si no hay PDF, None si hoy ya se abrieron bastantes."""
+        doc, num, abiertos = {}, {}, [0]
+        for a in self._lista:
+            n = os.path.basename(a[0])
+            for k in documentos(n):
+                doc.setdefault(k, []).append(a)
+            for g in {*GUIA.findall(n.upper()), *(self.leidas.get(a[0]) or [0, {}])[1].get("guias", [])}:
+                num.setdefault(g, []).append(a)
+
+        def dame(serie, guia, cliente):
+            g = (guia or "").upper().strip()
+            if not GUIA.fullmatch(g):
+                return {}
+            for a in dict.fromkeys([*num.get(g, []), *(a for k in documentos(serie or "") for a in doc.get(k, []))]):
+                if a[0] not in self._dest:
+                    if abiertos[0] >= tope:
+                        return None
+                    abiertos[0] += 1
+                v = self._abrir(*a)
+                if v and v[1] and v[2]["guias"] == [g]:
+                    return v[1] | {"peso": v[2]["peso"], "bultos": v[2]["bultos"]}
+            return next((x for x in self.destinos(cliente) if x["guia"] == g), {})
+        return dame
+
     def destinos(self, cliente, tope=5):
         """A dónde fueron las últimas guías de este cliente, la más nueva primero. Busca por el nombre del archivo y comprueba el de adentro."""
         nom = lambda t: set(re.findall(r"[A-ZÑ]{3,}", reglas.busca(t or "").upper())) - {"CIA", "LTDA", "DEL", "LOS", "LAS"}
@@ -183,14 +220,8 @@ class Guias:
         l = sorted((a for a in self._lista if cabe(os.path.basename(a[0]))), key=lambda a: (bool(APARTE.search(plano(os.path.basename(a[0])))), -a[1]))[:tope]
         r = []
         for ruta, mt, tam in l:
-            v = self._dest.get(ruta)
-            if not v or v[0] != (mt, tam):
-                try:
-                    from pypdf import PdfReader
-                    v = ((mt, tam), destinatario(PdfReader(ruta).pages[0].extract_text() or ""), leer_pdf(ruta))
-                except Exception:              # dañado o sin bajar de la nube: se intenta en la próxima
-                    continue
-                self._dest[ruta] = v
+            if not (v := self._abrir(ruta, mt, tam)):
+                continue
             d, p = v[1], v[2]
             if d and mismo(d["nombre"]) and len(p["guias"]) == 1:
                 dia = dt.date.fromtimestamp(mt)

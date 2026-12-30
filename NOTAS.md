@@ -1,7 +1,8 @@
-Las ventas online ya salen en Pendientes, con la etiqueta VENTA ONLINE.
+La hoja Ventas online se llena sola.
 
-- La dirección se toma del mensaje de WhatsApp si el programa ya lo tiene. Si llegó por correo o en otro chat, copias el mensaje y tocas Pegar el mensaje.
-- Del mensaje salen solos el nombre, la dirección, la ciudad, el celular y la cédula. Si algo no vino, pide solo eso.
-- Lo demás es igual: imprimir, peso, bultos y Hacer guía. Se guarda en Ventas online.
+- Con la guía ya hecha en OneDrive: dirección, ciudad, teléfono, cédula, transporte, peso y bultos.
+- Si todavía no hay guía, con el mensaje de WhatsApp de esa factura.
+- Solo llena lo vacío. Lo que escribes a mano se respeta, y si corriges algo no lo vuelve a cambiar.
+- En Historial queda de dónde salió cada dato, y se puede deshacer.
 
 Descarga ReporteJAT.exe: el navegador ya viene adentro.

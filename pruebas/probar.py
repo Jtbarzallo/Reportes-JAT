@@ -384,6 +384,35 @@ C(1005, "peso", 20); excel_edita(pon(1005, pes=21)); S.leer(); ok("si los dos ca
 excel_edita(pon(1005, obs=None)); S.leer(); ok("borrar una casilla sí pasa", X(1005)["observaciones"] is None); h = H(); excel_edita(pon(1005, pes="-5")); S.leer(); ok("un peso imposible queda anotado", H() == h + 1 and X(1005)["peso"] == 30)
 excel_edita(pon(1004, dir=None)); app.cotejar_solo(); S.ciclo(ya=True); ok("si alguien borra lo que se llenó solo, se respeta", ve(1004, "dir") is None and X(1004)["direccion"] is None, ve(1004, "dir"))
 n = len(B.reporte()); excel_edita(lambda w: w[REPO].delete_rows(fila(w, 1006))); S.ciclo(ya=True); ok("borrar fila en el Excel no borra en el programa", len(B.reporte()) == n and not S.error)
+# WhatsApp llena lo vacío, sube cuando se puede, y la guía manda
+from reporte_jat import avisos as av_
+def fab(n, **k): return {"cuando": dt.datetime.now().strftime("%H:%M, %d/%m/%Y"), "quien": "Ventas", "texto": k["t"]}
+SQ = lambda n: f"FAC-000-001-101-00000{n}"
+def abre(titulo, *m, nombres=("Colores Prueba", "Bodega Prueba")): return ped("/api/whatsapp/solo", {"nombres": list(nombres), "titulos": [titulo], "mensajes": [fab(0, t=t) for t in m]})[1]
+B.poner_ajuste("wa_chats", []); r_ = abre("Familia", f"{SQ(1010)} son 9 bultos", nombres=()); ok("sin lista TECNODIGI no lee", r_["estado"] == "sin-lista" and not B.q("SELECT 1 FROM notas WHERE texto LIKE '%9 bultos%'"), r_)
+r_ = abre("Familia", f"{SQ(1010)} son 9 bultos"); ok("chat que no es de TECNODIGI se descarta", r_["estado"] == "otro" and not B.q("SELECT 1 FROM notas WHERE texto LIKE '%9 bultos%'"), r_)
+r_ = abre("Colores Prueba", f"{SQ(1010)}\nDirección: Av. Quito 100 y Loja\nCiudad: Ambato\n3 bultos 12 kg", f"{SQ(1011)} solo factura"); ok("chat de TECNODIGI: entra", (r_["estado"], r_["nuevas"]) == ("bien", 2), r_); ok("otra vez no repite", abre("Colores Prueba", f"{SQ(1011)} solo factura")["nuevas"] == 0)
+app.cotejar_solo(); x = X(1010); ok("WhatsApp llena la fila", (x["direccion"], x["bultos"], x["peso"]) == ("Av. Quito 100 y Loja", "3/3", 12), x); ok("y solo factura", X(1011)["observaciones"] == "SOLO FACTURA")
+S.ciclo(ya=True); ok("la observación llega al Excel; lo demás espera la guía", ve(1011, "obs") == "SOLO FACTURA" and ve(1010, "bul") is None and ve(1010, "pes") is None, (ve(1011, "obs"), ve(1010, "bul"), S.error))
+guia_en(1010, "748000010", "CLIENTE 1010", d="AV. QUITO 100 Y LOJA", c2="LOJA"); app.cotejar_solo(); S.ciclo(ya=True); x = X(1010); ok("la guía corrige y así entra al Excel", (x["guia"], x["bultos"], x["peso"], x["ciudad"]) == ("748000010", "2/2", 9, "LOJA") and (ve(1010, "bul"), ve(1010, "pes"), ve(1010, "gui")) == ("2/2", 9, 748000010), (x, ve(1010, "bul")))
+de = lambda n: next((a_ for a_ in app.avisos if a_["secuencial"] == SQ(n)), None); fz = B.q("SELECT fecha FROM facturas WHERE secuencial=?", SQ(1010))[0]["fecha"]; B.cambiar("J", "facturas", X(1010)["factura_id"], "fecha", hx.isoformat()); app.cotejar_solo(); a_ = de(1010)
+ok("avisa bultos distintos", a_ and any("3 bultos y la guía 2" in t for t in a_["dice"]), app.avisos); ped("/api/avisos/bien", {"huella": a_["huella"]}); app.cotejar_solo(); ok("“Está bien así” no vuelve a avisar", de(1010) is None, app.avisos)
+excel_edita(pon(1010, bul="5/5", ciu="TULCAN")); app.cotejar_solo(); a_ = de(1010); ok("el Excel distinto de la guía avisa", a_ and {"bultos", "ciudad"} <= set(a_["corregir"]), app.avisos)
+S.ciclo(ya=True); ok("sin permiso no pisa el Excel", ve(1010, "bul") == "5/5"); ped("/api/avisos/corregir", {"huella": a_["huella"]}); S.ciclo(ya=True); ok("con permiso corrige el Excel", (ve(1010, "bul"), ve(1010, "ciu")) == ("2/2", "LOJA") and not S.e["obligar"] or S.ciclo(ya=True) is not None and ve(1010, "bul") == "2/2", (ve(1010, "bul"), S.error, S.e.get("obligar"))); app.cotejar_solo(); ok("y deja de avisar", de(1010) is None, app.avisos); n_ = os.stat(vr).st_mtime_ns; S.ciclo(ya=True); S.ciclo(ya=True); ok("no escribe en bucle", os.stat(vr).st_mtime_ns == n_)
+B.cambiar("J", "facturas", X(1010)["factura_id"], "fecha", (hx - dt.timedelta(days=9)).isoformat()); B.poner_ajuste("avisos_ok", []); app.cotejar_solo(); ok("lo de antes de los dos días no molesta", de(1010) is None or len({x["fecha"] for x in B.reporte() if x["fecha"]}) < 3, app.avisos)
+ok("aviso viejo o inventado", ped("/api/avisos/corregir", {"huella": "zz"})[0] == 400); ok("solo ver no toca avisos ni chats", all(R("Leo", "/api/" + u, {"huella": "z"})[0] in (401, 403) for u in ("avisos/bien", "avisos/corregir", "whatsapp/solo")))
+for raro in ({}, {"nombres": None, "titulos": None, "mensajes": None}, {"nombres": [1, None, "x" * 900], "titulos": [None, 5], "mensajes": ["a", 3, {"texto": None}]}, {"titulos": ["Colores Prueba"], "mensajes": [{"texto": "x" * 90000, "cuando": "??"}]}): ok("chat raro no lo rompe", ped("/api/whatsapp/solo", raro)[0] == 200, raro)
+bu = lambda t: ped("/api/buscar?" + __import__("urllib.parse").parse.urlencode({"texto": t}))[1]
+ok("busca por número", bu("1010")["filas"][0]["secuencial"] == SQ(1010), bu("1010")); ok("por guía", bu("748000010")["total"] == 1); ok("por cliente y ciudad, sin tildes", bu("cliente 1002 el cóca")["filas"][0]["secuencial"] == SQ(1002), bu("cliente 1002 el coca")); ok("muestra lo que dice el Excel", bu("1010")["filas"][0]["bultos"] == "2/2"); ok("nada, una letra o basura", [bu(t)["total"] for t in ("", "a", "zzzzqq", "%%%'\"")] == [0] * 4)
+if fz: B.cambiar("J", "facturas", X(1010)["factura_id"], "fecha", fz)
+for n_x in (1010, 1011):
+    for c_x in ("guia", "observaciones", "bultos", "direccion", "ciudad", "peso"): B.cambiar("J", "despachos", X(n_x)["id"], c_x, None)
+os.remove(os.path.join(gx, "FAC-000-001-101-000001010 CLIENTE 1010.pdf"))
+def limpia_(w):
+    for n_x in (1010, 1011):
+        for c_ in (6, 8, 9, 11, 12, 14): w[REPO].cell(fila(w, n_x), c_).value = None
+excel_edita(limpia_); app.cotejar_solo()
+with B.cambio() as con: con.execute("DELETE FROM notas")
 # ventas online
 def web(w): w["VENTAS ONLINE"].append([dt.datetime(hx.year, hx.month, hx.day), "VENTAS ONLINE FAC-012-101-000000055", "WEB NUEVA"] + [None] * 6 + [748000055]); w["SERVICIO TECNICO"].append(["ayer", "X", "G9"])
 excel_edita(web); textos["VENTAS ONLINE FAC-012-101-000000055 WEB NUEVA.pdf"] = NUEVA.format(c="X", g="748000055", n="WEB NUEVA", d="SEIS Y SIETE", c2="LOJA"); open(os.path.join(gx, "VENTAS ONLINE FAC-012-101-000000055 WEB NUEVA.pdf"), "w").write("x")
@@ -454,7 +483,7 @@ ped("/api/oneview/guardar", {"filas": [["1", NW(n), hy, c_, "A", e_, "", "1", "0
 li = {x["secuencial"][-2:]: x["id"] for x in app.base.reporte() if x["secuencial"].startswith(NW(""))}; L_ = lambda: [x["secuencial"][-2:] for x in ped("/api/llenar")[1]["filas"] if x["secuencial"].startswith(NW(""))]; F_ = lambda n: ped(f"/api/llenar/ficha?id={li[n]}")[1]
 ok("salen las que les faltan datos; la anulada no", L_() == ["01", "02", "03"], L_()); ok("y cuáles", ped("/api/llenar")[1]["filas"][-1]["falta"][:2] == ["peso", "bultos"])
 hist = os.path.join(d, "historial.jsonl"); J_ = lambda h_, ch, t: json.dumps({"k": h_ + t[:5], "hora": h_, "chat": ch, "texto": t, "cat": ""}) + "\n"
-open(hist, "w").write(J_(hm(50), "Colores", f"Dani Ventas\u200e: ⚠️{NW('01')}\t{hy}\t0101010101001\tLLENA UNO\nENVIAR HOY\nOcupar 1 solo bulto\u200e\n✉  2 mensajes no leídos") + J_(hm(40), "Colores", f"Dani Ventas\u200e: factura 98002") + J_(hm(39), "Colores", "Dani Ventas\u200e: son 3 bultos 12.5 kg") + J_(hm(38), "Colores", "Otro\u200e: 7 bultos")
+app.base.poner_ajuste("wa_chats", ["Colores", "Marketing"]); open(hist, "w").write(J_(hm(50), "Colores", f"Dani Ventas\u200e: ⚠️{NW('01')}\t{hy}\t0101010101001\tLLENA UNO\nENVIAR HOY\nOcupar 1 solo bulto\u200e\n✉  2 mensajes no leídos") + J_(hm(40), "Colores", f"Dani Ventas\u200e: factura 98002") + J_(hm(39), "Colores", "Dani Ventas\u200e: son 3 bultos 12.5 kg") + J_(hm(38), "Colores", "Otro\u200e: 7 bultos")
     + J_(hm(30), "Marketing", "Nombres: Marta Rosa Prueba Lindo\nDirección: Av. Uno 2-3\nCiudad: Loja") + J_(hm(20), "Familia", "Nos vemos a las 5, traigan 3 cajas") + J_(hm(10), "FAC-000-012", "Download completed\nSaved to C:") + J_(hm(5), "Colores", f"Dani Ventas\u200e: {NW('09')} va 4 bultos") + "basura{\n")
 app.notas = llenado.Notas(app.base, hist); ok("une las notas a su factura", app.notas.actualizar() == 5, app.base.q("SELECT secuencial, texto, motivo FROM notas")); ok("lo personal no se guarda", not app.base.q("SELECT 1 FROM notas WHERE chat='Familia' OR texto LIKE '%7 bultos%' OR texto LIKE 'Download%'")); ok("otra vez no repite", app.notas.actualizar() == 0)
 x = F_("01"); ok("sugiere los bultos", x["sugerido"]["bultos"] == {"valor": "1", "seguro": True} and x["notas"][0]["quien"] == "Dani Ventas" and "no leídos" not in x["notas"][0]["texto"], x); x = F_("02"); ok("el mensaje siguiente de la misma persona", (x["sugerido"]["bultos"]["valor"], x["sugerido"]["peso"]["valor"]) == ("3", "12.5") and len(x["notas"]) == 2, x)

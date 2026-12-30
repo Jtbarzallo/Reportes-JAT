@@ -125,6 +125,7 @@ def _nom(t):
 
 class Guias:
     def __init__(self, base, datos):
+        self.vistas = set()                    # filas cuya guía ya se leyó: (tabla, id)
         self.base, self.archivo = base, os.path.join(datos, "guias_leidas_4.json")
         self.candado = threading.Lock()
         self.estado, self.resultado = {"estado": "nada"}, None

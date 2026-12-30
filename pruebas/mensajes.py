@@ -97,6 +97,12 @@ h = b.q("SELECT id FROM historial WHERE accion='whatsapp' ORDER BY id DESC LIMIT
 hc = b.q("SELECT id FROM historial WHERE accion='whatsapp' AND campo='ciudad'")[0]["id"]; b.deshacer("J", hc); ok("se deshace en Historial", b.linea(f["id"])["ciudad"] is None)
 try: mensajes.guardar(b, "J", [{"id": 1, "tabla": "despachos", "campo": "guia", "valor": "x"}]); ok("no deja tocar la guía", False)
 except Invalido: ok("no deja tocar la guía", True)
+# calles con nombre de ciudad: la ciudad equivocada mandaría la mercadería a otro lado
+from reporte_jat import mensajes as ms_
+class _B: ajuste = lambda s, *a: None; reporte = lambda s: []; q = lambda s, t, *a: [{"ciudad": c} for c in ("Quito", "Loja", "Cuenca", "Machala")] if "ciudad" in t else []
+D_ = lambda t: ms_.Lector(_B()).datos(t).get("ciudad")
+for t, c in (("Dirección: Av. Quito 100 y Loja\nCiudad: Ambato", "AMBATO"), ("Dirección: Av. Quito 100 y Loja", None), ("Dirección: Av. Quito 100 y Loja, Cuenca", "CUENCA"), ("Dirección: Sucre 1-2, Loja y Bolívar", None), ("Dirección: Bolívar 1-2 y Sucre - Machala", "MACHALA"),
+             ("enviar a Loja", "LOJA"), ("Para Machala\nDirección: Av. Quito 5", "MACHALA"), ("Dirección: Calle Loja 5-6 y Sucre\nCiudad: *Quito*", "QUITO"), ("Ciudad: Cuenca, 3 bultos", "CUENCA")): ok("ciudad de " + repr(t), D_(t) == c, D_(t))
 for raro in ("😀" * 3000, "31631 " * 2000, "/" * 5000, "31631/32" * 900, "(" * 4000 + "31631", "İ 31631 3 bultos ſ", "a " * 2400, "dir " * 1200, "31626 al 31629 " * 300):
     t0 = time.time(); leer(raro); ok("raro no lo traba", time.time() - t0 < 2, (raro[:20], time.time() - t0))
 t0 = time.time(); leer(*["31631 3 bultos, va a Guayaquil"] * 300); ok("300 mensajes rápido", time.time() - t0 < 3, time.time() - t0)

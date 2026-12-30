@@ -6,7 +6,7 @@ if not os.environ.get("GITHUB_ACTIONS"): sys.exit("Solo en GitHub Actions")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 EXE = os.path.abspath(sys.argv[1]); T = tempfile.mkdtemp()
 os.environ.update(REPORTE_JAT_DATOS=T + r"\r", REPORTE_JAT_DOCS=T + r"\rd", NAVEGADOR_JAT_DATOS=T + r"\n", NAVEGADOR_JAT_DOCS=T + r"\nd",
-                  NAVEGADOR_JAT_PRUEBA="--remote-debugging-port=9333 --ignore-certificate-errors", NAVEGADOR_JAT_VIGIA="3600")
+                  NAVEGADOR_JAT_PRUEBA="--remote-debugging-port=9333 --ignore-certificate-errors", NAVEGADOR_JAT_VIGIA="3600", NAVEGADOR_JAT_CHAT="2")
 import websocket
 from pywinauto import Desktop
 from reporte_jat import servidor
@@ -44,7 +44,7 @@ LAAR = "<title>LAAR</title><h1>Crear Guías (prueba)</h1><p><label>Tipo de Servi
        "".join(f"<label><input type=radio name=t>{t}</label>" for t in ("Grande", "Mediano", "Pequeño", "Mixto")) + \
        "<button id=g onclick=\"document.body.insertAdjacentHTML('beforeend','<pre>LC56000777\\nDESTINO: CLIENTE UNO\\nPIEZAS</pre>')\">GUIA</button>"
 _m = lambda q, t, cita="": f'<div class="copyable-text" data-pre-plain-text="[14:09, 16/12/2026] {q}: ">' + (f'<div class="quoted-mention"><span class="selectable-text">{cita}</span></div>' if cita else "") + f'<span class="selectable-text copyable-text"><span>{t}</span></span></div><span>14:09</span>'
-WA = "<title>WhatsApp</title><h1>WhatsApp de prueba</h1><div id=side><div id=bus contenteditable=true>viejo</div></div><div id=caja contenteditable=true>no tocar</div><button id=ch onclick=\"document.getElementById('main').hidden=0;document.getElementById('main').innerHTML=document.getElementById('t').innerHTML\">Chat Ventas</button><div id=main hidden></div><template id=t>" + \
+WA = "<title>WhatsApp</title><h1>WhatsApp de prueba</h1><div id=side><div id=bus contenteditable=true>viejo</div><button id=chip role=tab aria-selected=false>TECNODIGI 1</button><div role=listitem><span title=\"Chat Ventas\">Chat Ventas</span><span title=\"Buscar en TECNODIGI\">x</span></div><div role=listitem><span title=\"Bodega Prueba\">Bodega Prueba</span></div></div><div id=caja contenteditable=true>no tocar</div><button id=ch onclick=\"document.getElementById('main').hidden=0;document.getElementById('main').innerHTML=document.getElementById('t').innerHTML\">Chat Ventas</button><div id=main hidden></div><template id=t><header><span dir=auto>Chat Ventas</span></header>" + \
      _m("Ana Ventas", "Buenos días") + _m("Ana Ventas", "Factura 99620<br>Dirección: Av. Loja 3-45, Cuenca<br>3 bultos") + _m("Luis", "<b>99621</b> solo factura &lt;img src=x onerror=alert(1)&gt;") + _m("Luis", "son 2 cajas", "Pedro: factura 99623") + "</template>"
 class W(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -139,11 +139,13 @@ def todo():
         one.evaluate("document.querySelectorAll('tr').forEach(t=>{if(t.textContent.includes('99623'))t.remove()})"); toca("Reporte JAT"); rep.evaluate(f"[...document.querySelectorAll('.imp[data-sec=\"{P}623\"] button')].find(b=>b.textContent==='Imprimir').click()")
         ok("si no está a la vista, guía a la persona", espera(lambda: ventana().child_window(title_re="Abre la lista Facturación.*99623.*", control_type="Text").exists())); foto(23)
         toca("Recargar"); time.sleep(2); toca("Ya está a la vista"); ok("y sigue desde ahí", texto("Factura 99623: ¿salió bien el papel?")); time.sleep(3); toca("Sí, ya está impresa"); ok("fila de una", espera(lambda: est(623) == "impresa") and espera(lambda: rep.evaluate("document.querySelectorAll('.imp').length") == 1)); toca("OneView")
-        # formulario: buscar la nota en WhatsApp y volver a la misma factura
-        toca("Reporte JAT"); rep.evaluate("location.hash='#llenar'"); ok("formulario con las tres", espera(lambda: "Factura 1 de 3" in rep.inner_text("main")), rep.inner_text("main")); time.sleep(1); foto(30)
-        rep.click("text=Buscar en WhatsApp"); wa = espera(lambda: pag("web.whatsapp.com")); ok("busca el número en WhatsApp", espera(lambda: wa.inner_text("#bus").strip() == "99620"), wa and wa.inner_text("#bus")); ok("nunca escribe en el chat", wa.inner_text("#caja") == "no tocar"); wa.click("#ch"); time.sleep(1); foto(31)
-        toca("JAT WhatsApp: leer facturas"); ok("vuelve con la nota puesta", espera(lambda: "Notas de WhatsApp: 1" in rep.inner_text("main")) and rep.evaluate("document.querySelector('#llenar-form [aria-label=Bultos]').value") == "3", rep.inner_text("main")); time.sleep(1); foto(32)
-        ok("todavía no guardó", not any(x["bultos"] for x in app.base.reporte())); toca("OneView")
+        # WhatsApp: busca el número y lee solo el chat abierto, únicamente si está en la lista TECNODIGI
+        toca("Reporte JAT"); rep.evaluate("location.hash='#imprimir'"); espera(lambda: rep.hay("#estado")); rep.evaluate(f"chrome.webview.postMessage('whatsapp:{P}620')")
+        notas = lambda: len(app.base.q("SELECT 1 FROM notas")); wa = espera(lambda: pag("web.whatsapp.com")); ok("busca el número en WhatsApp", espera(lambda: wa.inner_text("#bus").strip() == "99620"), wa and wa.inner_text("#bus")); ok("nunca escribe en el chat", wa.inner_text("#caja") == "no tocar"); wa.click("#ch"); time.sleep(6); foto(31)
+        ok("sin elegir TECNODIGI no lee nada", notas() == 0 and not app.base.ajuste("wa_chats"), app.wa); wa.evaluate("document.querySelector('#chip').setAttribute('aria-selected','true')")
+        ok("chat de TECNODIGI: lo lee solo", espera(lambda: notas() == 3, 30), (app.wa, app.base.q("SELECT secuencial, texto FROM notas"))); ok("aprende los nombres de la lista", app.base.ajuste("wa_chats") == ["Chat Ventas", "Bodega Prueba"], app.base.ajuste("wa_chats"))
+        wa.evaluate("document.querySelector('#main header span').textContent='Familia';document.querySelector('#main .selectable-text').textContent='Factura 99623 con 9 bultos'"); time.sleep(7); ok("otro chat se descarta", notas() == 3 and app.wa["estado"] == "otro", app.wa)
+        ok("y lo dice arriba", "WhatsApp: leído" in rep.inner_text("#estado"), rep.inner_text("#estado")); wa.evaluate("document.querySelector('#chip').setAttribute('aria-selected','false')"); toca("Reporte JAT"); rep.evaluate("location.hash='#pendientes'"); time.sleep(1); foto(30); rep.evaluate("location.hash='#imprimir'"); toca("OneView")
         # vigía: lee la lista sola, sin duplicar, y avisa si se cerró la sesión
         toca("Reporte JAT"); EXTRA.append(FILAS.split("</tr>")[0].replace("620", "624").replace("CLIENTE UNO", "CLIENTE VIGIA") + "</tr>"); rep.evaluate("chrome.webview.postMessage('vigia:ahora')")
         ok("trae sola la factura nueva", espera(lambda: len(app.base.q("SELECT 1 FROM facturas WHERE cliente='CLIENTE VIGIA'")) == 1, 60) and len(app.base.q("SELECT 1 FROM facturas")) == 4, app.base.q("SELECT secuencial FROM facturas"))

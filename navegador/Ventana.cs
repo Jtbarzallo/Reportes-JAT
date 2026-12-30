@@ -33,6 +33,7 @@ namespace NavegadorJat
         readonly Timer reloj = new Timer { Interval = 1500 }; bool probando, encendi;
         public bool Fallo;
         // Vigía de OneView: lee la lista cada 5 minutos (10 si nadie usa la computadora). Así la sesión no caduca.
+        readonly Timer chat = new Timer { Interval = 1000 * (int.TryParse(Environment.GetEnvironmentVariable("NAVEGADOR_JAT_CHAT"), out int sc) && sc > 0 ? sc : 30) }; bool leeChat;
         readonly Timer vigia = new Timer { Interval = 15000 }; DateTime proxima; bool leyendo;
         static readonly int Cada = int.TryParse(Environment.GetEnvironmentVariable("NAVEGADOR_JAT_VIGIA"), out int sg) && sg > 0 ? sg : 300;
         // Factura que se está imprimiendo: cuál, desde cuándo, y si se pidió desde la fila de Reporte JAT.
@@ -73,6 +74,7 @@ namespace NavegadorJat
             SizeChanged += (s, e) => Pintar();
             reloj.Tick += async (s, e) => await Seguro(Esperar);
             proxima = DateTime.Now.AddSeconds(Math.Min(Cada, 60)); vigia.Tick += async (s, e) => await Seguro(() => Vigia(false)); vigia.Start();
+            chat.Tick += async (s, e) => { try { await LeerChat(); } catch (Exception x) { Programa.Anotar(x); } }; chat.Start();      // va solo: si falla no interrumpe a la persona
             Shown += async (s, e) => await Seguro(Empezar);
         }
 
@@ -276,6 +278,23 @@ if(t=='hidden'||t=='password'||t=='submit'||t=='button'||i.readOnly)return;if(t=
             finally { leyendo = false; }
         }
 
+        // El chat que la persona tiene abierto en WhatsApp pasa solo a Reporte JAT, que descarta los que no son de la lista TECNODIGI. Solo mira: no toca ni abre chats.
+        async Task LeerChat()
+        {
+            var wa = pestanas.FirstOrDefault(q => q.Fija && q.Inicio == Ajustes.WhatsApp);
+            if (leeChat || IsDisposed || wa?.Web == null || wa.Mensaje != null || !Ajustes.EsWhatsApp(wa.Dir) || reporte.Web == null || reporte.Mensaje != null) return;
+            leeChat = true;
+            try
+            {
+                var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                var codigo = js.Deserialize<string>(await reporte.Web.ExecuteScriptAsync("typeof lectorSolo==='function'?lectorSolo():''"));
+                if (string.IsNullOrEmpty(codigo)) return;
+                var r = await wa.Web.ExecuteScriptAsync(codigo);
+                if (r.StartsWith("{")) await reporte.Web.ExecuteScriptAsync("void jatChat(" + r + ")");
+            }
+            finally { leeChat = false; }
+        }
+
         Task Contar(string estado, int seg) => reporte.Web == null || reporte.Mensaje != null ? Task.CompletedTask
             : (Task)reporte.Web.ExecuteScriptAsync("void (typeof jatVigia==='function'&&jatVigia({estado:'" + estado + "',proximo:" + seg + "}))");
 
@@ -338,7 +357,7 @@ return 'ok';})('NUM')";
             var wa = pestanas.First(q => q.Fija && q.Inicio == Ajustes.WhatsApp); var num = fac.Substring(16).TrimStart('0');
             try { Clipboard.SetText(num); } catch (System.Runtime.InteropServices.ExternalException) { }
             await Ir(wa);
-            Tira(wa, "Abre el chat que habla de la " + num + " y toca JAT WhatsApp. Si no la busca sola, pega el número en el buscador.", Gris("Volver al formulario", () => { QuitarTira(wa); Mostrar(reporte); }));
+            Tira(wa, "Abre el chat que habla de la " + num + " y toca JAT WhatsApp. Si no la busca sola, pega el número en el buscador.", Gris("Volver a Reporte JAT", () => { QuitarTira(wa); Mostrar(reporte); }));
             for (int i = 0; i < 25 && !wa.Caja.IsDisposed && actual == wa && wa.Web != null; i++)       // la primera vez WhatsApp tarda en abrir
             {
                 if (Ajustes.EsWhatsApp(wa.Dir) && await wa.Web.ExecuteScriptAsync(BuscaWhatsApp.Replace("'NUM'", "'" + num + "'")) == "\"ok\"") return;

@@ -38,6 +38,7 @@ class Sincronizador:
         self.archivo = os.path.join(datos, "excel_en_linea.json.gz")
         self.candado = threading.RLock()
         self.error, self.espera, self.escrito, self._firma, self._desde = "", "", 0, None, 0
+        self.ve, self.retener, self._quedan = {}, set, False      # ve: lo que se ve en el Excel, {tabla: {id: (fila, {campo: valor})}}
         self.huecos, self._version = None, None          # huecos: {tabla: {id: (fila, {campo: columna})}}
         self.e = {}
         with contextlib.suppress(OSError, ValueError, EOFError):
@@ -61,7 +62,7 @@ class Sincronizador:
         return [s.st_mtime_ns, s.st_size]
 
     def estado(self):
-        return {"ruta": self.ruta, "cuando": self.e.get("cuando", 0), "error": self.error, "espera": self.espera, "alto": self.e.get("alto", "")}
+        return {"ruta": self.ruta, "cuando": self.e.get("cuando", 0), "error": self.error, "espera": self.espera, "alto": self.e.get("alto", ""), "rechazadas": sum(v >= 3 for v in (self.e.get("puestas") or {}).values())}
 
     def _leer(self, ruta):
         try:
@@ -136,7 +137,8 @@ class Sincronizador:
         """La foto de cómo está el Excel (para saber qué cambia después) y las casillas que se ven vacías."""
         self.e["foto"] = {t: [[i, d["_fila"] if "_fila" in d else n, _clave(t, d), [d.get(c) for c in COLS[t]]] for n, (i, d) in enumerate(zip(ids[t], datos[t]))] for t in COLS}
         self.huecos = {t: {i: (d["_fila"], d["_huecos"]) for i, d in zip(ids[t], datos[t]) if i} for t in ("despachos", "online")}
-        self._cols = datos["cols_online"]
+        self.ve = {t: {i: (d["_fila"], d.get("_ve") or d) for i, d in zip(ids[t], datos[t]) if i} for t in ("despachos", "online")}
+        self._cols, self._cols_rep = datos["cols_online"], datos["cols_rep"]
         self._ultima = max((d["_fila"] for d in datos["online"]), default=1)
         self._docs = {k for d in datos["online"] for k in documentos(d["serie"] or "")} | {reglas.clave(d["serie"]) for d in datos["online"]}
         for k, v in list(self.e["puestas"].items()):         # llegó al Excel: si después alguien la borra, se respeta
@@ -238,9 +240,18 @@ class Sincronizador:
                 b._hist(con, QUIEN, t, 0, "choque", f"Fila {d.get('_fila', '')} ({e})"[:200], None, " | ".join(str(d[c]) for c in COLS[t] if d.get(c) is not None))
 
     # ------------------------------------------------------ programa → Excel
+    def obligar(self, t, i, campos):
+        """La persona pidió corregir estas casillas aunque en el Excel ya tengan un dato."""
+        with self.candado:
+            if self.ruta:
+                self.e.setdefault("obligar", {}).update({f"{t}:{i}:{c}": 0 for c in campos})
+                self._version = None
+                self._guardar()
+
     def _por_poner(self):
         """Casillas vacías del Excel para las que el programa ya tiene el dato: {(hoja, fila, columna): (valor, marca)}"""
-        r, puestas = {}, self.e["puestas"]
+        r, puestas, espera = {}, self.e["puestas"], self.retener()        # espera: lo de WhatsApp que la guía todavía puede corregir
+        self._quedan = bool(espera)
         reporte = {x["id"]: x for x in self.base.reporte()}
         desde = (dt.date.today() - dt.timedelta(days=60)).isoformat()
         for t, hoja in (("despachos", excel.REP), ("online", SECCIONES["online"]["hoja"])):
@@ -248,14 +259,25 @@ class Sincronizador:
             tipo = {c.id: c.tipo for c in (DESPACHO if t == "despachos" else SECCIONES["online"]["campos"])}
             for i, (n, huecos) in self.huecos[t].items():
                 x = filas.get(i)
-                if not x or t == "despachos" and (x["anulada"] or reglas.es_solo_documento(x["observaciones"]) or (x["fecha"] or x["fecha_guia"] or "") < desde):
+                if not x or t == "despachos" and (x["anulada"] or (x["fecha"] or x["fecha_guia"] or "") < desde):
                     continue
                 for c, col in huecos.items():
                     k = f"{t}:{i}:{c}"
-                    if c in ("otros", "alertas", "observaciones", "vendido", "segmento", "serie") or excel.vacia(x[c]) or c == "guia" and sin_numero(x[c]) or not 0 <= puestas.get(k, 0) < 3:
+                    if (t, i, c) in espera or t == "despachos" and c != "observaciones" and reglas.es_solo_documento(x["observaciones"]):
+                        continue
+                    if c in ("otros", "alertas", "vendido", "segmento", "serie") or excel.vacia(x[c]) or c == "guia" and sin_numero(x[c]) or not 0 <= puestas.get(k, 0) < 3:
                         continue
                     if c == "transporte" and t == "despachos" and not reglas.courier_de_guia(x["guia"]):
                         continue
+                    r[hoja, n, col] = (self._valor(x[c], tipo[c], c), k)
+            for k, veces in list(self.e.get("obligar", {}).items()):
+                t_, i, c = k.split(":")
+                if t_ != t:
+                    continue
+                x, (n, v), col = filas.get(int(i)), self.ve[t].get(int(i)) or (0, {}), (self._cols_rep if t == "despachos" else self._cols).get(c)
+                if not x or not n or not col or excel.vacia(x[c]) or veces >= 3 or reglas.clave(v.get(c)) == reglas.clave(x[c]) or tipo[c] == "numero" and reglas.numero(v.get(c)) == x[c]:
+                    del self.e["obligar"][k]
+                else:
                     r[hoja, n, col] = (self._valor(x[c], tipo[c], c), k)
         # ventas online que el programa tiene y la hoja no
         n = self._ultima
@@ -267,7 +289,7 @@ class Sincronizador:
                 continue
             n += 1
             for c in SECCIONES["online"]["campos"]:
-                if c.id in cols and x[c.id] not in (None, ""):
+                if c.id in cols and x[c.id] not in (None, "") and ("online", x["id"], c.id) not in espera:
                     r[SECCIONES["online"]["hoja"], n, cols[c.id]] = (self._valor(x[c.id], c.tipo, c.id), k)
         return r
 
@@ -295,7 +317,8 @@ class Sincronizador:
                 raise Movido
             self.e["escribiendo"] = True
             for k in {k for _, k in poner.values()}:
-                self.e["puestas"][k] = self.e["puestas"].get(k, 0) + 1
+                d = self.e["obligar"] if k in self.e.get("obligar", {}) else self.e["puestas"]
+                d[k] = d.get(k, 0) + 1
             self._guardar()
             f.write(datos); f.truncate(); f.flush(); os.fsync(f.fileno())
         os.remove(resguardo)
@@ -380,7 +403,7 @@ class Sincronizador:
                     return bool(n)
                 poner = self._por_poner()
                 if not poner:
-                    self._version, self.espera = self.base.version, ""
+                    self._version, self.espera = None if self._quedan else self.base.version, ""
                     return bool(n)
                 if self._otra_copia(ruta):
                     raise Invalido(f"Hay {len(poner)} datos por poner en el Excel, pero OneDrive no los aceptó porque estaba abierto e hizo otra copia. Cierra la pestaña del Excel en línea y borra la copia que dice “{os.environ.get('COMPUTERNAME')}”")

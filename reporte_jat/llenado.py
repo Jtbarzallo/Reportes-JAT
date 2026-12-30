@@ -76,6 +76,9 @@ def _minutos(a, b):
         return 9e9
 
 
+MIOS = "TECNODIGI"          # la lista de WhatsApp donde están las indicaciones de las facturas. Lo de otros chats se descarta
+
+
 class Notas:
     def __init__(self, base, ruta=None):
         self.base = base
@@ -87,6 +90,27 @@ class Notas:
         if self._lector[0] != v:
             self._lector = (v, mensajes.Lector(self.base))
         return self._lector[1]
+
+    # ------------------------------------------------- chats de la lista TECNODIGI
+    def chats(self):
+        return {busca(x) for x in self.base.ajuste("wa_chats", [])}
+
+    def chat_abierto(self, d):
+        """Lo manda el Navegador JAT: el chat que la persona tiene abierto. Solo se lee si está en la lista TECNODIGI."""
+        vistos = [n for x in list(d.get("nombres") or [])[:300] if (n := reglas.limpio(x)[:80])]
+        hay = self.chats()
+        if nuevos := [x for x in dict.fromkeys(vistos) if busca(x) not in hay]:
+            self.base.poner_ajuste("wa_chats", (self.base.ajuste("wa_chats", []) + nuevos)[-500:])
+            hay = self.chats()
+        titulos = [reglas.limpio(x)[:80] for x in list(d.get("titulos") or [])[:3]]
+        chat = next((x for x in titulos if x and busca(x) in hay), "")
+        if not chat:
+            return {"estado": "sin-lista" if not hay else "otro" if titulos else "sin-chat", "chat": "", "nuevas": 0}
+        m = [x | {"chat": chat} for x in list(d.get("mensajes") or [])[-200:] if isinstance(x, dict)]
+        n = self.anotar(m, "WhatsApp")
+        if m:
+            self.base.poner_ajuste("wa_leido", dt.datetime.now().strftime("%Y-%m-%d %H:%M"))
+        return {"estado": "bien", "chat": chat, "nuevas": n}
 
     # ------------------------------------------------------------- Alertas JAT
     def alertas(self):
@@ -101,7 +125,8 @@ class Notas:
             s = os.stat(self.ruta)
         except OSError:
             return 0
-        visto = (s.st_mtime, s.st_size, *self.base.q("SELECT count(*) n, max(id) m, (SELECT max(id) FROM online) o FROM facturas")[0].values())
+        mios = self.chats()
+        visto = (s.st_mtime, s.st_size, len(mios), *self.base.q("SELECT count(*) n, max(id) m, (SELECT max(id) FROM online) o FROM facturas")[0].values())
         if visto == self._visto:
             return 0
         chats = {}
@@ -111,7 +136,7 @@ class Notas:
                 with contextlib.suppress(ValueError, KeyError, TypeError):
                     m = json.loads(l)
                     t = str(m["texto"])
-                    if str(m["hora"]) < desde or t.startswith("Download completed"):
+                    if str(m["hora"]) < desde or t.startswith("Download completed") or busca(str(m["chat"])) not in mios:
                         continue
                     t = re.sub(r"\n?✉[^\n]*no le[ií]dos?[^\n]*", "", t)
                     q = re.match(r"([^\n]{1,60}?)\u200e: ?", t)              # en los grupos, quien escribe va adelante
@@ -198,6 +223,47 @@ class Notas:
                                 sug[c["campo"]] = {"valor": c["valor"], "seguro": seguro and r[c["campo"]] in (None, "")}
             notas.append(n | {"motivo": MOTIVOS.get(n["motivo"], ""), "datos": propias})
         return {"linea": {k: v for k, v in r.items() if k not in ("_b", "busca")}, "falta": falta(r), "notas": notas, "sugerido": sug}
+
+    def dice(self, sec):
+        """Lo que WhatsApp dice de esta factura, juntando sus mensajes: manda el más nuevo. Solo los que la nombran."""
+        if not (l := self.base.q("SELECT cuando, quien, texto FROM notas WHERE secuencial=? AND (motivo IN ('factura','sigue') OR origen='Pegado') ORDER BY cuando DESC, id DESC LIMIT 15", sec)):
+            return {}
+        lec, r, solo = self.lector(), {}, None
+        for n in l:
+            t = n["texto"] if sec in [x[2] for x in lec.refs(n["texto"])] else sec + "\n" + n["texto"]
+            for g in lec.pedazos(t):
+                s = {x[2] for x in g["refs"]}
+                if sec not in s or g.get("heredado") or not (d := g["d"]):
+                    continue
+                if solo is None and ("bultos" in d or "destino" in d or "SOLO FACTURA" in d.get("notas", ())):
+                    solo = "SOLO FACTURA" in d.get("notas", ())
+                x = {"ciudad": d.get("ciudad"), "direccion": d.get("destino") if d.get("etiqueta") else None}
+                if len(s) == 1:                               # con varias facturas no se sabe de cuál son
+                    x |= {"bultos": d.get("bultos"), "peso": d.get("peso")}
+                for k, v in x.items():
+                    if v:
+                        r.setdefault(k, v)
+                r.setdefault("texto", n["texto"]); r.setdefault("quien", n["quien"])
+        return r | {"solo": bool(solo)} if r else {}
+
+    def llenar_solo(self, dias=15):
+        """Reporte: lo que WhatsApp dice con claridad entra en las casillas vacías de facturas sin guía. Lo borrado o corregido no se repite."""
+        from .lugar import WHATS_SOLO
+        puso = {(h["fila"], h["campo"]) for h in self.base.q("SELECT fila, campo FROM historial WHERE tabla='despachos' AND quien=?", WHATS_SOLO)}
+        con = {x["secuencial"] for x in self.base.q("SELECT DISTINCT secuencial FROM notas WHERE motivo IN ('factura','sigue')")}
+        desde, l = (dt.date.today() - dt.timedelta(days=dias)).isoformat(), []
+        for r in self.base.reporte():
+            if r["secuencial"] not in con or r["guia"] or r["anulada"] or (r["fecha"] or "") < desde:
+                continue
+            for k, s in self.ficha(r["id"])["sugerido"].items():
+                if s["seguro"] and (r["id"], k) not in puso:
+                    l.append((r["id"], k, f"{s['valor']}/{s['valor']}" if k == "bultos" else s["valor"], r[k]))
+        if l:
+            with self.base.cambio():
+                for i, k, v, antes in l:
+                    with contextlib.suppress(Conflicto, Invalido):
+                        self.base.cambiar(WHATS_SOLO, "despachos", i, k, v, antes)
+        return len(l)
 
     def guardar(self, quien, id, campos, antes):
         """Guarda lo que la persona escribió. Si alguien cambió algo mientras tanto, no guarda nada y lo dice."""

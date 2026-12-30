@@ -140,6 +140,20 @@ class Lector:
             d = re.sub(r"\s+", " ", d).strip(" ,;:.-*_")
             if d and len(d) > 2:
                 r["destino"] = d[:250]; r["etiqueta"] = etiqueta
+        if m := re.search(r"^[^\w\n]*(?:ciudad|cant[oó]n)(?:\s+de\s+(?:env[ií]o|entrega|destino))?[\s*_]*[:=]\s*([^\n]{3,60})", t, re.I | re.M):      # lo dice con su título: esa vale
+            x = re.sub(r"\s+", " ", _CORTE.split(m[1])[0]).strip(" ,;:.-*_").upper()
+            w = " " + re.sub(r"[^a-z0-9ñ ]", " ", _liso(x)) + " "
+            r["ciudad"] = next((c.upper() for c in self.ciudades if f" {c} " in w), x)
+            return r
+        # “Av. Quito 100 y Loja”: calles con nombre de ciudad. En una dirección solo vale la ciudad del final o la que va tras una coma
+        if r.get("destino") and _CALLE.search(_liso(r["destino"])):
+            d = _liso(r["destino"])
+            c = max(((x.start(), c) for c in self.ciudades for x in re.finditer(rf"(?:[,;(\-–]\s*|\ben\s+){re.escape(c)}\b(?!\s+y\b)", d)), default=(0, None))[1] or next((c for c in self.ciudades if re.search(rf"(?<!\by )(?<!calle )(?<!av )(?<!av\. )(?<!avenida )\b{re.escape(c)}\W*$", d)), None)
+            if not c and (m := re.search(r"\b(?:para|a|hacia|ciudad(?: de)?)\s+(" + "|".join(map(re.escape, self.ciudades)) + r")\b", b)) if self.ciudades else False:
+                c = m[1]
+            if c:
+                r["ciudad"] = c.upper()
+            return r
         w = " " + re.sub(r"[^a-z0-9ñ ]", " ", _liso(r.get("destino") or t)) + " "
         c = next((c for c in self.ciudades if f" {c} " in w), None) or next((c for c in self.ciudades if f" {c} " in " " + re.sub(r"[^a-z0-9ñ ]", " ", b) + " "), None)
         if c and ("destino" in r or re.search(rf"\b(?:a|para|en|hacia|ciudad|de|sucursal|local)\b[\s:]+(?:la )?(?:de )?{re.escape(c)}\b", b)):

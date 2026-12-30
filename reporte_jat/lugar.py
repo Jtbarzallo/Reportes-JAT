@@ -114,6 +114,11 @@ def pegar(base, quien, lector, id, texto):
 GUIA_SOLA, WHATS_SOLO = "Guía PDF (solo)", "WhatsApp (solo)"
 
 
+def de_whatsapp(base):
+    """{(tabla, id, campo): valor} que entró solo desde WhatsApp."""
+    return {(h["tabla"], h["fila"], h["campo"]): json.loads(h["despues"] or "null") for h in base.q("SELECT tabla, fila, campo, despues FROM historial WHERE quien=? AND accion='cambiar' ORDER BY id", WHATS_SOLO)}
+
+
 def completar(base, guias, lector):
     """Llena la hoja Ventas online con lo que dicen la guía ya hecha y los mensajes. Devuelve (casillas llenadas, si terminó).
 
@@ -150,6 +155,8 @@ def completar(base, guias, lector):
         if f["guia"] and not f["transporte"] and (t := reglas.courier_de_guia(f["guia"])):
             pon(f, GUIA_SOLA, {"transporte": t})
         g = dame(f["serie"], f["guia"], f["cliente"]) if f["guia"] else {}
+        if f["guia"] and g is not None:
+            guias.vistas.add(("online", f["id"]))
         if g is None:
             todo = False
         elif g:
@@ -185,18 +192,21 @@ def completar_reporte(base, guias, huecos, dias=60):
 
     huecos: {id: campos que en el Excel se ven vacíos o en 0}. Lo escrito manda; lo que alguien borró o corrigió no se vuelve a poner."""
     puso = {(h["fila"], h["campo"]) for h in base.q("SELECT fila, campo FROM historial WHERE tabla='despachos' AND quien=?", GUIA_SOLA)}
+    wa = de_whatsapp(base)                        # lo que puso WhatsApp cede ante la guía: la guía dice a dónde fue de verdad
+    suyo = lambda r, k: wa.get(("despachos", r["id"], k), wa) == r[k]
     desde, dame, cambios, todo = (dt.date.today() - dt.timedelta(days=dias)).isoformat(), guias.buscador(), [], True
     for r in base.reporte():
         if (r["fecha"] or r["fecha_guia"] or "") < desde or not reglas.courier_de_guia(r["guia"]) or r["anulada"] or reglas.es_solo_documento(r["observaciones"]):
             continue
         ve = huecos.get(r["id"], ())
-        falta = [k for k in ("direccion", "ciudad", "peso", "bultos") if (r["id"], k) not in puso and r[k] in (None, "", "0", 0) and (k in ve or not r[k + "_f"] or r[k + "_f"] == "0")]
+        falta = [k for k in ("direccion", "ciudad", "peso", "bultos") if (r["id"], k) not in puso and (suyo(r, k) or r[k] in (None, "", "0", 0)) and (suyo(r, k) or k in ve or not r[k + "_f"] or r[k + "_f"] == "0")]
         if not falta:
             continue
         g = dame(r["secuencial"], r["guia"], r["cliente"])
         if g is None:
             todo = False
             continue
+        guias.vistas.add(("despachos", r["id"]))
         cambios += [(r["id"], k, g[k].upper() if k == "ciudad" else g[k], r[k]) for k in falta if g.get(k)]
     if cambios:
         with base.cambio():

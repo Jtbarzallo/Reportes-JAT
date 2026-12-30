@@ -3,6 +3,19 @@
 > 📌 **Regla fija de Jorge (24 dic 2026), para todas las aplicaciones:** estar siempre a la vanguardia.
 > En cada cambio: hacer lluvia de ideas, buscar mejoras en cualquier aspecto (no solo las que pide Jorge), avisarle y proponerle innovaciones. Lo propuesto se anota en la lista de mejoras y lo hecho, aquí.
 
+## 30 dic 2026: v1.20.0, buscador en vez de la hoja del Reporte
+- Jorge: "es innecesario tener una hoja de reporte, porque está en Excel en línea; tal vez sería mejor un buscador". Y: "el programa tiene que llenar la tabla basándose en WhatsApp y en las guías; solo avisar si hay inconsistencia en los dos últimos días". Y: las indicaciones están en TECNODIGI de WhatsApp; "el resto descarta".
+- Fuera de la pantalla: Reporte de facturación y Llenar datos (unas 170 líneas menos). Los datos y las rutas internas siguen: los usan el Excel, las guías y el buscador.
+- `App.buscar()`: Reporte y Ventas online, con lo que se ve en el Excel (`Sincronizador.ve`).
+- `Notas.llenar_solo()`: WhatsApp llena casillas vacías de facturas sin guía. Solo mensajes que nombran la factura; con varias facturas juntas no pone bultos ni peso.
+- La guía corrige lo que puso WhatsApp. Por eso eso no sube al Excel hasta leer la guía o hasta los dos días (`App.retenidas`). Las observaciones suben enseguida; antes no subían nunca.
+- `avisos.py`: WhatsApp contra guía, Excel contra guía, solo factura con guía, y pedido sin guía de un día anterior. Dos últimos días con facturas, hasta 5 atrás por fines de semana. "Vale la guía" es lo único que escribe encima de un dato del Excel.
+- Si un dato no entra en el Excel en tres intentos, ahora se avisa; antes se callaba.
+- WhatsApp estaba parado desde el 16 dic porque solo llegaba por Alertas JAT. Ahora el Navegador JAT lee cada 30 s el chat abierto (`lectorSolo`). Los nombres se aprenden mirando la lista con TECNODIGI elegido. No abre chats: los marcaría como vistos. TECNODIGI es una lista de chats, no un solo grupo.
+- Error encontrado en las pruebas: "Av. Quito 100 y Loja, Ciudad: Ambato" daba QUITO. Ahora vale la que lleva título, o la del final.
+- Respaldo: avisos aceptados, chats y fecha de lectura van en la misma base, con sus copias; el Excel, con su copia diaria.
+- Falta confirmar con el WhatsApp y el Excel reales: se probó con páginas imitadas.
+
 ## 15 dic 2026: v1.0.0
 - Pedido de Jorge: "un programa que haga lo mismo que este Excel" (reporte de facturación de bodega). Decidió: reemplaza al Excel; se usa en su PC de la oficina y sus compañeros también llenan; las facturas entran desde la página de OneView; incluye Clientes, Series Yamaha, Ventas online y Servicio técnico; y "tiene que seguir en expansión".
 - Python 3.12 + SQLite + navegador. `modulos.py` (mapa de secciones y columnas), `reglas.py` (fórmulas del Excel), `datos.py`, `excel.py`, `oneview.py`, `servidor.py`, `ventana.py`.

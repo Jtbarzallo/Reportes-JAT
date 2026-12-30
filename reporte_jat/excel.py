@@ -123,8 +123,8 @@ def _leer(ruta, avance, abiertos):
                           "transporte": reglas.transporte_limpio(mano(9)) or None, "guia": una(mano(10)), "peso": peso,
                           "bultos": una(mano(13)), "vendido": una(v[15]), "_fila": n,
                           # el transporte con fórmula se calcula solo al poner el peso: no se pisa
-                          "_huecos": {k: pos[i] + 1 for k, i in _HUECOS.items() if vacia(v[i]) and not (k == "transporte" and _es_formula(fo[i]))}})
-    datos["cols_online"] = {}
+                          "_ve": {k: v[i] for k, i in _HUECOS.items()}, "_huecos": {k: pos[i] + 1 for k, i in _HUECOS.items() if vacia(v[i]) and not (k == "transporte" and _es_formula(fo[i]))}})
+    datos["cols_online"], datos["cols_rep"] = {}, {k: pos[i] + 1 for k, i in _HUECOS.items()}
     datos["despachos"], datos["siempre_laar"] = despachos, sorted(siempre)
 
     for i, (k, s) in enumerate(SECCIONES.items()):
@@ -162,7 +162,7 @@ def _leer(ruta, avance, abiertos):
 
 COLUMNAS_REP = ["Fecha de comprobante", "Secuencial", "Razón social", "SERIES YAMAHA", "ALERTAS", "OBSERVACIONES", "DIRECCIONES MULTIPLES",
                 "DIRECCION", "CIUDAD", "TRANSPORTE", "GUIA", "PESO", "KG", "BULTOS", "Saldo", "VENDIDO HASTA LA FECHA"]
-_HUECOS = {"fecha_guia": 0, "direccion": 7, "ciudad": 8, "transporte": 9, "guia": 10, "peso": 11, "bultos": 13}
+_HUECOS = {"fecha_guia": 0, "observaciones": 5, "direccion": 7, "ciudad": 8, "transporte": 9, "guia": 10, "peso": 11, "bultos": 13}
 
 
 def guardar(base, quien, datos, raros, avance=lambda t, p: None):

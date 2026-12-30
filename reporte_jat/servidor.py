@@ -4,7 +4,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import crear_guia, excel, impresion, llenado, mensajes, oneview, reglas, sistema, pendientes, lugar
+from . import avisos, crear_guia, excel, impresion, llenado, mensajes, oneview, reglas, sistema, pendientes, lugar
 from .datos import Base, Conflicto, Invalido
 from .guias import AUTO, Guias, buscar_carpetas
 from .sinc import Sincronizador, buscar_excel
@@ -38,6 +38,8 @@ class App:
         self.candado_act = threading.Lock()
         self.guias = Guias(self.base, self.datos)
         self.sinc = Sincronizador(self.base, self.datos, self.docs)
+        self.sinc.retener = self.retenidas
+        self.avisos, self.wa = [], {}
 
     def por_imprimir(self):
         """Cuántas faltan. Se recuerda mientras nada cambie: la pantalla lo pregunta cada 4 segundos."""
@@ -56,8 +58,8 @@ class App:
             self._estado = (v, {"facturas": un("SELECT count(*) x FROM facturas"), "oneview": un("SELECT max(cuando) x FROM historial WHERE accion='oneview'")})
         g, s = self.guias.resultado, self.sinc.estado()
         vg = self.vigia if time.time() - self.vigia.get("cuando", 0) < 3 * self.vigia.get("proximo", 300) + 60 else {}      # si el navegador se cerró, no se muestra
-        return self._estado[1] | {"revision": self.revision, "vigia": vg, "guias": g and g.get("cuando"), "guias_auto": self.base.ajuste("guias_auto") != "0", "alertas": self.notas.alertas(),
-                                  "excel": {"conectado": bool(s["ruta"]), "cuando": s["cuando"], "error": s["error"], "espera": bool(s["espera"])}}
+        return self._estado[1] | {"revision": self.revision, "vigia": vg, "guias": g and g.get("cuando"), "guias_auto": self.base.ajuste("guias_auto") != "0", "alertas": self.notas.alertas(), "avisos": len(self.avisos),
+                                  "wa": {"leido": self.base.ajuste("wa_leido")} | (self.wa if time.time() - self.wa.get("cuando", 0) < 180 else {}), "excel": {"conectado": bool(s["ruta"]), "cuando": s["cuando"], "error": s["error"], "espera": bool(s["espera"])}}
 
     def por_llenar(self):
         v = self.base.version
@@ -91,10 +93,52 @@ class App:
             for f in pendientes.lista(b, self.guias)[:200]:          # deja leídas las direcciones: la pantalla no espera
                 f["guia"] and self.guias.destinos(f["cliente"])
             self.llenar_reporte()
+        try:
+            self.notas.llenar_solo()
+        except Exception:                                     # un mensaje raro no detiene lo demás
+            sistema.anotar_error("llenar con WhatsApp: " + traceback.format_exc())
         self.llenar_online()                                  # aunque no haya carpeta de guías, WhatsApp sí sirve
+        self.avisos = avisos.revisar(b, self.guias, self.notas, self.sinc.ve)
+        if n := self.sinc.estado()["rechazadas"]:
+            mal.append({"que": "excel", "texto": f"{n} datos no entraron en el Excel en línea aunque los puse tres veces. Mira si alguien lo tiene abierto"})
         if sistema.onedrive_apagado():
             mal.insert(0, {"que": "onedrive", "texto": "OneDrive está cerrado en la computadora principal: lo nuevo de la nube no ha bajado. Ábrelo y revisa otra vez"})
         return mal
+
+    def retenidas(self):
+        """Lo que puso WhatsApp no sube al Excel hasta leer la guía, que puede corregirlo, o hasta los dos días. Las observaciones suben ya."""
+        r, wa = set(), lugar.de_whatsapp(self.base)
+        if not wa:
+            return r
+        nuevo = (dt.date.today() - dt.timedelta(days=1)).isoformat()
+        en = {"despachos": {x["id"]: x for x in self.base.reporte()}, "online": {x["id"]: x for x in self.base.q("SELECT * FROM online WHERE fecha>=?", (dt.date.today() - dt.timedelta(days=60)).isoformat())}}
+        for (t, i, c), v in wa.items():
+            x = en[t].get(i)
+            if x and c != "observaciones" and x[c] == v and (x["fecha"] or "9") >= nuevo and not (x["guia"] and (t, i) in self.guias.vistas):
+                r.add((t, i, c))
+        return r
+
+    def buscar(self, texto, tope=20):
+        """El buscador del Inicio: Reporte y Ventas online, la más nueva primero, con lo que se ve en el Excel."""
+        pal = reglas.busca(texto).split()[:8]
+        if len("".join(pal)) < 2:
+            return {"total": 0, "filas": []}
+        r = []
+        for x in self.base.reporte():
+            if all(p in x["_b"] for p in pal):
+                r.append({"id": x["id"], "tabla": "despachos", "secuencial": x["secuencial"], "cliente": x["cliente"], "fecha": x["fecha"] or x["fecha_guia"], "observaciones": x["observaciones"], "anulada": bool(x["anulada"])} | {k: x[k + "_f"] for k in ("direccion", "ciudad", "transporte", "guia", "peso", "bultos")})
+        for x in self.base.q("SELECT * FROM online"):
+            if all(p in x["busca"] for p in pal):
+                r.append({"tabla": "online", "secuencial": x["serie"], "anulada": False} | {k: x[k] for k in ("id", "cliente", "fecha", "observaciones", "direccion", "ciudad", "transporte", "guia", "peso", "bultos")})
+        r.sort(key=lambda x: (x["fecha"] or "", x["secuencial"] or ""), reverse=True)
+        n = pal[0] if len(pal) == 1 and pal[0].isdigit() else ""
+        if n:                                                 # el número exacto de factura, primero
+            r.sort(key=lambda x: (re.search(r"(\d+)\D*$", x["secuencial"] or "") or [0, ""])[1].lstrip("0") != n.lstrip("0"))
+        for x in r[:tope]:
+            for k, v in (self.sinc.ve.get(x["tabla"], {}).get(x["id"]) or (0, {}))[1].items():
+                if k in ("direccion", "ciudad", "guia", "peso", "bultos") and not excel.vacia(v):
+                    x[k] = v if isinstance(v, (int, float)) else reglas.limpio(v)
+        return {"total": len(r), "filas": r[:tope]}
 
     def llenar_reporte(self):
         """A lo que tiene guía hecha se le pone la dirección, ciudad, peso y bultos que falten, leídos de la guía."""
@@ -516,10 +560,12 @@ class Pedido(BaseHTTPRequestHandler):
                 return self._enviar(200, app.notas.ficha(int(p["id"])))
             if ruta == "imprimir":
                 return self._enviar(200, {"filas": impresion.fila(b), "hechas": impresion.hechas(b), "version": b.version})
+            if ruta == "buscar":
+                return self._enviar(200, app.buscar(str(p.get("texto") or "")[:100]))
             if ruta == "pendientes":
                 if not app.revision["cuando"]:              # recién encendido: que la revisión empiece ya
                     app.cotejar_ya = True
-                return self._enviar(200, {"filas": pendientes.lista(b, app.guias), "estado": app.estado(), "version": b.version})
+                return self._enviar(200, {"filas": pendientes.lista(b, app.guias), "avisos": app.avisos, "estado": app.estado(), "version": b.version})
             if ruta == "facturas":
                 return self._enviar(200, app.facturas(p))
             if ruta == "linea":
@@ -619,6 +665,19 @@ class Pedido(BaseHTTPRequestHandler):
             return self._enviar(200, {"nuevas": [f["secuencial"] for f in r["nuevas"]] if r else [], "online": len(r["online"]) if r else 0, "imprimir": app.por_imprimir()})
         if ruta == "pendientes/revisar":
             threading.Thread(target=app.cotejar_solo, daemon=True).start()
+            return self._enviar(200, {"ok": 1})
+        if ruta == "whatsapp/solo":
+            x = app.notas.chat_abierto(d)
+            app.wa = x | {"cuando": time.time()}
+            app.cotejar_ya = app.cotejar_ya or bool(x["nuevas"])
+            return self._enviar(200, x)
+        if ruta in ("avisos/bien", "avisos/corregir"):
+            a = next((x for x in app.avisos if x["huella"] == d.get("huella")), None)
+            if ruta == "avisos/bien":
+                avisos.aceptar(b, d["huella"])
+            else:
+                avisos.corregir(b, app.sinc, quien, a)
+            app.avisos = [x for x in app.avisos if x is not a]
             return self._enviar(200, {"ok": 1})
         if ruta == "pendientes/mensaje":
             return self._enviar(200, lugar.pegar(b, quien, app.notas.lector(), abs(int(d["id"])), str(d.get("texto") or "")))

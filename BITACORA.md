@@ -3,6 +3,12 @@
 > 📌 **Regla fija de Jorge (24 dic 2026), para todas las aplicaciones:** estar siempre a la vanguardia.
 > En cada cambio: hacer lluvia de ideas, buscar mejoras en cualquier aspecto (no solo las que pide Jorge), avisarle y proponerle innovaciones. Lo propuesto se anota en la lista de mejoras y lo hecho, aquí.
 
+## 30 dic 2026: v1.24.1, cliente y transportista quedan escogidos de verdad
+- Jorge, con foto del OneView real: "no se selecciona cliente y transporte" ("Debe seleccionar un transportista"). El nombre quedaba escrito, sin escoger.
+- Causa: OneView escoge con el evento change de la casilla. El programa solo lo mandaba si la página no había cambiado, y el aviso para lectores de pantalla de jQuery UI la cambiaba. Se reprodujo antes de corregir.
+- Ahora `confirmar()` lo intenta de tres formas y `escogido()` mira el código oculto (fld17b/fld53b, fld50b/fld52b) o los datos debajo. Solo dice "Guía llena" si los dos quedaron escogidos.
+- Si no lo logra, lo dice y ofrece bajar la página con el detalle de lo intentado, para corregir con datos y no a ciegas.
+
 ## 30 dic 2026: v1.24.0, la guía Tecnodigi se llena sola en OneView
 - Jorge mandó la lista y la guía nueva vacía (HTML). Casillas: fld18b destinatario y fld29b transportista (buscan desde 5 letras), fld16b/fld15b fechas, fld33b placa, fld12b motivo, fld5b ruta (no obligatoria: queda vacía).
 - `llenaGRM()` en app.js arma el código; el Navegador JAT lo pone en la página cuando está en GuiaRemision.do. Destinatario por RUC, cédula o nombre; si hay varios parecidos no escoge.

@@ -845,6 +845,23 @@ function llenaGRM() {
       ["input", "change"].forEach(function (n) { c.dispatchEvent(new Event(n, {bubbles: true})); });
     };
     var opciones = function () { return [].filter.call(document.querySelectorAll("ul.ui-autocomplete li a"), function (a) { return a.getClientRects().length; }); };
+    /* Que el nombre esté escrito no basta: OneView lo toma como escogido cuando guarda su código o muestra sus datos debajo. */
+    var DE = {fld18b: {pide: "lln36b", guarda: ["fld17b", "fld53b"], cajas: ["dau2i_0", "dau4b_0", "dau7b_0"]}, fld29b: {pide: "lln40b", guarda: ["fld50b", "fld52b"], cajas: ["dau5b_0", "dau6b_0"]}};
+    var escogido = function (id) {
+      return DE[id].guarda.some(function (n) { return [].some.call(document.getElementsByName(n), function (c) { return c.value && c.value !== "0"; }); }) || DE[id].cajas.some(function (n) { return el(n) && el(n).innerText.trim(); });
+    };
+    var pasos = [];
+    var confirmar = async function (id) {
+      var formas = [
+        function () { el(id).dispatchEvent(new Event("change", {bubbles: true})); },
+        function () { window.jQuery(el(id)).trigger("change"); },
+        function () { window.ajaxRequest("lpage4bFormBean", window.$H({isForm: true, pressedLink: "button:" + DE[id].pide, selectiveRefresh: true, sourcePage: "lpage4b"})); }];
+      for (var n = 0; n <= formas.length; n++) {
+        for (var v = 0; v < (n ? 16 : 4); v++) { if (escogido(id)) { pasos.push(id + " escogido con la forma " + n); await esp(500); return true; } await esp(250); }
+        try { if (n < formas.length && el(id)) { formas[n](); } } catch (e) { pasos.push(id + " forma " + (n + 1) + ": " + e.message); }
+      }
+      pasos.push(id + " no quedó escogido"); return false;
+    };
     /* Escribe en una casilla que busca, y toca la opción solo si es la correcta sin duda. */
     var buscar = async function (id, terminos, es) {
       for (var n = 0; n < terminos.length; n++) {
@@ -855,11 +872,9 @@ function llenaGRM() {
         if (!l.length) { continue; }
         var r = l.filter(function (a) { return es(lim(a.textContent)); });
         if (r.length !== 1) { return "varias"; }
-        var dice = r[0].textContent.trim(), antes = el("main-content").innerText;
+        var dice = r[0].textContent.trim();
         ["mouseover", "mousedown", "mouseup", "click"].forEach(function (x) { r[0].dispatchEvent(new MouseEvent(x, {bubbles: true, cancelable: true})); });
-        await esp(1500); c = el(id);
-        if (c && el("main-content").innerText === antes) { c.dispatchEvent(new Event("change", {bubbles: true})); await esp(1500); }
-        return "si:" + dice;
+        return (await confirmar(id)) ? "si:" + dice : "suelto";
       }
       return "no";
     };
@@ -872,15 +887,17 @@ function llenaGRM() {
     };
     var lineas = D.productos.map(function (p) { return p.cantidad + " × " + p.descripcion + "  (" + p.codigo + ")"; }).join("\n");
     var guardarNumero = async function (g) { try { await puente({grm: g, id: D.id}); barra("Listo: " + g + " quedó guardada en Reporte JAT, en la devolución de " + D.cliente + ".", 0); } catch (e) { barra(e.message, 1, [["Intentar otra vez", function () { guardarNumero(g); }]]); } };
+    var bajar = ["Bajar esta página para Claude", function () {
+      var h = document.documentElement.cloneNode(true); h.querySelectorAll("#jat-barra,[name=CSRFToken]").forEach(function (x) { x.remove(); });
+      document.querySelectorAll("input,textarea").forEach(function (x) { var y = x.id && h.querySelector("#" + CSS.escape(x.id)); if (y && x.type !== "hidden") { y.setAttribute("value", x.value); } });
+      var W = window, q = W.jQuery, d = [pasos.join("\n"), W.WREvent && W.WREvent.observe, W.WREventUtils && W.WREventUtils.observe, W.ajaxRequest, q && q.wr && q.wr.wrAutocomplete && Object.keys(q.wr.wrAutocomplete.prototype).map(function (k) { return k + ": " + q.wr.wrAutocomplete.prototype[k]; }).join("\n").slice(0, 30000)].join("\n\n").replace(/--+>?/g, "- ");
+      var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["<!doctype html>" + h.outerHTML + "\n<!-- JAT\n" + d + "\n-->"], {type: "text/html"})); a.download = "Guia Tecnodigi.html"; a.click();
+    }];
     /* La hoja de los productos sale después de Guardar y todavía no la conocemos: se ayuda a copiar y se deja mandar esa página. */
     var segunda = function () {
       var g = numero(), bs = D.productos.slice(0, 8).map(function (p, i) { return ["Copiar código " + (i + 1), function () { navigator.clipboard.writeText(p.codigo); }]; });
       if (g) { bs.unshift(["Guardar el número " + g, function () { guardarNumero(g); }]); }
-      bs.push(["Bajar esta página para Claude", function () {
-        var h = document.documentElement.cloneNode(true); h.querySelectorAll("#jat-barra,[name=CSRFToken]").forEach(function (x) { x.remove(); });
-        document.querySelectorAll("input,textarea").forEach(function (x) { var y = x.id && h.querySelector("#" + CSS.escape(x.id)); if (y && x.type !== "hidden") { y.setAttribute("value", x.value); } });
-        var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["<!doctype html>" + h.outerHTML], {type: "text/html"})); a.download = "Guia Tecnodigi con productos.html"; a.click();
-      }]);
+      bs.push(bajar);
       barra("Productos de " + D.cliente + ":\n" + lineas, 0, bs);
     };
     var hayProductos = [5, 6, 7, 8].some(function (n) { var g = el("lpage4b_grid_" + n); return g && (g.innerText.trim() || g.querySelector("input:not([type=hidden]),select")); });
@@ -888,18 +905,23 @@ function llenaGRM() {
     barra("Llenando la guía de " + D.nombre + "…"); var mal = [], F = D.fijos || {}, pal = lim(D.nombre).split(" ").filter(function (p) { return p.length > 1; });
     try {
       var esSuyo = function (t) { var x = " " + t + " "; return D.ids.some(function (i) { return t.indexOf(i) >= 0; }) || (!/\d{10}/.test(t) && pal.length > 1 && pal.every(function (p) { return x.indexOf(" " + p + " ") >= 0; })); };
-      var r = await buscar("fld18b", D.ids.concat([D.nombre, pal.slice(0, 2).join(" ")]), esSuyo);
+      var suelto = function (q) { mal.push("Buscar " + q + ": está escrito, pero OneView no lo tomó. Toca tú Buscar a su lado y escógelo"); };
+      var puesto = lim([el("fld18b").value].concat(DE.fld18b.cajas.map(function (n) { return el(n) ? el(n).innerText : ""; })).join(" "));
+      var suya = D.ids.some(function (i) { return puesto.indexOf(i) >= 0; }) || pal.every(function (p) { return (" " + puesto + " ").indexOf(" " + p + " ") >= 0; });      /* si la hoja traía otro cliente, se cambia */
+      var r = escogido("fld18b") && suya ? "si:" : await buscar("fld18b", D.ids.concat([D.nombre, pal.slice(0, 2).join(" ")]), esSuyo);
       if (r === "no") { mal.push("Buscar destinatario: no lo encontré con " + D.ids[0] + " ni con su nombre. Si es nuevo, toca Nuevo ahí mismo"); }
       if (r === "varias") { mal.push("Buscar destinatario: escoge tú en la lista, hay varios parecidos"); }
-      if (F.transportista) {
+      if (r === "suelto") { suelto("destinatario"); }
+      if (F.transportista && !escogido("fld29b")) {
         r = await buscar("fld29b", [F.busca, F.transportista], function (t) { return t === lim(F.transportista); });
-        if (r.slice(0, 3) !== "si:") { mal.push("Buscar transportista: " + F.transportista); }
+        if (r === "suelto") { suelto("transportista"); } else if (r.slice(0, 3) !== "si:") { mal.push("Buscar transportista: " + F.transportista); }
       }
       /* Al escoger, OneView refresca la hoja y puede borrar lo escrito: por eso lo demás va al final y se comprueba. */
       var campos = [["fld12b", F.motivo || "DEVOLUCION DE MERCADERIA", "Motivo del traslado"]];
       if (F.placa) { campos.push(["fld33b", F.placa, "Placa"]); } if (F.dias != null) { campos.push(["fld15b_locale", fin(F.dias), "Fecha de fin de transporte"]); }
       for (var v = 0; v < 3; v++) { campos.forEach(function (x) { var c = el(x[0]); if (c && c.value !== x[1]) { escribe(c, x[1]); } }); await esp(500); }
       campos.forEach(function (x) { var c = el(x[0]); if (!c || c.value !== x[1]) { mal.push(x[2]); } });
+      if (r.slice(0, 3) === "si:") { ["fld18b", F.transportista && "fld29b"].forEach(function (k) { if (k && !escogido(k) && !mal.length) { suelto(k === "fld18b" ? "destinatario" : "transportista"); } }); }
     } catch (e) { mal.push("Algo falló: " + e.message); }
     var faltan = [!F.transportista && "transportista", !F.placa && "placa", F.dias == null && "fecha de fin de transporte"].filter(Boolean);
     /* Lo que la persona escoja en el transportista se anota aquí: al escogerlo, la casilla puede quedar vacía. */
@@ -912,10 +934,11 @@ function llenaGRM() {
       var a = fecha(el("fld16b_locale").value), b = fecha(el("fld15b_locale").value), y = {transportista: F.transportista || window.__jatTr || el("fld29b").value.trim(), busca: F.busca || window.__jatBusca || "", placa: el("fld33b").value.trim(), motivo: el("fld12b").value.trim(), dias: a && b ? Math.round((b - a) / 864e5) : null};
       var no = [!y.placa && "placa", y.dias == null && "fecha de fin", y.dias < 0 && "una fecha de fin que no sea antes del inicio"].filter(Boolean);
       if (no.length) { barra("Todavía falta: " + no.join(", ") + ".", 1, [["Ya está, recordar", recordar]]); return; }
+      if (y.transportista && !escogido("fld29b") && !(await confirmar("fld29b"))) { barra("El transportista está escrito, pero OneView no lo tomó. Toca Buscar a su lado, escógelo y prueba otra vez.", 1, [["Ya está, recordar", recordar], bajar]); return; }
       try { await puente({fijos: y, transporte: D.transporte}); D.fijos = F = y; barra((y.transportista ? "Aprendido. Desde la próxima guía se llena solo.\n" : "Aprendí la placa, el motivo y las fechas. El transportista no lo pude leer: escógelo tú cada vez.\n") + "Ahora revisa todo y toca Guardar. Después toca JAT Guía otra vez.", 0); } catch (e) { barra(e.message, 1, [["Intentar otra vez", recordar]]); }
     };
-    if (faltan.length) { barra((mal.length ? "Revisa: " + mal.join("; ") + ".\n" : "") + "Solo esta primera vez, llena tú: " + faltan.join(", ") + ". Después toca el botón, y las próximas guías lo ponen solas.", mal.length > 0, [["Ya está, recordar", recordar]]); return; }
-    barra(mal.length ? "Revisa o llena a mano:\n" + mal.join("\n") + "\nLo demás está puesto. Después toca Guardar, y JAT Guía otra vez." : "Guía llena para " + D.nombre + ".\nRevisa todo y toca Guardar. Después toca JAT Guía otra vez.", mal.length > 0);
+    if (faltan.length) { barra((mal.length ? "Revisa: " + mal.join("; ") + ".\n" : "") + "Solo esta primera vez, llena tú: " + faltan.join(", ") + ". Después toca el botón, y las próximas guías lo ponen solas.", mal.length > 0, [["Ya está, recordar", recordar]].concat(mal.length ? [bajar] : [])); return; }
+    barra(mal.length ? "Revisa o llena a mano:\n" + mal.join("\n") + "\nLo demás está puesto. Después toca Guardar, y JAT Guía otra vez." : "Guía llena para " + D.nombre + ".\nRevisa todo y toca Guardar. Después toca JAT Guía otra vez.", mal.length > 0, mal.length ? [bajar] : []);
   };
   return "void (" + codigo.toString() + ")(" + JSON.stringify(location.origin) + "," + JSON.stringify(E.grm || null) + ")";
 }

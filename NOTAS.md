@@ -1,3 +1,7 @@
+Corregido: en la guía Tecnodigi, el cliente y el transportista quedaban escritos pero no escogidos.
+
+De la 1.24.0:
+
 La guía Tecnodigi ahora se llena sola en OneView.
 
 - En Devolver a cliente, toca Hacer la guía Tecnodigi. En OneView toca Nuevo y después el botón amarillo JAT Guía.

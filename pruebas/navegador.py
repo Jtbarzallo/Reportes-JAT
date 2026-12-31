@@ -153,6 +153,10 @@ def todo():
         i_ = app.base.q("SELECT d.id FROM despachos d JOIN facturas f ON f.id=d.factura_id WHERE f.cliente='CLIENTE UNO'")[0]["id"]; app.base.cambiar("J", "despachos", i_, "guia", "748000001"); n_ = len(paginas()); toca("Reporte JAT")
         rep.evaluate(f"void verGuia({{tabla:'despachos',id:{i_},guia:'748000001',secuencial:'{P}620'}})"); ok("se ve la guía", espera(lambda: rep.hay("#visor iframe"))); time.sleep(4); foto(50); ok("sin ventanas nuevas ni bloqueo", len([p for p in paginas() if not p.url.startswith(("blob:", "chrome-extension:", "edge:"))]) == n_ and not ventana().child_window(title="Esta página no es de Reporte JAT", control_type="Text").exists(), [p.url for p in paginas()])
         rep.click("text=Cerrar"); ok("se cierra", espera(lambda: not rep.hay("#visor"))); app.base.cambiar("J", "despachos", i_, "guia", None); app.guias._lista = []
+        # guía Tecnodigi: en la guía de remisión el botón cambia, y sin nada preparado lo explica sin tocar la hoja
+        toca("OneView"); ov_ = pag("oneview.lav"); u_ = ov_.url; ov_.evaluate("void setTimeout(() => { location.href = '/OneView/Inventario/GuiaRemision.do?x=1' })"); GT = "JAT Guía: llenar la guía Tecnodigi"
+        ok("botón de la guía Tecnodigi", espera(lambda: boton(GT).exists())); toca(GT); ov_ = espera(lambda: pag("oneview.lav")); ok("explica qué falta", espera(lambda: "Primero, en Reporte JAT" in ov_.inner_text("#jat-barra"))); foto(51)
+        ov_.evaluate(f"void setTimeout(() => {{ location.href = {u_!r} }})"); ok("al volver, el de facturas", espera(lambda: boton("JAT Facturas: pasar al Reporte").exists()))
         # vigía: lee la lista sola, sin duplicar, y avisa si se cerró la sesión
         toca("Reporte JAT"); EXTRA.append(FILAS.split("</tr>")[0].replace("620", "624").replace("CLIENTE UNO", "CLIENTE VIGIA") + "</tr>"); rep.evaluate("chrome.webview.postMessage('vigia:ahora')")
         ok("trae sola la factura nueva", espera(lambda: len(app.base.q("SELECT 1 FROM facturas WHERE cliente='CLIENTE VIGIA'")) == 1, 60) and len(app.base.q("SELECT 1 FROM facturas")) == 4, app.base.q("SELECT secuencial FROM facturas"))

@@ -51,6 +51,8 @@ namespace NavegadorJat
             return m.Success ? m.Value : null;
         }
         public static bool EsTransporte(Uri u) => Web(u) && (Es(Sitio(u), "laarcourier.com") || Es(Sitio(u), "servientrega.com.ec"));
+        // La hoja de una guía de remisión de OneView (la "guía Tecnodigi"); la lista de guías no cuenta.
+        public static bool EsGuiaTecnodigi(Uri u) => EsOneView(u) && u.AbsolutePath.EndsWith("/GuiaRemision.do", StringComparison.OrdinalIgnoreCase);
         public static bool EsWhatsApp(Uri u) => Web(u) && u.Scheme == "https" && Sitio(u) == "web.whatsapp.com";
         public static bool EsMicrosoft(Uri u) => Web(u) && Microsoft.Any(d => Es(Sitio(u), d));
         public bool Principal { get { var r = Dir(reporte); return r != null && r.IsLoopback; } }

@@ -1,15 +1,10 @@
-La carta de constancia ahora es igual a tu modelo HAT OCÉANO, con la etiqueta de la guía. La etiqueta se saca sola del PDF guardado en tu carpeta de OneDrive.
+La guía Tecnodigi ahora se llena sola en OneView.
 
-De la 1.22.0:
+- En Devolver a cliente, toca Hacer la guía Tecnodigi. En OneView toca Nuevo y después el botón amarillo JAT Guía.
+- Pone el destinatario, el motivo y las fechas. Tú revisas y guardas.
+- La primera vez llenas la placa, el transportista y la fecha de fin; el programa los aprende para las siguientes.
+- Después de Guardar, toca JAT Guía otra vez: te da los códigos de los productos para copiar y guarda el número de la guía.
 
-Nuevo: Devolver a cliente, en el Inicio.
-
-- Lee tu Excel de devoluciones y muestra los CAMBIO y REEMPLAZO que todavía no tienen guía de salida.
-- Paso 1: guía Servientrega. La dirección sale sola; escribes peso, bultos y valor.
-- Paso 2: guía Tecnodigi. Se hace en OneView; aquí están los datos para copiar y se guarda el número.
-- Paso 3: carta de constancia con tu formato, lista para imprimir.
-- Al final te da el texto para la columna DOCUMENTO SOLUCION.
-
-La primera vez pide elegir tu Excel de devoluciones. Solo lo lee, no le cambia nada.
+Cierra el Navegador JAT y ábrelo otra vez después de actualizar.
 
 Descarga ReporteJAT.exe: el navegador ya viene adentro.

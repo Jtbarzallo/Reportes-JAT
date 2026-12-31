@@ -713,6 +713,9 @@ class Pedido(BaseHTTPRequestHandler):
         if ruta == "devoluciones/guardar":
             app.devoluciones.guardar(int(d["id"]), dict(d["campos"]))
             return self._enviar(200, app.devoluciones.ficha(int(d["id"]), app.guias, app.notas.lector()))
+        if ruta == "devoluciones/aprender":
+            app.devoluciones.aprender(str(d.get("transporte")), dict(d["fijos"]))
+            return self._enviar(200, {"ok": 1})
         if ruta == "devoluciones/fijos":
             b.poner_ajuste("devoluciones_fijos", {k: " ".join(str(d[k]).split())[:80] for k in devoluciones.FIJOS if str(d.get(k) or "").strip()})
             return self._enviar(200, {"ok": 1})

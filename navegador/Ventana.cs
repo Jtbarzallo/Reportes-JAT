@@ -207,7 +207,7 @@ namespace NavegadorJat
             try
             {
                 // El puente que pasa los datos de la guía trabaja escondido y se cierra solo.
-                bool puente = aj.EsReporte(u) && u.Fragment == "#guia" && Ajustes.EsTransporte(p.Dir);
+                bool puente = aj.EsReporte(u) && u.Fragment == "#guia" && (Ajustes.EsTransporte(p.Dir) || Ajustes.EsGuiaTecnodigi(p.Dir));
                 // ¿La abrió el botón Imprimir de una factura? Solo si se tocó hace poco.
                 var fac = !puente && facImp != null && DeOneView(p) && (DateTime.Now - horaImp).TotalSeconds < 120 ? facImp : null; bool fila = desdeFila;
                 if (fac != null) { facImp = null; desdeFila = false; }
@@ -249,6 +249,7 @@ if(t=='hidden'||t=='password'||t=='submit'||t=='button'||i.readOnly)return;if(t=
             var one = pestanas.First(q => q.Fija && q.Inicio == Ajustes.OneView);
             if (string.IsNullOrEmpty(aj.listaOneView)) { await Contar("sin-lista", seg); return; }
             if (one.Web == null) await Preparar(one);
+            if (Ajustes.EsGuiaTecnodigi(one.Dir)) { await Contar("ocupado", seg); return; }          // hay una guía Tecnodigi a medio hacer
             if (!ya && actual == one && Quieto() < 120) { proxima = DateTime.Now.AddSeconds(Math.Min(seg, 60)); return; }     // la está usando: no se le mueve
             if (one.Web.Source.StartsWith("http") && await one.Web.ExecuteScriptAsync(Escribiendo) != "0") { await Contar("ocupado", seg); return; }
             if (!ya && pestanas.Any(q => !q.Fija && q.Vuelta == one)) { proxima = DateTime.Now.AddSeconds(Math.Min(seg, 60)); return; }      // hay una factura abierta para imprimir
@@ -525,9 +526,9 @@ return 'ok';})('NUM')";
             jat.Enabled = false;
             try
             {
-                bool factura = Ajustes.EsOneView(p.Dir), msj = Ajustes.EsWhatsApp(p.Dir);
+                bool grm = Ajustes.EsGuiaTecnodigi(p.Dir), factura = !grm && Ajustes.EsOneView(p.Dir), msj = Ajustes.EsWhatsApp(p.Dir);
                 var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-                var codigo = js.Deserialize<string>(await reporte.Web.ExecuteScriptAsync(msj ? "lectorWhatsApp()" : factura ? "favorito().slice(11)" : "decodeURIComponent(favoritoGuia().slice(11))"));
+                var codigo = js.Deserialize<string>(await reporte.Web.ExecuteScriptAsync(msj ? "lectorWhatsApp()" : grm ? "llenaGRM()" : factura ? "favorito().slice(11)" : "decodeURIComponent(favoritoGuia().slice(11))"));
                 if (msj)
                 {
                     var m = await p.Web.ExecuteScriptAsync(codigo);               // null si no hay un chat abierto: la página ya lo dijo
@@ -564,7 +565,7 @@ return 'ok';})('NUM')";
             direccion.Text = !hay || u == null || u.Scheme == "about" ? "" : "  " + u.Host;
             firma.Visible = !(hay && actual.Reporte);                            // Reporte JAT ya muestra la firma
             bool f = hay && Ajustes.EsOneView(u), g = hay && Ajustes.EsTransporte(u), m = hay && Ajustes.EsWhatsApp(u);
-            jat.Text = m ? "JAT WhatsApp: leer facturas" : f ? "JAT Facturas: pasar al Reporte" : "JAT Guía: llenar la guía"; jat.Visible = f || g || m;
+            jat.Text = m ? "JAT WhatsApp: leer facturas" : hay && Ajustes.EsGuiaTecnodigi(u) ? "JAT Guía: llenar la guía Tecnodigi" : f ? "JAT Facturas: pasar al Reporte" : "JAT Guía: llenar la guía"; jat.Visible = f || g || m;
             direccion.Visible = !(f || g || m) || ClientSize.Width > 1150 * DeviceDpi / 96;          // en pantalla chica gana el botón
         }
 

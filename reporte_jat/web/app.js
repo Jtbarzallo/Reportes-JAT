@@ -814,13 +814,119 @@ function favoritoGuia() {
   };
   return "javascript:" + encodeURIComponent("void (" + codigo.toString().replace(/\s*\n\s*/g, "") + ")(" + JSON.stringify(location.origin) + ")");
 }
-// Ventanita que une al transporte con el programa: solo contesta a las páginas de LAAR y Servientrega.
+// Botón JAT Guía en la guía de remisión de OneView: llena la hoja. Guardar siempre le toca a la persona.
+// Placa, transportista, motivo y días de viaje se aprenden de la primera guía (uno por transporte), para no pedirlos en una pantalla aparte.
+function llenaGRM() {
+  const codigo = async function (O, D) {
+    var esp = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); }, el = function (i) { return document.getElementById(i); };
+    var lim = function (t) { return (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim(); };
+    var barra = function (t, mal, botones) {
+      var v = el("jat-barra"); if (v) { v.remove(); }
+      v = document.createElement("div"); v.id = "jat-barra"; v.textContent = t;
+      v.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:2147483647;max-height:45vh;overflow:auto;padding:14px 20px;font:700 20px Arial;white-space:pre-line;box-shadow:0 3px 14px #0008;color:" + (mal ? "#fff;background:#B3121D" : "#000;background:#FFD400");
+      (botones || []).concat([["Cerrar", function () { v.remove(); }]]).forEach(function (b) { var k = document.createElement("button"); k.type = "button"; k.textContent = b[0]; k.style.cssText = "margin:6px 0 0 14px;font:700 19px Arial;padding:9px 18px;background:#0B2545;color:#fff;border:0;border-radius:8px;cursor:pointer"; k.onclick = b[1]; v.appendChild(k); });
+      document.body.appendChild(v);
+    };
+    if (!D) { barra("Primero, en Reporte JAT: Devolver a cliente, escoge el cliente y toca Hacer la guía Tecnodigi.", 1); return; }
+    var puente = function (m) {
+      return new Promise(function (si, no) {
+        var w = window.open(O + "/#guia", "jatpuente" + Date.now(), "width=460,height=260"), t = setTimeout(function () { removeEventListener("message", oye); no(Error("Reporte JAT no contestó. Revisa que esté abierto.")); }, 20000);
+        if (!w) { clearTimeout(t); no(Error("No se pudo hablar con Reporte JAT. Toca JAT Guía otra vez.")); return; }
+        function oye(e) {
+          if (e.source !== w || e.origin !== O) { return; }
+          if (e.data === "jat-listo") { w.postMessage({jatPide: m}, O); return; }
+          if (e.data && e.data.jatDa) { clearTimeout(t); removeEventListener("message", oye); if (e.data.jatDa.error) { no(Error(e.data.jatDa.error)); } else { si(e.data.jatDa); } }
+        }
+        addEventListener("message", oye);
+      });
+    };
+    var escribe = function (c, v) {
+      Object.getOwnPropertyDescriptor((c.tagName === "TEXTAREA" ? HTMLTextAreaElement : HTMLInputElement).prototype, "value").set.call(c, v);
+      ["input", "change"].forEach(function (n) { c.dispatchEvent(new Event(n, {bubbles: true})); });
+    };
+    var opciones = function () { return [].filter.call(document.querySelectorAll("ul.ui-autocomplete li a"), function (a) { return a.getClientRects().length; }); };
+    /* Escribe en una casilla que busca, y toca la opción solo si es la correcta sin duda. */
+    var buscar = async function (id, terminos, es) {
+      for (var n = 0; n < terminos.length; n++) {
+        var c = el(id), t = terminos[n], l = [], v = 0; if (!c || !t || t.length < 5) { continue; }
+        c.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(c, t);
+        c.dispatchEvent(new Event("input", {bubbles: true})); c.dispatchEvent(new KeyboardEvent("keydown", {bubbles: true}));
+        for (v = 0; v < 24 && !l.length; v++) { await esp(250); l = opciones(); }
+        if (!l.length) { continue; }
+        var r = l.filter(function (a) { return es(lim(a.textContent)); });
+        if (r.length !== 1) { return "varias"; }
+        var dice = r[0].textContent.trim(), antes = el("main-content").innerText;
+        ["mouseover", "mousedown", "mouseup", "click"].forEach(function (x) { r[0].dispatchEvent(new MouseEvent(x, {bubbles: true, cancelable: true})); });
+        await esp(1500); c = el(id);
+        if (c && el("main-content").innerText === antes) { c.dispatchEvent(new Event("change", {bubbles: true})); await esp(1500); }
+        return "si:" + dice;
+      }
+      return "no";
+    };
+    var fecha = function (t) { var p = (t || "").split("/"); return p.length === 3 ? new Date(+p[2], p[1] - 1, +p[0]) : null; };
+    var fin = function (dias) { var f = fecha(el("fld16b_locale").value); f.setDate(f.getDate() + dias); return [f.getDate(), f.getMonth() + 1, f.getFullYear()].map(function (x) { return String(x).padStart(2, "0"); }).join("/"); };
+    var numero = function () {
+      var m, r = "", q = /([A-Z]{3}-)?(?:000-)?(\d{3}-\d{3}-\d{9})(?!\d)/g, t = el("main-content").innerText;
+      while ((m = q.exec(t))) { if (!m[1] || m[1] === "GRM-") { r = r || "GRM-000-" + m[2]; } }
+      return r;
+    };
+    var lineas = D.productos.map(function (p) { return p.cantidad + " × " + p.descripcion + "  (" + p.codigo + ")"; }).join("\n");
+    var guardarNumero = async function (g) { try { await puente({grm: g, id: D.id}); barra("Listo: " + g + " quedó guardada en Reporte JAT, en la devolución de " + D.cliente + ".", 0); } catch (e) { barra(e.message, 1, [["Intentar otra vez", function () { guardarNumero(g); }]]); } };
+    /* La hoja de los productos sale después de Guardar y todavía no la conocemos: se ayuda a copiar y se deja mandar esa página. */
+    var segunda = function () {
+      var g = numero(), bs = D.productos.slice(0, 8).map(function (p, i) { return ["Copiar código " + (i + 1), function () { navigator.clipboard.writeText(p.codigo); }]; });
+      if (g) { bs.unshift(["Guardar el número " + g, function () { guardarNumero(g); }]); }
+      bs.push(["Bajar esta página para Claude", function () {
+        var h = document.documentElement.cloneNode(true); h.querySelectorAll("#jat-barra,[name=CSRFToken]").forEach(function (x) { x.remove(); });
+        document.querySelectorAll("input,textarea").forEach(function (x) { var y = x.id && h.querySelector("#" + CSS.escape(x.id)); if (y && x.type !== "hidden") { y.setAttribute("value", x.value); } });
+        var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["<!doctype html>" + h.outerHTML], {type: "text/html"})); a.download = "Guia Tecnodigi con productos.html"; a.click();
+      }]);
+      barra("Productos de " + D.cliente + ":\n" + lineas, 0, bs);
+    };
+    var hayProductos = [5, 6, 7, 8].some(function (n) { var g = el("lpage4b_grid_" + n); return g && (g.innerText.trim() || g.querySelector("input:not([type=hidden]),select")); });
+    if (hayProductos || numero() || !el("fld18b")) { segunda(); return; }
+    barra("Llenando la guía de " + D.nombre + "…"); var mal = [], F = D.fijos || {}, pal = lim(D.nombre).split(" ").filter(function (p) { return p.length > 1; });
+    try {
+      var esSuyo = function (t) { var x = " " + t + " "; return D.ids.some(function (i) { return t.indexOf(i) >= 0; }) || (!/\d{10}/.test(t) && pal.length > 1 && pal.every(function (p) { return x.indexOf(" " + p + " ") >= 0; })); };
+      var r = await buscar("fld18b", D.ids.concat([D.nombre, pal.slice(0, 2).join(" ")]), esSuyo);
+      if (r === "no") { mal.push("Buscar destinatario: no lo encontré con " + D.ids[0] + " ni con su nombre. Si es nuevo, toca Nuevo ahí mismo"); }
+      if (r === "varias") { mal.push("Buscar destinatario: escoge tú en la lista, hay varios parecidos"); }
+      if (F.transportista) {
+        r = await buscar("fld29b", [F.busca, F.transportista], function (t) { return t === lim(F.transportista); });
+        if (r.slice(0, 3) !== "si:") { mal.push("Buscar transportista: " + F.transportista); }
+      }
+      /* Al escoger, OneView refresca la hoja y puede borrar lo escrito: por eso lo demás va al final y se comprueba. */
+      var campos = [["fld12b", F.motivo || "DEVOLUCION DE MERCADERIA", "Motivo del traslado"]];
+      if (F.placa) { campos.push(["fld33b", F.placa, "Placa"]); } if (F.dias != null) { campos.push(["fld15b_locale", fin(F.dias), "Fecha de fin de transporte"]); }
+      for (var v = 0; v < 3; v++) { campos.forEach(function (x) { var c = el(x[0]); if (c && c.value !== x[1]) { escribe(c, x[1]); } }); await esp(500); }
+      campos.forEach(function (x) { var c = el(x[0]); if (!c || c.value !== x[1]) { mal.push(x[2]); } });
+    } catch (e) { mal.push("Algo falló: " + e.message); }
+    var faltan = [!F.transportista && "transportista", !F.placa && "placa", F.dias == null && "fecha de fin de transporte"].filter(Boolean);
+    /* Lo que la persona escoja en el transportista se anota aquí: al escogerlo, la casilla puede quedar vacía. */
+    if (faltan.length && !window.__jatOye) {
+      window.__jatOye = 1;
+      document.addEventListener("input", function (e) { if (e.target.id === "fld29b") { window.__jatBusca = e.target.value; } }, true);
+      document.addEventListener("mousedown", function (e) { var a = e.target.closest && e.target.closest("ul.ui-autocomplete a"); if (a && document.activeElement.id === "fld29b") { window.__jatTr = a.textContent.trim(); } }, true);
+    }
+    var recordar = async function () {
+      var a = fecha(el("fld16b_locale").value), b = fecha(el("fld15b_locale").value), y = {transportista: F.transportista || window.__jatTr || el("fld29b").value.trim(), busca: F.busca || window.__jatBusca || "", placa: el("fld33b").value.trim(), motivo: el("fld12b").value.trim(), dias: a && b ? Math.round((b - a) / 864e5) : null};
+      var no = [!y.placa && "placa", y.dias == null && "fecha de fin", y.dias < 0 && "una fecha de fin que no sea antes del inicio"].filter(Boolean);
+      if (no.length) { barra("Todavía falta: " + no.join(", ") + ".", 1, [["Ya está, recordar", recordar]]); return; }
+      try { await puente({fijos: y, transporte: D.transporte}); D.fijos = F = y; barra((y.transportista ? "Aprendido. Desde la próxima guía se llena solo.\n" : "Aprendí la placa, el motivo y las fechas. El transportista no lo pude leer: escógelo tú cada vez.\n") + "Ahora revisa todo y toca Guardar. Después toca JAT Guía otra vez.", 0); } catch (e) { barra(e.message, 1, [["Intentar otra vez", recordar]]); }
+    };
+    if (faltan.length) { barra((mal.length ? "Revisa: " + mal.join("; ") + ".\n" : "") + "Solo esta primera vez, llena tú: " + faltan.join(", ") + ". Después toca el botón, y las próximas guías lo ponen solas.", mal.length > 0, [["Ya está, recordar", recordar]]); return; }
+    barra(mal.length ? "Revisa o llena a mano:\n" + mal.join("\n") + "\nLo demás está puesto. Después toca Guardar, y JAT Guía otra vez." : "Guía llena para " + D.nombre + ".\nRevisa todo y toca Guardar. Después toca JAT Guía otra vez.", mal.length > 0);
+  };
+  return "void (" + codigo.toString() + ")(" + JSON.stringify(location.origin) + "," + JSON.stringify(E.grm || null) + ")";
+}
+// Ventanita que une al transporte con el programa: solo contesta a las páginas de LAAR y Servientrega. OneView solo puede dejar el número de la guía Tecnodigi y lo aprendido.
 async function puenteLaar() {
   llenar($("#app"), h("div.vacio", {}, h("h2", {}, "Reporte JAT"), "Pasando los datos…"));
-  const webs = [LAAR_WEB, SERVI_WEB]; let hecho = false;
+  const webs = [LAAR_WEB, SERVI_WEB, ONEVIEW_SITIO]; let hecho = false;
   addEventListener("message", async e => {
     if (e.source !== window.opener || !webs.includes(e.origin) || !e.data?.jatPide || hecho) return;
     hecho = true; const da = x => window.opener.postMessage({jatDa: x}, e.origin); const m = e.data.jatPide;
+    if (e.origin === ONEVIEW_SITIO) { try { if (m.grm) await pedir("devoluciones/guardar", {id: m.id, campos: {grm: m.grm}}); else if (m.fijos) await pedir("devoluciones/aprender", {fijos: m.fijos, transporte: m.transporte}); da({ok: 1}); } catch (x) { da({error: x.message}); } setTimeout(() => window.close(), 300); return; }
     try { da(m.guia ? await pedir("guia/creada", {guia: m.guia, destino: m.destino, documento: m.documento}) : await pedir("guia/pendiente")); } catch (x) { da({error: x.message}); }
     setTimeout(() => window.close(), 300);
   });
@@ -896,7 +1002,14 @@ function pasoGrm(d, b, guarda) {
   if (d.grm) return [h("div.pen-num", {style: "font-size:1.7rem;overflow-wrap:anywhere"}, d.grm), h("button.b.chico", {onclick: ocupado(() => guarda({grm: ""}))}, "El número está mal")];
   const x = destinoDev(d, b), dir = [x.calle, x.numero, x.secundaria && "Y " + x.secundaria, x.referencia].filter(Boolean).join(" "), n = h("input.campo", {placeholder: "20309", inputMode: "numeric", autocomplete: "off", "aria-label": "Número de la guía Tecnodigi", style: "flex:1;font-size:1.4rem;font-weight:700"});
   const dato = (t, v) => v && h("div.dev-dato", {}, h("span", {}, t), h("b", {}, v), h("button.b.chico", {type: "button", onclick: () => copiarTexto(String(v))}, "Copiar"));
-  return [h("p", {}, "Se hace en OneView, porque es un documento del SRI. Aquí tienes cada dato listo para copiar y pegar."), h("button.b.oro", {onclick: () => window.open(ONEVIEW_WEB + "Inventario/ListaGuiasRemision.do", "_blank")}, "Abrir las guías en OneView"),
+  const llenarla = () => {
+    const nums = [String(x.ruc || d.ruc || "")].flatMap(r => /^\d{13}$/.test(r) && /^\d{2}[0-5]/.test(r) ? [r, r.slice(0, 10)] : [r]).filter(Boolean), tr = d.transporte || b.tr;
+    if (!nums.length && !x.nombre) return avisar("Falta el nombre o la cédula del cliente", "mal");
+    E.grm = {id: d.id, cliente: d.cliente, nombre: x.nombre || d.cliente, ids: nums, transporte: tr, fijos: d.grm_fijos[tr] || null, productos: d.items.filter(i => i.va).map(i => ({cantidad: i.cantidad, codigo: i.codigo, descripcion: i.descripcion}))};
+    window.open(ONEVIEW_WEB + "Inventario/ListaGuiasRemision.do", "_blank"); clearInterval(E.esperaGrm);
+    E.esperaGrm = setInterval(async () => { if (E.vista !== "devoluciones" || E.dev?.id !== d.id) return clearInterval(E.esperaGrm); try { const y = await pedir("devoluciones/abrir", {id: d.id}); if (y.grm || JSON.stringify(y.grm_fijos) !== JSON.stringify(d.grm_fijos)) { clearInterval(E.esperaGrm); if (y.grm) avisar("Guía Tecnodigi guardada: " + y.grm, "bien"); await pintarDevolucion(); } } catch { } }, 4000);
+  };
+  return [EN_NAVEGADOR ? h("p", {}, "Se abre OneView. Ahí toca ", h("b", {}, "Nuevo"), " y después el botón amarillo ", h("b", {}, "JAT Guía"), ", arriba. Se llena sola; tú revisas y guardas.") : h("p", {}, "Para que se llene sola, abre Reporte JAT en el Navegador JAT. Aquí puedes copiar los datos."), h("button.b.gran.lleno", {onclick: llenarla}, "Hacer la guía Tecnodigi"),
     h("details", {}, h("summary", {style: "font-weight:700;padding:12px 0;cursor:pointer"}, "Ver los datos para copiar"), dato("Destinatario", x.nombre), dato("Cédula o RUC", x.ruc), dato("Dirección", dir), dato("Ciudad", x.ciudad), dato("Motivo", "DEVOLUCION DE MERCADERIA"), d.items.filter(i => i.va).map(i => [dato("Factura", i.factura), dato("Código", i.codigo), dato("Producto", i.descripcion), dato("Cantidad", i.cantidad)])),
     h("form.fila", {style: "margin-top:12px", onsubmit: hacer(async e => { e.preventDefault(); if (!n.value.trim()) { avisar("Escribe el número que te dio OneView", "mal"); return n.focus(); } await guarda({grm: n.value}, "Guía Tecnodigi guardada"); })}, h("label", {style: "flex:1 1 260px"}, "Cuando salga, escribe su número", n), h("button.b.lleno", {style: "align-self:end"}, "Guardar"))];
 }
@@ -1131,7 +1244,7 @@ function elegirCarpeta(m) {
 }
 
 // --------------------------------------------------------------- OneView
-const ONEVIEW_WEB = "http://oneview.lavictoria.ec:8080/OneView/";
+const ONEVIEW_WEB = "http://oneview.lavictoria.ec:8080/OneView/", ONEVIEW_SITIO = new URL(ONEVIEW_WEB).origin;
 function favorito() {
   const codigo = function (O) {
     var F = [], ver = function (d) {

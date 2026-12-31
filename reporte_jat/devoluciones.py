@@ -224,7 +224,7 @@ class Devoluciones:
         f = self.fila(id)
         d, van = f["datos"], [x for x in f["datos"]["items"] if x["va"]]
         fijos = FIJOS | self.base.ajuste("devoluciones_fijos", {})
-        r = {k: f[k] for k in ("id", "clave", "cliente", "peso", "bultos", "transporte", "guia", "grm", "carta", "hecha")} | {"items": d["items"], "usado": d.get("destino"), "ruc": d["ruc"], "ingreso": d["ingreso"], "guia_ingreso": d["guia_ingreso"],
+        r = {k: f[k] for k in ("id", "clave", "cliente", "peso", "bultos", "transporte", "guia", "grm", "carta", "hecha")} | {"items": d["items"], "usado": d.get("destino"), "grm_fijos": self.base.ajuste("grm_fijos", {}), "ruc": d["ruc"], "ingreso": d["ingreso"], "guia_ingreso": d["guia_ingreso"],
              "etiqueta": self.etiqueta(f, documento(van), guias), "final": f["final"] or FINAL, "fijos": fijos, "documento": documento(van), "pdf": crear_guia.nombre_pdf(documento(van), f["cliente"]), "para_excel": para_excel(f)}
         return r | {"destino": self.destino(f["cliente"], d["ruc"], van, guias, lector)}
 
@@ -314,6 +314,16 @@ class Devoluciones:
         if c:
             self._poner(id, **c)
         return c
+
+    def aprender(self, transporte, x):
+        """Lo que no cambia de una guía Tecnodigi a otra, según el transporte."""
+        if transporte not in (reglas.SERVI, reglas.LAAR):
+            raise Invalido("No sé de qué transporte es esa guía")
+        t = lambda k, n: " ".join(str(x.get(k) or "").split())[:n]
+        y = {"transportista": t("transportista", 150), "busca": t("busca", 60), "placa": t("placa", 20).upper(), "motivo": t("motivo", 200), "dias": int(x["dias"])}
+        if not y["placa"] or not 0 <= y["dias"] <= 60:
+            raise Invalido("Falta la placa o la fecha de fin")
+        self.base.poner_ajuste("grm_fijos", self.base.ajuste("grm_fijos", {}) | {transporte: y})
 
     def repetida(self, g, id=0):
         r = self.base.q("SELECT f.secuencial s FROM despachos d JOIN facturas f ON f.id=d.factura_id WHERE d.guia=? UNION ALL SELECT serie FROM online WHERE guia=? UNION ALL SELECT 'la devolución de '||cliente FROM devoluciones WHERE guia=? AND id<>?", g, g, g, int(id))

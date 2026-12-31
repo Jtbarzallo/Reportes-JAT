@@ -43,7 +43,9 @@ Jorge pasó una lista grande y eligió hacerla por partes. Decidió: WhatsApp al
 - [x] Botón en el Inicio: guía Servientrega, guía Tecnodigi y carta de constancia de una devolución
 - [x] Pendientes sacadas solas del Excel de devoluciones
 - [x] Texto listo para DOCUMENTO SOLUCION
-- [ ] Llenar sola la GRM en OneView (hacen falta fotos de esa pantalla)
+- [x] (v1.24.0) Llenar sola la primera hoja de la GRM en OneView
+- [ ] Llenar también los productos de la GRM: falta el HTML de la guía después de Guardar
+- [ ] Confirmar en el OneView real la búsqueda del destinatario y del transportista
 - [ ] Propuesta: escribir solo DOCUMENTO SOLUCION en el Excel, con copia antes de tocarlo
 - [x] (v1.23.0) La etiqueta de Servientrega dentro de la carta, sacada del PDF de OneDrive, y la carta igual al modelo HAT OCÉANO v1.5
 - [ ] Confirmar el recorte con un PDF real de una guía nueva y con uno de LAAR

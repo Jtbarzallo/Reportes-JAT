@@ -3,6 +3,17 @@
 > 📌 **Regla fija de Jorge (24 dic 2026), para todas las aplicaciones:** estar siempre a la vanguardia.
 > En cada cambio: hacer lluvia de ideas, buscar mejoras en cualquier aspecto (no solo las que pide Jorge), avisarle y proponerle innovaciones. Lo propuesto se anota en la lista de mejoras y lo hecho, aquí.
 
+## 30 dic 2026: v1.24.0, la guía Tecnodigi se llena sola en OneView
+- Jorge mandó la lista y la guía nueva vacía (HTML). Casillas: fld18b destinatario y fld29b transportista (buscan desde 5 letras), fld16b/fld15b fechas, fld33b placa, fld12b motivo, fld5b ruta (no obligatoria: queda vacía).
+- `llenaGRM()` en app.js arma el código; el Navegador JAT lo pone en la página cuando está en GuiaRemision.do. Destinatario por RUC, cédula o nombre; si hay varios parecidos no escoge.
+- Placa, transportista, motivo y días de viaje no los sabíamos: los aprende de la primera guía ("Ya está, recordar"), uno por transporte. Ajuste `grm_fijos`.
+- Nunca toca Guardar. Al escoger, OneView refresca y puede borrar lo escrito: lo demás va al final y se comprueba tres veces.
+- Los productos salen después de Guardar y esa parte no se conoce: muestra la lista, copia los códigos y baja la página (sin la llave de sesión) para programarla.
+- OneView solo puede dejar por el puente el número GRM y lo aprendido; no recibe datos.
+- El vigía de facturas no mueve la pestaña mientras hay una guía de remisión abierta.
+- Probado con la página real que mandó, con jQuery UI 1.9.2 y búsquedas imitadas. Falta el OneView real.
+- Respaldo: `grm_fijos` va en la misma base.
+
 ## 30 dic 2026: v1.23.1, abrir directo la lista de guías Tecnodigi
 - Jorge mandó los enlaces de OneView: lista `Inventario/ListaGuiasRemision.do` y guía nueva `Inventario/GuiaRemision.do` (casillas fld3b, fld4b, fld8b…). Los demás datos del enlace (orig, cbck, nav) son de su sesión: no se guardan.
 - El botón del paso 2 abre la lista. No se pudo mirar la página desde fuera (acceso denegado, 403): para llenarla sola falta el archivo de la página vacía.

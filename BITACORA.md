@@ -3,6 +3,15 @@
 > 📌 **Regla fija de Jorge (24 dic 2026), para todas las aplicaciones:** estar siempre a la vanguardia.
 > En cada cambio: hacer lluvia de ideas, buscar mejoras en cualquier aspecto (no solo las que pide Jorge), avisarle y proponerle innovaciones. Lo propuesto se anota en la lista de mejoras y lo hecho, aquí.
 
+## 30 dic 2026: v1.21.0, chats por leer y ver la guía
+- Jorge aprobó las dos ideas ("Hazlo. Me parece buena idea").
+- Chats: `lectorSolo` manda también la hora y el último mensaje que se ven en la lista. `Notas.por_leer()` compara con lo que había al leer cada chat (`wa_filas`). Solo mensajes de hoy o de ayer; si lo último lo escribió Jorge o es una llamada, no avisa. Sin abrir ningún chat.
+- "No es de facturas" (`wa_no`): ese chat ni se avisa ni se lee. Se devuelve en Otras cosas › WhatsApp.
+- Con WhatsApp cerrado más de 10 minutos no dice nada: la lista estaría vieja.
+- PDF: `Guias.pdf()` exige que adentro diga el mismo número de guía. Se muestra dentro del programa, con Cerrar o Esc.
+- Respaldo: los ajustes nuevos van en la misma base, con sus copias.
+- Límite: solo conoce los chats que se han visto en la lista; si hay muchos, hay que bajar una vez hasta el final.
+
 ## 30 dic 2026: v1.20.0, buscador en vez de la hoja del Reporte
 - Jorge: "es innecesario tener una hoja de reporte, porque está en Excel en línea; tal vez sería mejor un buscador". Y: "el programa tiene que llenar la tabla basándose en WhatsApp y en las guías; solo avisar si hay inconsistencia en los dos últimos días". Y: las indicaciones están en TECNODIGI de WhatsApp; "el resto descarta".
 - Fuera de la pantalla: Reporte de facturación y Llenar datos (unas 170 líneas menos). Los datos y las rutas internas siguen: los usan el Excel, las guías y el buscador.

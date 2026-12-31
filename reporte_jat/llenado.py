@@ -3,7 +3,7 @@
 Las notas salen del historial de Alertas JAT (solo se lee) y de los chats que la persona lee con JAT WhatsApp.
 Se guardan solo los mensajes que se pueden unir a una factura; los demás no.
 """
-import collections, contextlib, datetime as dt, hashlib, json, os, re
+import collections, contextlib, datetime as dt, hashlib, json, os, re, time
 
 from . import mensajes, reglas
 from .datos import Conflicto, Invalido
@@ -83,7 +83,7 @@ class Notas:
     def __init__(self, base, ruta=None):
         self.base = base
         self.ruta = ruta or os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "AlertasJAT", "historial.jsonl")
-        self._visto, self._lector = None, (None, None)
+        self._visto, self._lector, self.lista = None, (None, None), {}
 
     def lector(self):
         v = self.base.version
@@ -93,7 +93,31 @@ class Notas:
 
     # ------------------------------------------------- chats de la lista TECNODIGI
     def chats(self):
-        return {busca(x) for x in self.base.ajuste("wa_chats", [])}
+        return {busca(x) for x in self.base.ajuste("wa_chats", [])} - {busca(x) for x in self.base.ajuste("wa_no", [])}
+
+    def quitar_chat(self, chat, quitar=True):
+        """La persona dice que ese chat de TECNODIGI no es de facturas: no se lee ni se avisa. Se puede volver a poner."""
+        l = [x for x in self.base.ajuste("wa_no", []) if busca(x) != busca(chat)]
+        self.base.poner_ajuste("wa_no", (l + [reglas.limpio(chat)[:80]] if quitar else l)[-200:])
+
+    def _mirar_lista(self, filas):
+        """Recuerda el último mensaje de cada chat de TECNODIGI, para saber cuáles cambiaron desde que el programa los leyó."""
+        mios = self.chats()
+        for x in filas[:300]:
+            if isinstance(x, dict) and (n := reglas.limpio(x.get("nombre"))[:80]) and busca(n) in mios:
+                h_ = reglas.limpio(x.get("hora"))[:20]
+                dia = "hoy" if re.match(r"\d{1,2}:\d\d", h_) else "ayer" if busca(h_) in ("ayer", "yesterday") else ""
+                self.lista[busca(n)] = {"nombre": n, "texto": reglas.limpio(x.get("texto"))[:120], "hora": h_ if dia == "hoy" else "", "dia": dia, "mio": bool(x.get("mio")), "visto": time.time()}
+
+    def por_leer(self):
+        """Chats de TECNODIGI con un mensaje de hoy o de ayer que el programa no ha leído. Si lo último lo escribió Jorge, ya lo vio."""
+        ya, mios, r = self.base.ajuste("wa_filas", {}), self.chats(), []
+        for k, x in self.lista.items():
+            t, h_ = ya.get(k, ("", "-"))
+            igual = k in ya and t == x["texto"] and (h_ == x["hora"] or not h_ or not x["hora"])      # la hora se vuelve “Ayer”: no es un mensaje nuevo
+            if k in mios and x["dia"] and not x["mio"] and not igual and time.time() - x["visto"] < 600 and not re.match(r"(video)?llamada", busca(x["texto"])):
+                r.append(x["nombre"])
+        return r
 
     def chat_abierto(self, d):
         """Lo manda el Navegador JAT: el chat que la persona tiene abierto. Solo se lee si está en la lista TECNODIGI."""
@@ -102,6 +126,7 @@ class Notas:
         if nuevos := [x for x in dict.fromkeys(vistos) if busca(x) not in hay]:
             self.base.poner_ajuste("wa_chats", (self.base.ajuste("wa_chats", []) + nuevos)[-500:])
             hay = self.chats()
+        self._mirar_lista(list(d.get("filas") or []))
         titulos = [reglas.limpio(x)[:80] for x in list(d.get("titulos") or [])[:3]]
         chat = next((x for x in titulos if x and busca(x) in hay), "")
         if not chat:
@@ -109,6 +134,8 @@ class Notas:
         m = [x | {"chat": chat} for x in list(d.get("mensajes") or [])[-200:] if isinstance(x, dict)]
         n = self.anotar(m, "WhatsApp")
         if m:
+            if (x := self.lista.get(busca(chat))) and (ya := self.base.ajuste("wa_filas", {})).get(busca(chat)) != [x["texto"], x["hora"]]:
+                self.base.poner_ajuste("wa_filas", ya | {busca(chat): [x["texto"], x["hora"]]})
             self.base.poner_ajuste("wa_leido", dt.datetime.now().strftime("%Y-%m-%d %H:%M"))
         return {"estado": "bien", "chat": chat, "nuevas": n}
 

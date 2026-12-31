@@ -59,7 +59,7 @@ class App:
         g, s = self.guias.resultado, self.sinc.estado()
         vg = self.vigia if time.time() - self.vigia.get("cuando", 0) < 3 * self.vigia.get("proximo", 300) + 60 else {}      # si el navegador se cerró, no se muestra
         return self._estado[1] | {"revision": self.revision, "vigia": vg, "guias": g and g.get("cuando"), "guias_auto": self.base.ajuste("guias_auto") != "0", "alertas": self.notas.alertas(), "avisos": len(self.avisos),
-                                  "wa": {"leido": self.base.ajuste("wa_leido")} | (self.wa if time.time() - self.wa.get("cuando", 0) < 180 else {}), "excel": {"conectado": bool(s["ruta"]), "cuando": s["cuando"], "error": s["error"], "espera": bool(s["espera"])}}
+                                  "wa": {"leido": self.base.ajuste("wa_leido"), "faltan": self.notas.por_leer(), "quitados": self.base.ajuste("wa_no", [])} | (self.wa if time.time() - self.wa.get("cuando", 0) < 180 else {}), "excel": {"conectado": bool(s["ruta"]), "cuando": s["cuando"], "error": s["error"], "espera": bool(s["espera"])}}
 
     def por_llenar(self):
         v = self.base.version
@@ -560,6 +560,17 @@ class Pedido(BaseHTTPRequestHandler):
                 return self._enviar(200, app.notas.ficha(int(p["id"])))
             if ruta == "imprimir":
                 return self._enviar(200, {"filas": impresion.fila(b), "hechas": impresion.hechas(b), "version": b.version})
+            if ruta == "guia/pdf":
+                t = "online" if p.get("tabla") == "online" else "despachos"
+                x = b.q("SELECT serie, guia FROM online WHERE id=?", int(p["id"])) if t == "online" else b.q("SELECT f.secuencial AS serie, d.guia FROM despachos d JOIN facturas f ON f.id=d.factura_id WHERE d.id=?", int(p["id"]))
+                r = x and app.guias.pdf(x[0]["serie"], x[0]["guia"])
+                if not r:
+                    raise Invalido("No encontré el PDF de esa guía en tu carpeta de OneDrive")
+                try:
+                    with open(r, "rb") as f:
+                        return self._enviar(200, f.read(), "application/pdf")
+                except OSError:
+                    raise Invalido("OneDrive todavía no baja ese PDF. Intenta otra vez en un momento")
             if ruta == "buscar":
                 return self._enviar(200, app.buscar(str(p.get("texto") or "")[:100]))
             if ruta == "pendientes":
@@ -671,6 +682,9 @@ class Pedido(BaseHTTPRequestHandler):
             app.wa = x | {"cuando": time.time()}
             app.cotejar_ya = app.cotejar_ya or bool(x["nuevas"])
             return self._enviar(200, x)
+        if ruta == "whatsapp/no":
+            app.notas.quitar_chat(str(d["chat"]), bool(d.get("quitar", True)))
+            return self._enviar(200, {"ok": 1})
         if ruta in ("avisos/bien", "avisos/corregir"):
             a = next((x for x in app.avisos if x["huella"] == d.get("huella")), None)
             if ruta == "avisos/bien":

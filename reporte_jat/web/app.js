@@ -365,7 +365,7 @@ async function pintarPendientes(id) {
   const de = {papel: d.filas.filter(f => f.imprimir), guia: d.filas.filter(f => f.guia)}, recientes = l => l.filter(f => !f.antigua);
   if (!P.modo) {
     const boton = (t, n, fn) => h("button.b.pen-ini", {type: "button", onclick: fn}, h("span", {}, t), n != null && h("span.pen-cant" + (n ? "" : ".cero"), {}, n || "✓")), abre = k => () => { P.modo = k; P.id = P.k = 0; P.viejas = false; hacer(pintarPendientes)(); };
-    const quedo = $("#busca") && document.activeElement === $("#busca"); llenar(m, buscador(), avisosDe(d.avisos, puede), h("div.una", {}, h("h2.pen-h", {}, "¿Qué vas a hacer?"), boton("Imprimir facturas", recientes(de.papel).length, abre("papel")), boton("Hacer guías", recientes(de.guia).length, abre("guia")), boton("Ver ventas online", null, () => ir("online"))), h("div", {id: "revision", role: "status"}));
+    const quedo = $("#busca") && document.activeElement === $("#busca"); llenar(m, buscador(), avisosDe(d.avisos, puede), chatsDe(d.estado.wa?.faltan, puede), h("div.una", {}, h("h2.pen-h", {}, "¿Qué vas a hacer?"), boton("Imprimir facturas", recientes(de.papel).length, abre("papel")), boton("Hacer guías", recientes(de.guia).length, abre("guia")), boton("Ver ventas online", null, () => ir("online"))), h("div", {id: "revision", role: "status"}));
     if (quedo) $("#busca").focus(); if (P.busca) hacer(buscarYa)(); return pintarRevision();
   }
   const papel = P.modo === "papel", todas = [...recientes(de[P.modo]), ...de[P.modo].filter(f => f.antigua)], nuevas = recientes(todas), viejas = todas.filter(f => f.antigua);
@@ -392,8 +392,22 @@ async function buscarYa() {
   if (!c || turno !== P.turno) return;
   const dato = (n, v) => v != null && v !== "" && h("div", {}, h("span", {}, n), h("b", {}, String(v)));
   const una = f => h("article.hallada", {"data-sec": f.secuencial}, h("div.fila", {style: "margin:0"}, h("span.pen-n", {}, cortoSec(f.secuencial)), sello(f.transporte), f.tabla === "online" && h("span.pen-online", {style: "margin:0"}, "VENTA ONLINE"), f.anulada && h("b", {}, "ANULADA"), h("span", {style: "margin-left:auto;font-weight:700"}, fecha(f.fecha))),
-    h("div.pen-cli", {}, f.cliente || "SIN NOMBRE"), h("div.datos", {}, dato("Guía", f.guia || "Sin guía"), dato("Peso", num(f.peso) && num(f.peso) + " kg"), dato("Bultos", f.bultos)), h("div.datos.ancha", {}, dato("Dirección", [f.direccion, f.ciudad].filter(Boolean).join(", ")), dato("Observaciones", f.observaciones)));
+    h("div.pen-cli", {}, f.cliente || "SIN NOMBRE"), h("div.datos", {}, dato("Guía", f.guia || "Sin guía"), dato("Peso", num(f.peso) && num(f.peso) + " kg"), dato("Bultos", f.bultos)), h("div.datos.ancha", {}, dato("Dirección", [f.direccion, f.ciudad].filter(Boolean).join(", ")), dato("Observaciones", f.observaciones)), /^(LC\d{6,12}|7\d{8})$/i.test(String(f.guia || "").trim()) && h("div.fila", {style: "margin:12px 0 0"}, h("button.b.lleno", {onclick: ocupado(() => verGuia(f))}, "Ver la guía")));
   llenar(c, !d ? null : !d.total ? h("p", {}, "No encontré ninguna. Prueba con otra parte del nombre o del número.") : [d.filas.slice(0, P.mas === t ? 20 : 3).map(una), d.total > 3 && (P.mas !== t ? h("button.b", {onclick: hacer(() => { P.mas = t; return buscarYa(); })}, `Ver más (hay ${d.total})`) : d.total > 20 && h("p", {}, `Hay ${d.total}. Escribe algo más para achicar la lista.`))]);
+}
+async function verGuia(f) {
+  const r = await fetch("/api/guia/pdf?" + new URLSearchParams({tabla: f.tabla, id: f.id}), {headers: {"X-JAT": "1"}});
+  if (!r.ok) return avisar((await r.json().catch(() => ({}))).error || "No pude abrir la guía", "mal");
+  const u = URL.createObjectURL(await r.blob()), cerrar = () => { URL.revokeObjectURL(u); v.remove(); removeEventListener("keydown", tecla); }, tecla = e => e.key === "Escape" && cerrar();
+  const v = h("div", {id: "visor", role: "dialog", "aria-label": "Guía " + f.guia}, h("div.fila", {}, h("b", {}, `Guía ${f.guia} · factura ${cortoSec(f.secuencial)}`), h("button.b.oro", {onclick: cerrar}, "Cerrar")), h("iframe", {src: u, title: "PDF de la guía " + f.guia}));
+  document.body.append(v); addEventListener("keydown", tecla); v.querySelector("button").focus();
+}
+// Chats de TECNODIGI con algo nuevo que el programa no ha leído. Abrirlos le toca a la persona.
+function chatsDe(l, puede) {
+  if (!l?.length || !puede) return null;
+  return h("div.una.chats", {}, h("h2.pen-p", {}, l.length === 1 ? "Falta leer 1 chat de TECNODIGI" : `Faltan leer ${l.length} chats de TECNODIGI`), h("p", {}, "Abre cada chat en WhatsApp un momento: el programa lo lee solo."),
+    l.map(c => h("div.fila", {}, h("b", {}, c), h("button.b.chico", {onclick: ocupado(async () => { await pedir("whatsapp/no", {chat: c}); avisar("Ya no se avisa de “" + c + "”. Para volver a leerlo: Otras cosas › WhatsApp", "bien"); await pintarPendientes(); })}, "No es de facturas"))),
+    h("button.b.lleno", {onclick: () => abrirPagina("@WhatsApp")}, "Abrir WhatsApp"));
 }
 // Solo sale si algo no cuadra en los dos últimos días.
 function avisosDe(l, puede) {
@@ -1053,14 +1067,21 @@ const LEE_CHAT = function (callado) {
 const lectorWhatsApp = () => "(" + LEE_CHAT + ")()";
 // Lo corre solo el Navegador JAT. Mira qué chats hay en la lista TECNODIGI y lee el que esté abierto. Nunca toca ni abre nada: abrir un chat lo marcaría como visto.
 const lectorSolo = () => "(" + function (leer, grupo) {
-  var lado = document.querySelector("#side") || document.querySelector("#pane-side"); if (!lado) return {nombres: [], titulos: [], mensajes: []};
+  var lado = document.querySelector("#side") || document.querySelector("#pane-side"); if (!lado) return {filas: [], nombres: [], titulos: [], mensajes: []};
   var liso = function (t) { return String(t || "").replace(/[\u200e\u200f]/g, "").replace(/\s+/g, " ").trim(); }, l = function (q, d) { return [].slice.call((d || lado).querySelectorAll(q)); }, FILA = "[role=listitem],[role=row]";
   var busca = new RegExp("^(buscar en|search in|search) " + grupo + "\\b", "i"), chip = new RegExp("^" + grupo + "( ?\\d+\\+?)?$", "i");
   var activa = l("[aria-selected=true],[aria-pressed=true],[aria-checked=true]").some(function (e) { return !e.closest(FILA) && chip.test(liso(e.innerText)); })
     || l("[placeholder],[aria-placeholder],[data-placeholder],[aria-label],[title],input,p,span").some(function (e) { return !e.closest(FILA) && [e.getAttribute("placeholder"), e.getAttribute("aria-placeholder"), e.getAttribute("data-placeholder"), e.getAttribute("aria-label"), e.getAttribute("title"), e.children.length ? "" : e.textContent].some(function (t) { return busca.test(liso(t)); }); });
   var nombres = activa ? l(FILA).map(function (f) { var s = f.querySelector("span[title]"); return s ? liso(s.getAttribute("title")) : ""; }).filter(Boolean) : [];
   var cab = document.querySelector("#main header"), titulos = cab ? l("span[dir=auto],span[title]", cab).map(function (e) { return liso(e.getAttribute("title") || e.textContent); }).filter(Boolean).slice(0, 2) : [];
-  return {nombres: nombres, titulos: titulos, mensajes: cab ? leer(true) || [] : []};
+  // de cada chat, lo que se ve en la lista: hora y último mensaje. Así se sabe cuál falta leer sin abrirlo
+  var filas = l(FILA).map(function (f) {
+    var s = f.querySelector("span[title]"), n = s ? liso(s.getAttribute("title")) : "", w = document.createTreeWalker(f, 4), t = [], hora = "", x, y;
+    while ((x = w.nextNode())) { y = liso(x.textContent); if (!y || s && s.contains(x) || x.parentElement.closest("[aria-label*=leído],[aria-label*=unread]")) continue;
+      if (!hora && /^(\d{1,2}:\d\d( ?[ap]\.? ?m\.?)?|ayer|yesterday|\d{1,2}\/\d{1,2}\/\d{2,4}|(lun|mart|mi[eé]rcol|juev|viern)es|s[aá]bado|domingo)$/i.test(y)) hora = y; else t.push(y); }
+    t = t.join(" "); return {nombre: n, hora: hora, texto: t, mio: /^(tú|you) ?:/i.test(t) || !!f.querySelector("[data-icon*=check],[data-icon^=status-]"), va: /(escribiendo|grabando)/i.test(t)};
+  }).filter(function (f) { return f.nombre && !f.va; });
+  return {filas: filas, nombres: nombres, titulos: titulos, mensajes: cab ? leer(true) || [] : []};
 } + ")(" + LEE_CHAT + ", 'TECNODIGI')";
 let ultimoChat = "";
 window.jatChat = async d => {
@@ -1078,8 +1099,9 @@ const DATO = {observaciones: "Observaciones", direccion: "Dirección", ciudad: "
 async function pintarWhatsApp() {
   if (E.yo.solo_ver) return ir("pendientes");
   if (E.msj) return revisarMensajes();
-  const t = h("textarea.campo", {style: "width:100%;min-height:150px", placeholder: "Pega aquí los mensajes", "aria-label": "Mensajes de WhatsApp"});
+  const no = E.estado?.wa?.quitados || [], t = h("textarea.campo", {style: "width:100%;min-height:150px", placeholder: "Pega aquí los mensajes", "aria-label": "Mensajes de WhatsApp"});
   llenar($("main"), h("h2", {}, "Leer pedidos de WhatsApp"),
+    no.length > 0 && h("div.paso", {}, h("h3", {style: "margin-top:0"}, "Chats de TECNODIGI que quitaste"), no.map(c => h("div.fila", {}, h("b", {}, c), h("button.b.chico", {onclick: ocupado(async () => { await pedir("whatsapp/no", {chat: c, quitar: false}); E.estado.wa.quitados = no.filter(x => x !== c); await pintarWhatsApp(); })}, "Volver a leer")))),
     h("div.aviso-caja", {style: "max-width:940px;margin:0 0 16px"}, "Busca en los mensajes el número de factura y qué hacer con ella: dirección, ciudad, bultos, peso, solo factura. Tú revisas antes de guardar."),
     EN_NAVEGADOR && h("div.paso", {}, h("h3", {style: "margin-top:0"}, "Con el botón JAT (recomendado)"),
       h("ol", {}, h("li", {}, "Abre el chat en la pestaña WhatsApp."), h("li", {}, "Toca el botón amarillo ", h("b", {}, "JAT WhatsApp"), ", arriba. Lee los últimos mensajes del chat."), h("li", {}, "Si solo quieres algunos, márcalos antes con el ratón.")),
@@ -1275,7 +1297,8 @@ setInterval(async () => {
     const d = await pedir("pulso");
     if (JSON.stringify(d.estado) !== JSON.stringify(E.estado) || d.guias !== E.porRevisar || d.imprimir !== E.porImprimir) { E.estado = d.estado; E.porRevisar = d.guias; E.porImprimir = d.imprimir; pintarRevisar(); }
     if (E.cortado) { E.cortado = 0; avisar("Conexión recuperada", "bien"); }
-    if (d.version !== E.version && !quieto) await recargar();
+    const ch = JSON.stringify(d.estado.wa?.faltan), nuevos = E.vista === "pendientes" && !E.pend?.modo && E.chats !== undefined && ch !== E.chats; E.chats = ch;
+    if ((d.version !== E.version || nuevos) && !quieto) await recargar();
   } catch (e) { if (e.red && !E.cortado) { E.cortado = 1; fallo(e); } }
 }, 4000);
 setInterval(() => { if (!document.hidden && E.estado?.vigia?.cuando) pintarEstado(); }, 1000);

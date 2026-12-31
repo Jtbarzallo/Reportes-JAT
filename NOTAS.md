@@ -1,11 +1,8 @@
-El Inicio ahora es más simple. El reporte se consulta en tu Excel en línea; aquí ya no se repite.
+Dos mejoras en el Inicio.
 
-- Buscador: escribe el número de factura, el cliente, la guía o la ciudad y sale la factura en letra grande.
-- Se quitaron las pantallas Reporte de facturación y Llenar datos. No se borró ningún dato.
-- Lo que falta en el Excel se llena solo, con WhatsApp y con las guías ya hechas. Lo que ya está escrito no se toca.
-- Solo te avisa si algo no cuadra en los dos últimos días.
-- WhatsApp: el Navegador JAT lee solo el chat que tengas abierto, únicamente si está en tu lista TECNODIGI. Lo demás se descarta.
+- Chats por leer: te dice qué chats de tu lista TECNODIGI tienen mensajes de hoy o de ayer que el programa no ha leído. Ábrelos un momento y los lee solo. Si un chat no es de facturas, toca "No es de facturas" y no vuelve a avisar.
+- Ver la guía: al buscar una factura, el botón abre el PDF de su guía ahí mismo.
 
-La primera vez: en la pestaña WhatsApp toca TECNODIGI y abre el chat de las facturas.
+También trae lo de la 1.20.0: buscador en vez de la hoja del Reporte, llenado solo con WhatsApp y guías, y avisos solo de lo que no cuadra.
 
 Descarga ReporteJAT.exe: el navegador ya viene adentro.

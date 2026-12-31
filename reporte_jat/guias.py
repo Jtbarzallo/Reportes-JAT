@@ -221,6 +221,19 @@ class Guias:
             return next((x for x in self.destinos(cliente) if x["guia"] == g), {})
         return dame
 
+    def pdf(self, serie, guia):
+        """La ruta del PDF de esa guía. Tiene que decir el mismo número adentro; si no se pudo leer, basta que esté en el nombre."""
+        g = (guia or "").upper().strip()
+        if not GUIA.fullmatch(g):
+            return None
+        suyos = set(documentos(serie or ""))
+        l = [a for a in self._lista if g in GUIA.findall(os.path.basename(a[0]).upper()) or g in (self.leidas.get(a[0]) or [0, {}])[1].get("guias", []) or suyos and suyos & set(documentos(os.path.basename(a[0])))]
+        for a in sorted(l, key=lambda a: -a[1])[:12]:
+            v = self._abrir(*a)
+            if g in v[2]["guias"] if v else g in os.path.basename(a[0]).upper():
+                return a[0]
+        return None
+
     def _por_nombre(self, suyas):
         """Los PDF cuyo nombre lleva todas esas palabras. El índice se arma una vez por lista: hay miles de archivos y miles de clientes."""
         if self._indice[0] is not self._lista:

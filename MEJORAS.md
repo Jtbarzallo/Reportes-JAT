@@ -39,15 +39,23 @@ Jorge pasó una lista grande y eligió hacerla por partes. Decidió: WhatsApp al
 - [ ] Parte 5: pruebas duras de la lista (sesión rota, Excel bloqueado, 3000+ PDF en menos de 3 s, letras raras, red caída, archivos solo en la nube) y modo de bajo consumo en segundo plano
 - Ya estaba: tabla de 100 en 100, PDF leídos una sola vez (caché por fecha y tamaño), aviso de guía repetida, colores por transporte.
 
+## v1.21.0 (30 dic 2026): chats por leer y ver la guía
+- [x] Lista de chats de TECNODIGI por leer, con "No es de facturas"
+- [x] Botón "Ver la guía" en el buscador
+- [ ] Confirmar con el WhatsApp real la hora y el último mensaje de cada chat
+- [ ] Propuesta: botón para mandar el PDF de la guía al cliente o al vendedor
+
+Lluvia de ideas: usar el número verde de no leídos (descartado: se borra al ver el chat en el celular, aunque el programa no lo haya leído); abrir el PDF en otra ventana (descartado: se amontonan); comparar el último mensaje de la lista (elegido).
+
 ## v1.20.0 (30 dic 2026): buscador, llenado solo y avisos
 - [x] Buscador en el Inicio; fuera la hoja del Reporte y el formulario Llenar datos
 - [x] WhatsApp y las guías llenan solos lo vacío, también Observaciones en el Excel
 - [x] Avisar solo lo que no cuadra en los dos últimos días, con "Vale la guía", "Hacer la guía" y "Está bien así"
 - [x] Leer solo los chats de la lista TECNODIGI
 - [ ] Confirmar con el WhatsApp real que reconoce la lista y el nombre del chat
-- [ ] Propuesta: avisar qué chats de TECNODIGI tienen mensajes nuevos sin leer por el programa
+- [x] (v1.21.0) Avisar qué chats de TECNODIGI tienen mensajes nuevos sin leer por el programa
 - [ ] Propuesta: buscar también por voz
-- [ ] Propuesta: desde el resultado del buscador, abrir el PDF de la guía
+- [x] (v1.21.0) Desde el resultado del buscador, abrir el PDF de la guía
 
 Lluvia de ideas: abrir los chats de TECNODIGI uno por uno sin la persona (descartado: los marca como vistos y WhatsApp puede bloquear la cuenta); que el buscador lea el Excel por internet cada vez (descartado: lento; se usa la copia que ya se mantiene al día); borrar también las rutas internas del Reporte (descartado: las usan el Excel y las guías); avisar de todo lo viejo (descartado: taparía lo de hoy).
 

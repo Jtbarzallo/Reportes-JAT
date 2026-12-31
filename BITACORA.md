@@ -3,6 +3,14 @@
 > 📌 **Regla fija de Jorge (24 dic 2026), para todas las aplicaciones:** estar siempre a la vanguardia.
 > En cada cambio: hacer lluvia de ideas, buscar mejoras en cualquier aspecto (no solo las que pide Jorge), avisarle y proponerle innovaciones. Lo propuesto se anota en la lista de mejoras y lo hecho, aquí.
 
+## 30 dic 2026: v1.25.0, lee la factura en OneView y cuida la hoja de clientes
+- Jorge pidió: buscar cualquier factura en OneView por su número; corregir el celular del cliente o agregar uno más; llenar CLIENTES UNIFICADOS con clientes nuevos y direcciones nuevas; si va a otra persona, no guardarla en la ficha pero sí aclararlo en Observaciones; y poder anotar NO ENVIAR FACTURA.
+- El Navegador JAT pide por dentro (sin mover la pestaña) ListaFacturas.do con el número y baja el Ride (`buscaRide` en app.js, `TraerRide` en Ventana.cs). Si la sesión está en Inventarios cambia a ADMINISTRADOR COMERCIAL y después regresa. Si hay algo a medio hacer en OneView, no cambia de grupo. Solo usa Buscar, Seleccionar y Ride.
+- `fichas.py`: celular (mal escrito se corrige; otro bueno se agrega y va primero), valor de lo devuelto (con IVA y hacia arriba), direcciones nuevas y observaciones. Lo que una persona deshizo no se repite.
+- Con la lista de cada 5 minutos se leen solas hasta 3 facturas de clientes que faltan en la hoja o tienen la ficha incompleta. Lo leído queda en la tabla `rides`, dentro del mismo respaldo.
+- Si algo no se entiende, avisa y ofrece bajar la página para corregir con datos.
+- Falta ver en el OneView real: la ventana de Cambiar grupo por dentro (se imitó con la foto) y que el Ride baje directo.
+
 ## 30 dic 2026: v1.24.2, busca el celular y muestra el que está mal escrito
 - El celular salía vacío aunque estaba en el Excel y en las guías anteriores: tenía 11 cifras y el programa descartaba en silencio los que no son de 10.
 - Ahora `lugar.celular()` lo busca en la ficha, en Ventas online y en las últimas 15 guías del cliente. Si encuentra uno bueno, lo usa. Si solo hay uno largo, lo pone tal cual y avisa de dónde salió; no adivina qué cifra sobra.

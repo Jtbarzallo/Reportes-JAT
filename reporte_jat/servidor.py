@@ -4,7 +4,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import avisos, crear_guia, devoluciones, etiqueta, excel, impresion, llenado, mensajes, oneview, reglas, sistema, pendientes, lugar
+from . import avisos, crear_guia, devoluciones, etiqueta, excel, fichas, impresion, llenado, mensajes, oneview, reglas, sistema, pendientes, lugar
 from .datos import Base, Conflicto, Invalido
 from .guias import AUTO, Guias, buscar_carpetas
 from .sinc import Sincronizador, buscar_excel
@@ -29,7 +29,7 @@ class App:
         self.por_crear = {}                    # guía preparada por cada persona, hasta que el transporte da el número
         self.candado_tarea = threading.Lock()
         self.vivo, self.cotejar_ya = True, False
-        self.vigia = {}
+        self.vigia, self.rides_no = {}, set()
         self.revision, self.candado_rev = {"estado": "nada", "cuando": 0, "problemas": []}, threading.Lock()
         self._por_imprimir, self._por_llenar, self._estado = (None, 0), (None, 0), (None, {})
         self.notas = llenado.Notas(self.base)
@@ -604,7 +604,13 @@ class Pedido(BaseHTTPRequestHandler):
                 return self._enviar(200, crear_guia.datos(b, int(p.get("id") or 0), p.get("tabla", "despachos")))
             if ruta == "guia/rapida":
                 i = int(p.get("id") or 0)
-                return self._enviar(200, lugar.online(b, app.notas.lector(), -i) if i < 0 else lugar.elegir(b, app.guias, i))
+                return self._enviar(200, lugar.online(b, app.notas.lector(), -i) if i < 0 else lugar.elegir(b, app.guias, i, app.notas.lector()))
+            if ruta == "oneview/fallo":
+                try:
+                    with open(os.path.join(app.datos, "OneView para Claude.html"), encoding="utf-8") as g:
+                        return self._enviar(200, {"pagina": g.read()})
+                except OSError:
+                    raise Invalido("No hay ninguna página guardada")
             if ruta == "guia/clientes":
                 return self._enviar(200, {"filas": crear_guia.buscar_clientes(b, p.get("texto", ""))})
             if ruta == "guia/pendiente":
@@ -707,6 +713,21 @@ class Pedido(BaseHTTPRequestHandler):
                     x["nuevas"] = len(r["nuevas"]); app.cotejar_ya = True
             app.vigia = x | {"ultima_nueva": app.vigia.get("ultima_nueva")} | ({"ultima_nueva": time.time()} if x.get("nuevas") else {})
             return self._enviar(200, {"nuevas": [f["secuencial"] for f in r["nuevas"]] if r else [], "online": len(r["online"]) if r else 0, "imprimir": app.por_imprimir()})
+        if ruta == "oneview/faltan":
+            return self._enviar(200, {"facturas": fichas.faltan(b, app.rides_no)})
+        if ruta == "oneview/ride":                       # lo trae solo el Navegador JAT; pide esa factura y tiene que ser esa
+            import base64
+            x, n = base64.b64decode(str(d["pdf"])), fichas.numero(str(d["sec"]))
+            y = oneview.leer_ride(x)
+            if not y or y["numero"] != n:
+                app.rides_no.add(n); return self._enviar(200, {"estado": "no_es"})
+            return self._enviar(200, oneview.guardar_ride(b, fichas.SOLO, x))
+        if ruta == "oneview/fallo":                      # para corregir con datos: la página que no se entendió, sin la llave de sesión
+            app.rides_no |= {fichas.numero(str(s)) for s in list(d.get("facturas") or [])[:20]} if d.get("estado") == "no-esta" else set()
+            t = re.sub(r'(?i)(CSRFToken"?[^>]{0,40}value=")[^"]*', r"\1", str(d.get("pagina") or ""))[:400_000]
+            with open(os.path.join(app.datos, "OneView para Claude.html"), "w", encoding="utf-8") as g:
+                g.write(t + "\n<!-- JAT " + json.dumps({"estado": d.get("estado"), "pasos": d.get("pasos")}, ensure_ascii=False).replace("--", "- ") + " -->")
+            return self._enviar(200, {"ok": 1})
         if ruta == "devoluciones/abrir":
             dv = app.devoluciones
             return self._enviar(200, dv.ficha(int(d["id"]) if d.get("id") else dv.abrir(quien, str(d["clave"])), app.guias, app.notas.lector()))

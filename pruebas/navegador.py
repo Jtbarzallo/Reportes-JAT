@@ -33,7 +33,7 @@ def foto(n):
 
 # ---------------------------------------------------------- páginas imitadas
 P = "FAC-000-001-101-000099"
-EXTRA = []; LOGIN = []
+EXTRA = []; LOGIN = []; PEDIDO = []
 FILAS = "".join(f"<tr><td>{n}</td><td><a>{P}{n}</a></td><td>{time.strftime('%Y-%m-%d')}</td><td>{c}</td><td>AGENTE A.</td><td>CR</td><td></td><td>10.00</td><td>0.00</td><td>10.00</td><td>1.50</td><td>11.50</td><td>0.00</td><td>11.50</td><td>Detalles <a href=# onclick=\"return imp({n})\">Imprimir</a></td></tr>"
                 for n, c in ((620, "CLIENTE UNO"), (621, "CLIENTE DOS"), (623, 'CLIENTE "TRES" & \'HIJOS\' ÑANDÚ')))
 ONE = "<title>OneView</title><script>function imp(n){setTimeout(function(){var w=window.open('','_blank');setTimeout(function(){w.document.write('<title>Fac '+n+'</title><h1>FACTURA DE PRUEBA '+n+'</h1><p>Teclado de prueba, una unidad, valor 11.50</p>');w.document.close()},600)},500);return false}</script><h1>OneView de prueba</h1><button id=p onclick=\"var w=window.open('','_blank');w.document.write('<title>Recibo</title><h1>RECIBO 1</h1>')\">Imprimir</button> <a id=m href=https://malo.test/>ajena</a> <a id=s href=/sale>sale</a> <button id=v onclick=\"window.open('https://malo.test/v')\">v</button>" \
@@ -50,6 +50,9 @@ class W(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
         h = (self.headers.get("Host") or "").split(":")[0]
+        if "oneview" in h and "ListaFacturas.do" in self.path or "Ride.do" in self.path:
+            PEDIDO.append(self.path); b = b"%PDF-1.4 prueba" if "Ride.do" in self.path else f"<!doctype html><h3>Lista de Facturas</h3><table><tr><td>{P}620</td><td><a title='Ride' href='Ride.do?x=1#!ajax=true'>Ride</a></td></tr></table>".encode()
+            self.send_response(200); self.send_header("Content-Type", "application/pdf" if "Ride.do" in self.path else "text/html"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
         if self.path == "/sale":
             self.send_response(302); self.send_header("Location", "https://malo.test/robado"); self.send_header("Content-Length", "0"); self.end_headers(); return
         t = ("<title>OneView</title><form>Usuario <input> Clave <input type=password></form>" if LOGIN else ONE.replace("</table>", "".join(EXTRA) + "</table>")) if "oneview" in h else ONE if "oneview" in h else WA if "whatsapp" in h else LAAR if "laar" in h else "<title>MALO</title>MALO"
@@ -165,6 +168,8 @@ def todo():
         LOGIN.append(1); rep.evaluate("chrome.webview.postMessage('vigia:ahora')"); ok("sesión cerrada: avisa", espera(lambda: "entra otra vez" in rep.inner_text("#estado"), 60), rep.inner_text("#estado")); foto(41); LOGIN.clear()
         toca("OneView"); one = espera(lambda: pag("oneview.lav")); one.evaluate("location.reload()"); time.sleep(2); one.evaluate("document.body.insertAdjacentHTML('beforeend','<input id=x>');document.getElementById('x').value='a medio escribir'")
         toca("Reporte JAT"); rep.evaluate("chrome.webview.postMessage('vigia:ahora')"); ok("no le cambia la página si escribe", espera(lambda: "medio escribir" in rep.inner_text("#estado"), 30) and one.evaluate("document.getElementById('x')?.value") == "a medio escribir")
+        espera(lambda: rep.evaluate("!E.ride?.va"), 60); PEDIDO.clear(); antes = one.evaluate("location.href"); rep.evaluate("(E.ride||={no:{}}).no={};window.__r=0;(f=>{jatRide=async r=>{window.__r=r;await f(r)}})(jatRide);traerRides([{sec:'%s620',fecha:'2026-12-01'}],true,'solo')" % P)
+        ok("busca la factura en OneView y trae el Ride", espera(lambda: rep.evaluate("!!window.__r"), 60) and rep.evaluate("atob(__r.facturas[0].pdf)") == "%PDF-1.4 prueba" and rep.evaluate("__r.estado") == "bien", (rep.evaluate("JSON.stringify(window.__r)"), PEDIDO)); ok("sin mover la página de OneView", one.evaluate("location.href") == antes)
         toca("OneView"); one.evaluate("location.reload()"); time.sleep(2)
         # páginas ajenas
         for q, n in (("#m", "enlace"), ("#s", "redirección"), ("#v", "ventana")):

@@ -1,7 +1,7 @@
 """Recibe la tabla de facturas de OneView (botón JAT o copiar y pegar) y la ordena sin duplicar."""
 import re
 
-from . import reglas
+from . import fichas, reglas
 from .datos import Invalido
 from .modulos import DESPACHO, FACTURA
 
@@ -279,6 +279,8 @@ def leer_ride(datos):
     plata = lambda p: reglas.numero(uno(p + r"\s*([\d.,]+)"))
     d = {"numero": n[1], "ruc": uno(r"Identificación\s*(\d{10,13})"), "cliente": uno(r"Nombres y\s*(.+)"), "fecha": reglas.fecha(uno(r"Fecha Emisión\s*(\S+)")),
          "direccion": dire or None, "telefono": tel[0] if tel else None, "correo": cor[0] if cor else None,
+         # código, cantidad y valor de cada producto (sin IVA y con su descuento)
+         "productos": [{"codigo": m[2], "cantidad": float(m[1]), "total": reglas.numero(m[3])} for m in re.finditer(r"(?m)^\s*(\d+\.\d\d) (\S+) \2 ([\d.,]+)\s*$", t)],
          "subtotal": plata("Total sin Impuestos"), "descuento": plata("Total Descuento"), "total": plata("Valor Total")}
     return d
 
@@ -302,12 +304,16 @@ def guardar_ride(base, quien, datos):
     with base.candado:
         f = base.q("SELECT * FROM facturas WHERE secuencial=?", "FAC-000-" + d["numero"]) or base.q("SELECT * FROM facturas WHERE secuencial=?", "FAC-" + d["numero"])
         online = [] if f else base.q("SELECT * FROM online WHERE serie IN (?,?)", "FAC-000-" + d["numero"], "FAC-" + d["numero"])
-        ciudades = {reglas.clave(c["ciudad"]) for c in base.q("SELECT DISTINCT ciudad FROM clientes") if len(c["ciudad"] or "") > 2}
+        ciudades = {reglas.clave(c["ciudad"]) for c in base.q("SELECT DISTINCT ciudad FROM clientes") if len(c["ciudad"] or "") > 2} | set(fichas.CANTONES)
         dire, ciu = separar_ciudad(d["direccion"], ciudades)
-        if not f and not online:
+        dire = fichas.direccion_limpia(dire)
+        fichas.guardar(base, d)
+        if not f and not online:                  # una factura vieja: igual sirve para el celular del cliente
+            fichas.telefono(base, quien, d["cliente"], d["telefono"], dire)
             return {"estado": "sin_factura", "numero": d["numero"]}
         nombre = (f or online)[0]["cliente"] or d["cliente"]
-        n = datos_cliente(base, quien, nombre, d["ruc"], dire, ciu, d["telefono"], d["correo"])
+        relleno = "CONSUMIDOR FINAL" in reglas.clave(nombre) or set(d["ruc"] or "") == {"9"}
+        n = 0 if relleno else datos_cliente(base, quien, nombre, d["ruc"], dire, ciu, fichas.telefono_util(d["telefono"]), d["correo"]) + fichas.telefono(base, quien, nombre, d["telefono"], dire)
         if f:
             imp = round(d["total"] - d["subtotal"], 2) if d["total"] is not None and d["subtotal"] is not None else None
             for k, v in (("subtotal", d["subtotal"]), ("descuento", d["descuento"]), ("impuesto", imp), ("total", d["total"]), ("cliente", d["cliente"]), ("fecha", d["fecha"])):

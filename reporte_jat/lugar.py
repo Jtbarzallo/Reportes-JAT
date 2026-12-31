@@ -4,7 +4,7 @@ Manda lo escrito en la propia factura; después, la última guía; al final, la 
 """
 import datetime as dt, hashlib, json, re
 
-from . import crear_guia, recado, reglas
+from . import crear_guia, fichas, recado, reglas
 from .datos import Conflicto, Invalido
 
 VACIAS = {"CALLE", "ENTRE", "FRENTE", "JUNTO", "ESQUINA", "AVENIDA", "SECTOR", "CASA", "LOCAL", "DEL", "LAS", "LOS", "POR", "CDLA", "CIUDADELA"}
@@ -40,7 +40,7 @@ def celular(base, guias, cliente):
     return {"dudoso": malo, "origen": " y ".join(donde[:2])} if malo else {}
 
 
-def elegir(base, guias, id):
+def elegir(base, guias, id, lector=None, notas=True):
     """{campos para la guía, de dónde salió, pregunta, opciones}. pregunta solo si de verdad no se puede saber."""
     r, d = base.linea(id), crear_guia.datos(base, id)
     filas = crear_guia._filas_cliente(base, r["cliente"])
@@ -55,6 +55,11 @@ def elegir(base, guias, id):
     ficha = [{"direccion": x["direccion"], "ciudad": x["ciudad"]} for x in [*filas, *r["lugares"]] if x["direccion"]]
     if r["direccion"]:
         suma(r["direccion"], r["ciudad_f"], "Escrita en esta factura")
+    pide = []                         # lo que el cliente pidió por WhatsApp para esta factura
+    for n in base.q("SELECT * FROM notas WHERE secuencial=? AND (origen='Pegado' OR motivo IN ('factura','sigue','ruc')) ORDER BY cuando DESC, id DESC LIMIT 10", r["secuencial"]) if lector and notas else []:
+        x = recado.leer(n["texto"], lector.ciudades)
+        if x["direccion"] and x["ciudad"] and len({q[2] for q in lector.refs(n["texto"]) if q[2]}) <= 1 and not any(iguales(x, y) for y in pide):
+            pide.append(x); suma(x["direccion"], x["ciudad"], "De WhatsApp" + (f" de {n['quien']}" if n["quien"] and n["origen"] != "Pegado" else ""))
     for p in pdf:
         # si es la misma del Excel se usa la del Excel: la guía viene cortada
         en = next((f for f in ficha if iguales({"direccion": f["direccion"], "ciudad": f["ciudad"] or ""}, p)), None)
@@ -69,12 +74,16 @@ def elegir(base, guias, id):
     c["telefono"] = c["telefono"] or cel.get("bueno", "")
     for o in ops:
         o["campos"] = crear_guia._cliente(c, o["direccion"], o["ciudad"])
+        if x := next((x for x in pide if x["nombre"] and iguales(x, o) and not fichas.misma_persona(x["nombre"], r["cliente"])), None):
+            o["campos"], o["otra"] = _persona(x, d | {"nombre": r["cliente"]}), x["nombre"]
         o["nueva"] = reglas.clave(o["direccion"]) != reglas.clave(r["direccion_f"])
     pregunta = ""
     if not r["direccion"] and ops:
         nota = reglas.busca(" ".join([r["observaciones"] or "", *(x["texto"] for x in base.q("SELECT texto FROM notas WHERE secuencial=?", r["secuencial"]))])).upper()
         n, mia = _pal(nota), _pal(ops[0]["direccion"] + " " + ops[0]["ciudad"])
-        if any(_pal(o["ciudad"]) - mia & n and _pal(o["ciudad"]) - mia <= n or len((_pal(o["direccion"]) - mia) & n) >= 2 for o in ops[1:]) or OTRA.search(nota):
+        if len(ops) > 1 and ops[0]["origen"].startswith("De WhatsApp"):
+            pregunta = "En WhatsApp pidieron otra dirección. ¿A cuál va?"
+        elif any(_pal(o["ciudad"]) - mia & n and _pal(o["ciudad"]) - mia <= n or len((_pal(o["direccion"]) - mia) & n) >= 2 for o in ops[1:]) or OTRA.search(nota):
             pregunta = "La nota habla de una dirección. ¿A cuál va?"
         elif len(ops) > 1 and not pdf:
             pregunta = "Tiene varias direcciones y no encontré guías anteriores. ¿A cuál va?"

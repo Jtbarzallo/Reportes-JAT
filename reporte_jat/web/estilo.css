@@ -173,3 +173,5 @@ header .yo{margin-left:auto;display:flex;gap:10px;align-items:center;white-space
 .pen-peso.dev-tres{grid-template-columns:repeat(3,minmax(0,1fr))}.dev-dato{display:grid;grid-template-columns:130px minmax(0,1fr) auto;gap:10px;align-items:center;border-top:1px solid var(--linea);padding:6px 0}.dev-dato b{overflow-wrap:anywhere}
 @media(max-width:600px){.pen-peso.dev-tres,.dev-dato{grid-template-columns:minmax(0,1fr)}.pen-dir,.dev .b{max-width:100%}.dev .pen-casa{flex-wrap:wrap}}
 .dev label,.dev label .campo{min-width:0;max-width:100%}.dev form.fila .campo{width:100%}
+
+.sinfac{display:flex!important;gap:12px;align-items:center;font-size:1.1rem;font-weight:700;margin:12px 0;min-height:44px}.sinfac input{width:24px;height:24px}

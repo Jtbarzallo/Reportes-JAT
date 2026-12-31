@@ -4,7 +4,7 @@ El programa nunca genera la guía: llena las casillas y la persona revisa y toca
 """
 import datetime as dt, math, re
 
-from . import impresion, reglas
+from . import fichas, impresion, reglas
 from .datos import Invalido
 
 CAMPOS = ("nombre", "ruc", "ciudad", "calle", "numero", "secundaria", "telefono", "celular", "correo", "contenido", "tamano", "comentario")
@@ -104,6 +104,7 @@ def datos(base, id, tabla="despachos"):
     m = re.match(r"\s*(\d+)", str(r["bultos"] or ""))
     return d | {"id": id, "tabla": tabla, "documento": r["documento"], "peso": r["peso"], "bultos": int(m[1]) if m and 0 < int(m[1]) < 1000 else None, "guia": r["guia"],
                 "contenido": "INSTRUMENTOS MUSICALES", "valor": math.ceil(r["total"]) if r["total"] else None, "comentario": r["documento"], "observaciones": reglas.limpio(r["observaciones"]),
+                "cliente": r["cliente"] or "", "sin_factura": tabla != "devoluciones" and fichas.pide_sin_factura(base, r["documento"], r["observaciones"]),
                 "avisos": r["avisos"], "transporte": r["transporte"], "laar_siempre": any(x in k for x in reglas.SIEMPRE_LAAR)}
 
 
@@ -173,6 +174,11 @@ def preparar(base, quien, d):
         raise Invalido("Elige el tamaño")
     entera = x["calle"] + (" " + x["numero"] if x["numero"] else "") + (" Y " + x["secundaria"] if x["secundaria"] else "")
     tels = list(dict.fromkeys(t for t in (x["celular"], x["telefono"]) if t))
+    completa = " ".join((entera + (" - " + x["referencia"] if x["referencia"] else "")).split())
+    otra = tabla == "despachos" and str(d.get("otra") or "") == "1"          # el cliente pidió mandarlo a otra persona
+    if tabla == "despachos" and not d.get("nueva"):                         # cambió la dirección en la hoja de la guía
+        from . import lugar
+        d = d | {"nueva": otra or bool(r["direccion"]) and not lugar.iguales({"direccion": completa, "ciudad": x["ciudad"]}, {"direccion": r["direccion"], "ciudad": r["ciudad"]})}
     with base.candado:
         if not id:
             if base.q("SELECT 1 FROM online WHERE serie=? COLLATE NOCASE", doc):
@@ -197,10 +203,16 @@ def preparar(base, quien, d):
         elif base.linea(id)["transporte_f"] != tr:
             base.cambiar(quien, tabla, id, "transporte", tr)
         if tabla == "despachos" and d.get("nueva"):              # va a otra dirección que la del Excel: queda escrita en su fila
-            base.cambiar(quien, tabla, id, "direccion", " ".join((entera + (" - " + x["referencia"] if x["referencia"] else "")).split()))
+            base.cambiar(quien, tabla, id, "direccion", completa)
             base.cambiar(quien, tabla, id, "ciudad", x["ciudad"])
+        if tabla == "despachos" and not otra and (str(d.get("otra") or "") == "0" or fichas.misma_persona(x["nombre"], r["cliente"])):
+            fichas.direccion_nueva(base, quien, r["cliente"], completa, x["ciudad"], " • ".join(tels), x["ruc"])
+        if tabla in ("despachos", "online"):
+            o = fichas.observar(r["observaciones"], ", ".join([x["nombre"], *tels[:1]]) if otra else "" if "otra" in d else None, bool(d["sin_factura"]) if "sin_factura" in d else None)
+            if o != reglas.limpio(r["observaciones"]) and (otra or "sin_factura" in d):
+                base.cambiar(quien, tabla, id, "observaciones", o)
         # lo que faltaba del cliente queda guardado para la próxima
-        if x["nombre"] and reglas.clave(x["nombre"]) == reglas.clave(r["cliente"]):
+        if not otra and x["nombre"] and reglas.clave(x["nombre"]) == reglas.clave(r["cliente"]):
             nuevo, filas = {"ruc": x["ruc"], "telefono": " • ".join(tels), "correo": x["correo"]}, _filas_cliente(base, r["cliente"])
             if not filas:
                 base.crear(quien, "clientes", {"razon": r["cliente"], "direccion": entera, "ciudad": x["ciudad"], **nuevo})
@@ -213,7 +225,7 @@ def preparar(base, quien, d):
                         base.cambiar(quien, "clientes", c["id"], campo, v)
     razon, nombres, apellidos = partir_nombre(x["nombre"])
     x["secundaria"] = x["secundaria"] or ("" if servi else "S/N")            # LAAR exige la calle secundaria
-    return x | {"id": id, "tabla": tabla, "documento": doc, "cliente": r["cliente"], "peso": f"{peso:.2f}", "bultos": int(b), "transporte": tr, "servicio": "CARGA", "producto": "MERCANCIA INDUSTRIAL",
+    return x | {"sin_factura": bool(d.get("sin_factura")), "id": id, "tabla": tabla, "documento": doc, "cliente": r["cliente"], "peso": f"{peso:.2f}", "bultos": int(b), "transporte": tr, "servicio": "CARGA", "producto": "MERCANCIA INDUSTRIAL",
                 "valor": str(math.ceil(valor)) if valor else "", "ids": identificaciones(x["ruc"]), "razon": razon, "nombres": nombres, "apellidos": apellidos, "direccion": " ".join((entera + " " + x["referencia"]).split()), "tel1": tels[0], "tel2": tels[1] if len(tels) > 1 else ""}
 
 

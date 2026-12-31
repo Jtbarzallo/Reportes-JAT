@@ -378,7 +378,7 @@ async function pintarPendientes(id) {
   const escoger = () => abrir(cabeza("Escoge una factura", `${todas.length} pendientes`), todas.map(x => h("button.pen", {"data-sec": x.secuencial, onclick: () => { cerrarFicha(); hacer(pintarPendientes)(x.id); }}, h("span.pen-n", {}, cortoSec(x.secuencial)), h("span.pen-c", {}, h("b", {}, x.cliente || "SIN NOMBRE"), h("small", {}, (x.online ? "VENTA ONLINE · " : "") + fecha(x.fecha))))));
   const g = puede && !papel && !f.pdf ? await pedir("guia/rapida?" + new URLSearchParams({id: f.id})) : null; if (E.vista !== "pendientes" || P.id !== f.id || !P.modo) return;
   const cuerpo = h("div", {id: "paso"});
-  llenar(m, h("section.una", {"aria-label": "Factura", "data-sec": f.secuencial}, h("div.pen-cuenta", {}, papel ? "Imprimir facturas" : "Hacer guías", ` · ${k + 1} de ${fs.length}`, f.online && h("span.pen-online", {}, "VENTA ONLINE")), h("div.pen-num", {}, cortoSec(f.secuencial)), h("div.pen-cli", {}, f.cliente || "SIN NOMBRE"), f.nota && h("div.aviso-caja", {style: "margin-bottom:12px"}, f.nota), cuerpo),
+  llenar(m, h("section.una", {"aria-label": "Factura", "data-sec": f.secuencial}, h("div.pen-cuenta", {}, papel ? "Imprimir facturas" : "Hacer guías", ` · ${k + 1} de ${fs.length}`, f.online && h("span.pen-online", {}, "VENTA ONLINE")), h("div.pen-num", {}, cortoSec(f.secuencial)), h("div.pen-cli", {}, f.cliente || "SIN NOMBRE"), f.nota && h("div.aviso-caja", {style: "margin-bottom:12px"}, f.nota), /NO ENVIAR FACTURA/.test(f.nota || "") && SIN_FACTURA(), cuerpo),
     h("div.pen-pie", {}, h("button.b", {onclick: inicio}, "◀ Volver al inicio"), todas.length > 1 && h("button.b", {onclick: escoger}, "Escoger otra")));
   llenar(cuerpo, !puede ? null : papel ? pasoPapel(f) : f.pdf ? pasoPdf(f) : pasoGuia(f, g));
 }
@@ -429,13 +429,24 @@ function pasoPdf(f) {
 }
 // El Excel o una guía traen un celular con números de más: se pone tal cual y se avisa, sin adivinar cuál sobra.
 const ojoCelular = (q, v) => q && v === q.dudoso && h("div.aviso-caja", {}, `Revisa el celular: así está en ${q.origen}, con ${q.dudoso.length} números. Un celular tiene 10. Corrígelo, o déjalo así para seguir.`);
+// ¿Quién recibe? Si el nombre no es el del cliente se pregunta: a otra persona se anota en Observaciones y no entra a la ficha del cliente.
+const palabrasDe = t => new Set((t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().match(/[A-Z]{3,}/g) || []);
+const mismaPersona = (a, b) => { const x = palabrasDe(a), y = palabrasDe(b); return !x.size || !y.size || [...x].every(p => y.has(p)) || [...y].every(p => x.has(p)); };
+function quienRecibe(cliente, nombre, b) {
+  const c = h("div.aviso-caja", {}), una = (v, t) => h("button.chip", {type: "button", "aria-pressed": String(b.otra === v), onclick: () => { b.otra = v; pinta(); }}, t);
+  const pinta = () => { c.hidden = mismaPersona(nombre(), cliente); if (!c.hidden) llenar(c, h("b", {}, `¿Quién es ${nombre().trim()}?`), h("div.pen-tam", {role: "group", "aria-label": "Quién recibe"}, una("1", "Otra persona, por pedido del cliente"), una("0", "El mismo cliente o su local")), b.otra === "1" && h("small", {}, "Se anota en Observaciones. La dirección no se guarda en la ficha del cliente.")); };
+  pinta(); return {caja: c, pinta, falta: () => !c.hidden && !b.otra, valor: () => c.hidden ? "0" : b.otra};
+}
+const cajaSinFactura = b => h("label.sinfac", {}, h("input", {type: "checkbox", checked: !!b.sinf, onchange: e => { b.sinf = e.target.checked; }}), "No enviar factura (el cliente lo pidió)");
+const SIN_FACTURA = () => h("div.aviso-caja.rojo", {style: "font-size:1.6rem;font-weight:800;text-align:center"}, "NO ENVIAR FACTURA");
 // Solo peso y bultos. La dirección ya viene comparada del Excel y de las guías anteriores; se pregunta únicamente lo que no está en ningún lado.
 function pasoGuia(f, g) {
-  const b = E.pend.borrador[f.id] ||= {peso: g.peso || "", bultos: g.bultos || "", tamano: "", extra: {}}, L = g.lugar, p = () => parseFloat(String(b.peso).replace(",", "."));
+  const b = E.pend.borrador[f.id] ||= {peso: g.peso || "", bultos: g.bultos || "", tamano: "", extra: {}, sinf: g.sin_factura}, L = g.lugar, p = () => parseFloat(String(b.peso).replace(",", "."));
   if (L.pregunta && b.lugar == null) return [h("h3.pen-p", {}, L.pregunta), L.opciones.map((o, n) => h("button.b.gran.pen-dir", {type: "button", onclick: hacer(() => { b.lugar = n; return pintarPendientes(); })}, `${o.direccion}, ${o.ciudad}`, h("small", {}, o.origen))), h("div.pen-menos", {}, h("button.b.chico", {type: "button", onclick: () => f.online ? llenar($("#paso"), pedirMensaje(f, L, b)) : fichaGuia(f.id)}, "Va a otra dirección"))];
   if (L.pedir && !b.factura) return pedirMensaje(f, L, b);
   const tabla = f.online ? "online" : "despachos", id = Math.abs(f.id), o = b.factura ? L.factura : L.opciones[b.lugar || 0], d = {...g, ...(o?.campos || {})}, bo = h("button.b.gran.lleno"), tam = h("div"), faltan = h("div.pen-falta");
   const q = !d.celular && !f.online && g.celular_dudoso, ojo = h("div"); if (q) b.extra.celular ??= q.dudoso;
+  if (o?.otra) b.otra ||= "1"; const quien = f.online ? null : quienRecibe(g.cliente, () => d.nombre || "", b);
   const cual = () => g.transporte || (g.laar_siempre ? "LAAR COURIER" : !(p() > 0) ? "" : p() > LIMITE ? "LAAR COURIER" : "SERVIENTREGA");
   const campo = (de, c, t, modo) => h("label", {}, t, h("input.campo", {value: de[c] || "", inputMode: modo, autocomplete: "off", "aria-label": t, oninput: e => { de[c] = e.target.value; pinta(); }}));
   let antes = "";
@@ -453,12 +464,13 @@ function pasoGuia(f, g) {
     if (!(p() > 0)) return pon("Escribe el peso en kilos", "Peso (kg)");
     if (!/^\d{1,3}$/.test(String(b.bultos).trim()) || !+b.bultos) return pon("Escribe cuántos bultos son", "Bultos");
     if (t === "LAAR COURIER" && !b.tamano) return pon("Toca el tamaño de la caja", "Tamaño");
-    const todo = {...d, ...Object.fromEntries(Object.entries(b.extra).filter(x => x[1].trim()))}; if (!todo.telefono) todo.telefono = todo.celular;
+    if (quien?.falta()) { avisar("Toca quién recibe", "mal"); return quien.caja.scrollIntoView({block: "center"}); }
+    const todo = {...d, otra: quien?.valor(), sin_factura: b.sinf ? 1 : "", ...Object.fromEntries(Object.entries(b.extra).filter(x => x[1].trim()))}; if (!todo.telefono) todo.telefono = todo.celular;
     if (!(t in PAGINA_GUIA)) return fichaGuia(id, tabla, {...todo, peso: b.peso, bultos: b.bultos, aviso: "Revisa por qué transporte va"});
-    const r = await pedir("guia/preparar", {...todo, peso: b.peso, bultos: b.bultos, tamano: b.tamano, id, tabla, transporte: t, rapida: 1, nueva: o?.nueva ? 1 : 0}); pasosGuia(r.id, tabla, todo.nombre, t, r.pdf);
+    const r = await pedir("guia/preparar", {...todo, peso: b.peso, bultos: b.bultos, tamano: b.tamano, id, tabla, transporte: t, rapida: 1, nueva: o?.nueva ? 1 : 0}); pasosGuia(r.id, tabla, todo.nombre, t, r.pdf, b.sinf);
   });
   const form = h("form", {onsubmit: hacerla}, o && h("div.pen-casa", {}, h("div", {}, h("b", {}, [o.direccion, o.ciudad].filter(Boolean).join(", ")), f.online && h("div.pen-quien", {}, [d.nombre, d.celular, d.ruc && "Cédula " + d.ruc].filter(Boolean).join(" · ")))),
-    h("div.dos.pen-peso", {}, campo(b, "peso", "Peso (kg)", "decimal"), campo(b, "bultos", "Bultos", "numeric")), tam, faltan, ojo, bo);
+    h("div.dos.pen-peso", {}, campo(b, "peso", "Peso (kg)", "decimal"), campo(b, "bultos", "Bultos", "numeric")), tam, faltan, ojo, quien?.caja, cajaSinFactura(b), bo);
   const cambiar = () => f.online ? (b.factura = 0, llenar($("#paso"), pedirMensaje(f, L, b))) : L.opciones.length > 1 ? (L.pregunta = "¿A cuál va?", b.lugar = null, llenar($("#paso"), pasoGuia(f, g))) : fichaGuia(f.id, "despachos", {...d, peso: b.peso, bultos: b.bultos, tamano: b.tamano});
   pinta();
   return [form, h("details.pen-menos", {}, h("summary", {}, "La dirección está mal o no lleva guía"), o && h("p", {}, "Dirección: " + o.origen), h("div.fila", {}, o && h("button.b.chico", {type: "button", onclick: cambiar}, "Cambiar la dirección"), h("button.b.chico", {onclick: guardar({observaciones: ["SOLO FACTURA", f.nota].filter(Boolean).join(" · ")}, "Solo factura: ya no pide guía")}, "Solo va la factura"), h("button.b.chico", {onclick: guardar({guia: "RETIRO DIRECTO DE BODEGA"}, "Retiro en bodega: ya no pide guía")}, "Retiran en bodega")))];
@@ -590,7 +602,8 @@ const fichaGuia = hacer(async (id, tabla = "despachos", previo = {}) => {
   if (d.guia) { return avisar("Ya tiene la guía " + d.guia); }
   const i = {}, falta = {nombre: 1, ciudad: 1, calle: 1, secundaria: 1, telefono: 1, celular: 1, contenido: 1, peso: 1, bultos: 1, valor: 1, documento: 1};
   const pone = (k, t, at = {}) => { i[k] = h("input.campo", {value: d[k] ?? "", "aria-label": t, autocomplete: "off", ...at, oninput: () => { marcar(); if (k === "peso") medir(); if (k === "bultos") tam(); }}); return h("label" + (at.ancho ? ".ancho" : ""), {}, t + (falta[k] ? " *" : ""), i[k]); };
-  const marcar = () => Object.keys(falta).forEach(k => i[k]?.classList.toggle("falta", !i[k].value.trim()));
+  const bq = {sinf: d.sin_factura}, quien = quienRecibe(d.cliente, () => i.nombre?.value || "", bq);
+  const marcar = () => quien.pinta() ?? Object.keys(falta).forEach(k => i[k]?.classList.toggle("falta", !i[k].value.trim()));
   let actual = ""; const cajaTam = h("div", {});
   const tr = h("div", {id: "guia-tr", style: "font-size:1.3rem;font-weight:700;border-radius:8px;padding:10px 14px;margin:12px 0"}), pie = h("div", {});
   const cedula = h("div.aviso-caja", {hidden: true, style: "margin-bottom:10px"}, "Servientrega registra y busca al cliente por su cédula o RUC. Revisa que esté bien.");
@@ -617,19 +630,21 @@ const fichaGuia = hacer(async (id, tabla = "despachos", previo = {}) => {
     e.preventDefault(); marcar();
     const x = {id, tabla, transporte: actual, tamano: radios.find(l => l.firstChild.checked)?.firstChild.value || ""};
     for (const k in i) x[k] = i[k].value;
-    const p = await pedir("guia/preparar", x); pasosGuia(p.id, tabla, x.nombre, actual, p.pdf);
+    if (tabla !== "devoluciones") x.sin_factura = bq.sinf ? 1 : "";
+    if (tabla === "despachos") { if (quien.falta()) { avisar("Toca quién recibe", "mal"); return quien.caja.scrollIntoView({block: "center"}); } x.otra = quien.valor(); }
+    const p = await pedir("guia/preparar", x); pasosGuia(p.id, tabla, x.nombre, actual, p.pdf, bq.sinf);
   });
   abrir(cabeza(d.nombre || (id ? "SIN NOMBRE" : "Guía de egreso u otro"), "Crear guía" + (d.documento ? " · " + d.documento : "")), d.aviso && h("div.aviso-caja.rojo", {}, d.aviso), d.avisos.length > 0 && h("div.aviso-caja", {}, d.avisos.join("\n")), d.observaciones && h("div.aviso-caja", {}, d.observaciones),
     h("form", {onsubmit: mandar}, !d.documento && h("div.dos", {}, pone("documento", "Documento", {ancho: 1, placeholder: "EGR-001-001-101-000025097"})), h("div.dos", {}, pone("peso", "Peso total en kg", {inputMode: "decimal", style: "font-size:1.35rem;font-weight:700"}), pone("bultos", "Bultos", {inputMode: "numeric", style: "font-size:1.35rem;font-weight:700"})), tr,
-      (cajaTam.append(h("h3", {}, "Tamaño"), h("div", {}, radios)), cajaTam), h("div.dos", {style: "margin-top:12px"}, pone("valor", "Valor de la mercancía ($)", {inputMode: "decimal"}), pone("contenido", "Contenido"), h("label", {}, "Transporte", cual)), h("div", {style: "margin:16px 0"}, pie),
-      h("h3", {}, "Destinatario"), cedula, otro, lista, h("div.dos", {}, pone("nombre", "Nombre", {ancho: 1}), pone("ruc", "Cédula o RUC"), pone("ciudad", "Ciudad"), pone("calle", "Calle principal", {maxLength: 100}), pone("numero", "Número de calle", {maxLength: 20}), pone("secundaria", "Calle secundaria", {maxLength: 100}), pone("referencia", "Referencia", {maxLength: 100}),
+      (cajaTam.append(h("h3", {}, "Tamaño"), h("div", {}, radios)), cajaTam), h("div.dos", {style: "margin-top:12px"}, pone("valor", "Valor de la mercancía ($)", {inputMode: "decimal"}), pone("contenido", "Contenido"), h("label", {}, "Transporte", cual)), tabla !== "devoluciones" && cajaSinFactura(bq), h("div", {style: "margin:16px 0"}, pie),
+      h("h3", {}, "Destinatario"), cedula, otro, lista, h("div.dos", {}, pone("nombre", "Nombre", {ancho: 1}), tabla === "despachos" && h("div.ancho", {}, quien.caja), pone("ruc", "Cédula o RUC"), pone("ciudad", "Ciudad"), pone("calle", "Calle principal", {maxLength: 100}), pone("numero", "Número de calle", {maxLength: 20}), pone("secundaria", "Calle secundaria", {maxLength: 100}), pone("referencia", "Referencia", {maxLength: 100}),
         pone("telefono", "Teléfono"), pone("celular", "Celular"), pone("correo", "Correo"), pone("comentario", "Comentario", {maxLength: 100}))));
   marcar(); medir(); tam(); (i.documento || (i.peso.value ? i.bultos.value ? i.contenido : i.bultos : i.peso)).focus();
 });
 async function copiarTexto(t) { try { await navigator.clipboard.writeText(t); avisar("Copiado: " + t, "bien"); } catch { prompt("Copia este nombre con Ctrl + C", t); } }
-function pasosGuia(id, tabla, nombre, transporte, pdf) {
+function pasosGuia(id, tabla, nombre, transporte, pdf, sinf) {
   const s = transporte === "SERVIENTREGA", [web, dir] = PAGINA_GUIA[transporte], n = h("input.campo", {placeholder: s ? "740000001" : "LC50000001", "aria-label": "Número de guía", style: "flex:1"});
-  abrir(cabeza(nombre, "Guía preparada"), h("div.aviso-caja.verde", {}, "El peso y los bultos ya están guardados."),
+  abrir(cabeza(nombre, "Guía preparada"), h("div.aviso-caja.verde", {}, "El peso y los bultos ya están guardados."), sinf && SIN_FACTURA(),
     h("h3", {}, "1. Abre " + web), h("button.b.oro", {onclick: () => window.open(dir, "_blank")}, "Abrir " + web),
     h("h3", {}, EN_NAVEGADOR ? "2. Toca el botón amarillo JAT Guía, arriba" : "2. Toca el favorito JAT Guía"), h("div", {}, s ? "Primero busca al destinatario por su cédula. Si no está, te ayuda a registrarlo. Cuando esté puesto, toca JAT Guía otra vez y llena el envío. Revisa y toca Guardar tú mismo." : "Se llenan las casillas. Revisa y toca GUIA tú mismo."),
     h("h3", {}, "3. Cuando salga el número"), h("div", {}, "Toca Guardar en el Reporte, en la barra amarilla. Si no ves la barra, toca JAT Guía otra vez."),
@@ -984,7 +999,8 @@ function conectarDevoluciones(error) {
 }
 async function pintarDevolucion() {
   const D = E.dev, d = await pedir("devoluciones/abrir", {id: D.id}); if (E.vista !== "devoluciones" || D.id !== d.id) return;
-  const b = (D.borrador ||= {})[d.id] ||= {peso: d.peso || "", bultos: d.bultos || "", valor: "", tamano: "", tr: d.transporte || "SERVIENTREGA", lugar: d.destino.varias ? null : 0, extra: {}}, puede = !E.yo.solo_ver;
+  const b = (D.borrador ||= {})[d.id] ||= {peso: d.peso || "", bultos: d.bultos || "", valor: null, tamano: "", tr: d.transporte || "SERVIENTREGA", lugar: d.destino.varias ? null : 0, extra: {}}, puede = !E.yo.solo_ver;
+  if (puede && !d.guia && d.buscar.length) traerRides(d.buscar, true, "dev" + d.id);
   const guarda = async (campos, dicho) => { await pedir("devoluciones/guardar", {id: d.id, campos}); if (dicho) avisar(dicho, "bien"); await pintarDevolucion(); }, volver = () => { D.id = 0; hacer(pintarDevoluciones)(); };
   const paso = (n, t, listo, ...x) => h("section.una.dev", {class: "una dev" + (listo ? " hecho-paso" : ""), "aria-label": t}, h("h3.pen-p", {}, h("span.dev-n", {}, listo ? "✓" : n), t), ...x);
   const van = d.items.filter(x => x.va), puedeQuitar = puede && !d.guia && d.items.length > 1;
@@ -1001,9 +1017,13 @@ async function pintarDevolucion() {
 }
 const guiaPuesta = (d, guarda) => [h("div.pen-num", {style: "font-size:2.4rem"}, d.guia), h("button.b.chico", {onclick: ocupado(async () => { if (confirm("¿Quitar este número? La guía sigue existiendo en la página del transporte: si no va, anúlala ahí.")) await guarda({guia: ""}); })}, "El número está mal")];
 const destinoDev = (d, b) => { if (d.guia && d.usado) return d.usado; const o = d.destino.opciones[b.lugar || 0]; return {...d.destino.vacio, ...(o?.campos || {}), ...Object.fromEntries(Object.entries(b.extra).filter(x => String(x[1]).trim()))}; };
+// El valor de la factura se pone solo y cambia con los productos marcados; lo que escribe la persona no se toca.
+const ponValor = (d, b) => { if (b.valor == null || b.valor === b.auto) b.valor = b.auto = d.valor ? String(d.valor) : ""; };
 function pasoGuiaDev(d, b) {
   const c = $("#dev-guia"), ops = d.destino.opciones, otra = () => { pasoGuiaDev(d, b); };
   if (b.lugar == null && ops.length > 1) return llenar(c, h("p", {}, "¿A cuál dirección va?"), ops.map((o, n) => h("button.b.gran.pen-dir", {type: "button", onclick: () => { b.lugar = n; b.extra = {}; pintarDevolucion(); }}, `${o.direccion}, ${o.ciudad}`, h("small", {}, o.origen))));
+  const caja = h("div", {id: "dev-one", role: "status"}); ponValor(d, b);
+  llenar(caja, avisoRide(d));
   const o = ops[b.lugar || 0], base = {...d.destino.vacio, ...(o?.campos || {})}, p = () => parseFloat(String(b.peso).replace(",", ".")), nota = h("div"), tam = h("div");
   const campo = (de, k, t, modo, v) => h("label", {}, t, h("input.campo", {value: de[k] ?? v ?? "", inputMode: modo, autocomplete: "off", "aria-label": t, oninput: e => { de[k] = e.target.value; pinta(); }}));
   const q = !base.celular && d.destino.celular_dudoso, ojo = h("div"); if (q) b.extra.celular ??= q.dudoso;
@@ -1024,7 +1044,7 @@ function pasoGuiaDev(d, b) {
     const r = await pedir("guia/preparar", {...x, contenido: "INSTRUMENTOS MUSICALES", comentario: d.documento, peso: b.peso, bultos: b.bultos, valor: b.valor, tamano: b.tamano, id: d.id, tabla: "devoluciones", transporte: b.tr, rapida: 1}); pasosGuia(r.id, "devoluciones", x.nombre, b.tr, r.pdf);
   })}, o && !b.editar && h("div.pen-casa", {}, h("div", {}, h("b", {}, [o.direccion, o.ciudad].filter(Boolean).join(", ")), h("small", {}, [base.nombre, base.celular, base.ruc].filter(Boolean).join(" · ")), h("small", {}, o.origen)), h("button.b.chico", {type: "button", onclick: () => { if (ops.length > 1) b.lugar = null; else b.editar = 1; otra(); }}, "Cambiar")),
     !o && h("p", {}, "No encontré su dirección en el programa ni en guías anteriores. Escríbela:"), ver.length > 0 && h("div.dos", {style: "margin-bottom:14px"}, ver.map(([k, t, m]) => campo(b.extra, k, t, m, base[k] && (k === "calle" ? [base.calle, base.numero, base.secundaria && "Y " + base.secundaria].filter(Boolean).join(" ") : base[k])))), ojo,
-    h("div.pen-peso.dev-tres", {}, campo(b, "peso", "Peso (kg)", "decimal"), campo(b, "bultos", "Bultos", "numeric"), campo(b, "valor", "Valor ($)", "decimal")), nota, tam, bo);
+    h("div.pen-peso.dev-tres", {}, campo(b, "peso", "Peso (kg)", "decimal"), campo(b, "bultos", "Bultos", "numeric"), campo(b, "valor", "Valor ($)", "decimal")), caja, nota, tam, bo);
   pinta(); llenar(c, form, o && !b.editar && ops.length > 1 && h("div.pen-menos", {}, h("button.b.chico", {onclick: () => { b.editar = 1; otra(); }}, "Escribir otra dirección")));
 }
 function pasoGrm(d, b, guarda) {
@@ -1382,12 +1402,87 @@ async function revisarMensajes(guardado) {
       m.no_estan.length > 0 && h("span.avi", {}, "No está en el Reporte: " + m.no_estan.join(", ") + ". Tráela primero de OneView."), m.facturas.map(factura), !m.facturas.length && !m.no_estan.length && suelto(m))));
   contar();
 }
+// ------------------------------------------------------ buscar una factura en OneView
+// Lo corre el Navegador JAT dentro de la pestaña OneView, sin mover lo que la persona ve. Solo pide Buscar y Ride: nada que cambie datos.
+const NAV = () => EN_NAVEGADOR && window.chrome?.webview;
+function traerRides(facturas, cambiar, clave) {
+  const R = E.ride ||= {no: {}}; if (!NAV() || R.va || R.no[clave] > Date.now()) return;
+  R.va = {facturas, cambiar, clave, hora: Date.now()}; R.estado = ""; NAV().postMessage("ride:ya");
+  setTimeout(() => { if (R.va?.clave === clave) window.jatRide({estado: "tarde", facturas: []}); }, 120000);
+}
+window.pideRide = () => E.ride?.va ? `(${buscaRide})(${JSON.stringify(E.ride.va.facturas)},${!!E.ride.va.cambiar}&&__PUEDE__)` : "";
+window.jatRide = async r => {
+  const R = E.ride, v = R?.va; if (!v) return; let n = 0;
+  R.estado = r.estado; R.no[v.clave] = Date.now() + (r.estado === "bien" ? 36e5 : 6e4); 
+  try {
+    for (const f of r.facturas) if (f.pdf) n += (await pedir("oneview/ride", {sec: f.sec, pdf: f.pdf})).estado !== "no_es";
+    if (r.pagina || r.estado === "no-esta") await pedir("oneview/fallo", {estado: r.estado, pasos: r.pasos, pagina: r.pagina || "", facturas: r.facturas.filter(f => !f.pdf).map(f => f.sec)});
+  } catch (e) { if (!e.red) fallo(e); }
+  R.va = null;
+  if (v.clave === "solo" && E.vista === "devoluciones" && E.dev?.id && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return pintarDevolucion();
+  if (v.clave !== "solo" && E.vista === "devoluciones" && "dev" + E.dev?.id === v.clave) { const a = document.activeElement; if (n && !/INPUT|TEXTAREA/.test(a.tagName)) await pintarDevolucion(); else if (n) { const d = await pedir("devoluciones/abrir", {id: E.dev.id}), b = E.dev.borrador[d.id]; ponValor(d, b); llenar($("#dev-one"), h("button.b.oro", {type: "button", onclick: hacer(pintarDevolucion)}, "Ya llegó la factura: llenar celular y valor")); } else llenar($("#dev-one"), avisoRide({buscar: v.facturas})); }
+};
+function avisoRide(d) {
+  const R = E.ride || {}, otra = h("button.b.chico", {type: "button", onclick: hacer(() => { R.no = {}; return pintarDevolucion(); })}, "Buscar otra vez"), ir1 = h("button.b.chico.oro", {type: "button", onclick: () => NAV().postMessage("pestana:OneView")}, "Abrir OneView");
+  const baja = h("button.b.chico", {type: "button", onclick: hacer(async () => { const x = await pedir("oneview/fallo"), a = h("a", {href: URL.createObjectURL(new Blob([x.pagina], {type: "text/html"})), download: "OneView para Claude.html"}); a.click(); })}, "Bajar esta página para Claude");
+  if (d.sin_valor) return h("div.aviso-caja", {}, `“${d.sin_valor}” no está en su factura. Escribe tú el valor.`);
+  if (!d.buscar?.length) return d.valor ? h("p", {}, "Celular y valor: de la factura en OneView. El valor lleva IVA.") : null;
+  if (!NAV()) return h("p", {}, "En el Navegador JAT, el celular y el valor se llenan solos desde OneView.");
+  if (R.va) return h("div.aviso-caja", {}, "Buscando la factura en OneView…");
+  const t = {login: ["OneView te pide la clave. Entra y vuelve aquí.", ir1, otra], ocupado: ["Estás usando OneView. Cuando termines, toca Buscar otra vez.", otra], "no-esta": ["No encontré la factura en OneView. Escribe tú el valor.", otra, baja], grupo: ["No pude entrar a Facturación. En OneView toca Cambiar grupo › ADMINISTRADOR COMERCIAL.", ir1, otra, baja]}[R.estado] || ["No pude leer la factura en OneView. Escribe tú el valor.", otra, baja];
+  return h("div.aviso-caja", {}, h("div", {}, t[0]), h("div.fila", {style: "margin:8px 0 0"}, t.slice(1)));
+}
+async function buscaRide(L, puede) {
+  var B = "/OneView/Comercializacion/", R = {estado: "bien", facturas: [], pasos: [], pagina: ""}, cambio = false, menu = null;
+  var dame = async function (u, o) { var r = await fetch(u.split("#")[0], Object.assign({credentials: "same-origin"}, o || {})), t = await r.text(), d = new DOMParser().parseFromString(t, "text/html"); d.txt = t; d.de = r.url; R.pasos.push(r.status + " " + r.url.replace(/^https?:\/\/[^/]+/, "").split("?")[0]); if (d.querySelector("input[type=password]")) { throw new Error("login"); } return d; };
+  var enlace = function (d, re) { return [].slice.call(d.querySelectorAll("a[href]")).find(function (a) { return re.test(((a.title || "") + "|" + a.textContent).trim()); }); };
+  var dir = function (a, d) { return new URL(a.getAttribute("href"), (d && d.de) || location.href).href; };
+  var lista = function (d) { return !!d.getElementById("fld303") || /Lista de Facturas/i.test(d.body.textContent); };
+  var grupo = async function (d, re) {
+    var a = (d && enlace(d, /Cambiar grupo/i)) || enlace(document, /Cambiar grupo/i); if (!a) { return d; }
+    var g = await dame(dir(a, d)), f = [].slice.call(g.querySelectorAll("tr")).find(function (t) { return !t.querySelector("tr") && re.test(t.textContent) && enlace(t, /Seleccionar/i); });
+    R.pasos.push(f ? "grupo: fila" : "grupo: sin fila"); if (!f) { return g; }
+    cambio = true; return dame(dir(enlace(f, /Seleccionar/i), g));
+  };
+  var dia = function (f, n) { var x = f ? new Date(f + "T12:00:00") : new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  var pasa = function (f) { return f.split("-").reverse().join("/"); };
+  var fila = function (d, s) { return [].slice.call(d.querySelectorAll("tr")).find(function (t) { return !t.querySelector("tr") && t.textContent.replace(/\s+/g, "").indexOf(s.slice(-17)) >= 0 && enlace(t, /^\s*Ride/i); }); };
+  try {
+    var d = await dame(B + "ListaFacturas.do"); menu = d;
+    if (!lista(d)) {
+      if (!puede) { R.estado = "ocupado"; return window.__jatRide = R; }
+      var g = await grupo(d, /COMERCIAL/i); d = await dame(B + "ListaFacturas.do"); menu = d;
+      if (!lista(d)) { R.estado = "grupo"; R.pagina = (g || d).txt; return window.__jatRide = R; }
+    }
+    for (var n = 0; n < L.length; n++) {
+      var s = L[n].sec, T = null, P = d, hallada = {sec: s}; R.facturas.push(hallada);
+      var plazos = (L[n].fecha ? [[dia(L[n].fecha, -4), dia(L[n].fecha, 4)]] : []).concat([["2015-01-01", dia("", 1)]]);
+      for (var k = 0; k < plazos.length && !T; k++) {
+        P = await dame(B + "ListaFacturas.do?" + new URLSearchParams({acond213: plazos[k][0], acond214: plazos[k][1], acond210: s, acond1s: "1"})); T = fila(P, s);
+        var F = !T && d.getElementById("lpage103FormBean");
+        if (F) {
+          var q = new FormData(F); q.set("fld303", s); q.set("fld304_locale", pasa(plazos[k][0])); q.set("fld305_locale", pasa(plazos[k][1])); q.append("button:lln648", "Buscar");
+          P = await dame(new URL(F.getAttribute("action"), d.de).href, {method: "POST", body: q}); T = fila(P, s);
+        }
+      }
+      if (!T) { if (R.estado === "bien") { R.estado = "no-esta"; R.pagina = P.txt; } continue; }
+      var r = await fetch(dir(enlace(T, /^\s*Ride/i), P).split("#")[0], {credentials: "same-origin"}), b = new Uint8Array(await r.arrayBuffer());
+      R.pasos.push("ride " + r.status + " " + (r.headers.get("content-type") || "") + " " + b.length);
+      if (String.fromCharCode.apply(null, b.subarray(0, 4)) !== "%PDF") { R.estado = "ride"; R.pagina = new TextDecoder().decode(b.subarray(0, 300000)); continue; }
+      var t = ""; for (var j = 0; j < b.length; j += 8192) { t += String.fromCharCode.apply(null, b.subarray(j, j + 8192)); } hallada.pdf = btoa(t);
+    }
+  } catch (e) { R.estado = e.message === "login" ? "login" : "red"; R.pasos.push(e.message); }
+  if (cambio) { try { await grupo(menu, /INVENTARIO/i); } catch (e) { R.pasos.push("volver: " + e.message); } }
+  R.pagina = R.pagina.slice(0, 400000); window.__jatRide = R;
+}
+
 // El Navegador JAT entrega aquí las filas que leyó en OneView.
 // La llama el Navegador JAT cada 5 minutos. Solo avisa si llegó algo nuevo.
 window.jatVigia = async (info, filas) => {
   if (!E.yo || E.yo.solo_ver) return;
   try {
     const r = await pedir("oneview/vigia", {...info, filas: filas || null});
+    if (info.estado === "bien") { const x = (await pedir("oneview/faltan", {})).facturas; if (x.length) traerRides(x, false, "solo"); }
     if (r.nuevas.length) { E.porImprimir = r.imprimir; avisar(`${r.nuevas.length === 1 ? "Llegó 1 factura nueva" : "Llegaron " + r.nuevas.length + " facturas nuevas"} de OneView (${r.nuevas.map(cortoSec).join(", ")}).\nPor imprimir: ${r.imprimir}`, "bien"); }
     if (E.vista === "facturas" || E.vista === "imprimir" || E.vista === "pendientes" && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) await recargar();
   } catch (e) { if (!e.red) fallo(e); }

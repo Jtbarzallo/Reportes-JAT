@@ -279,6 +279,42 @@ if(t=='hidden'||t=='password'||t=='submit'||t=='button'||i.readOnly)return;if(t=
             finally { leyendo = false; }
         }
 
+        // Busca facturas en OneView y trae su Ride (PDF) para Reporte JAT. Se pide por dentro: la página que la persona ve no se mueve.
+        async Task TraerRide()
+        {
+            var one = pestanas.First(q => q.Fija && q.Inicio == Ajustes.OneView); string r = null;
+            for (int i = 0; i < 90 && leyendo; i++) await Task.Delay(500);
+            if (leyendo || IsDisposed || reporte.Web == null) return;
+            leyendo = true;
+            try
+            {
+                if (one.Web == null) await Preparar(one);
+                if (!Ajustes.EsOneView(one.Dir))
+                {
+                    var listo = new TaskCompletionSource<bool>(); EventHandler<CoreWebView2NavigationCompletedEventArgs> fin = (o, e) => listo.TrySetResult(e.IsSuccess);
+                    one.Web.NavigationCompleted += fin;
+                    try { one.Web.Navigate(Ajustes.OneView); await Task.WhenAny(listo.Task, Task.Delay(30000)); } finally { one.Web.NavigationCompleted -= fin; }
+                }
+                // cambiar de grupo afecta lo que la persona tiene abierto: solo si no hay nada a medio hacer
+                bool puede = !Ajustes.EsGuiaTecnodigi(one.Dir) && await one.Web.ExecuteScriptAsync(Escribiendo) == "0";
+                var codigo = new JavaScriptSerializer().Deserialize<string>(await reporte.Web.ExecuteScriptAsync("typeof pideRide==='function'?pideRide():''"));
+                if (string.IsNullOrEmpty(codigo)) return;
+                await one.Web.ExecuteScriptAsync("window.__jatRide=0;void " + codigo.Replace("__PUEDE__", puede ? "true" : "false"));
+                for (int i = 0; i < 220 && r == null; i++)
+                {
+                    await Task.Delay(500);
+                    var x = await one.Web.ExecuteScriptAsync("window.__jatRide===undefined?null:window.__jatRide");
+                    if (x == "null") break;                          // la persona cambió de página: se deja para otra vez
+                    if (x.StartsWith("{")) r = x;
+                }
+            }
+            finally
+            {
+                leyendo = false;
+                if (!IsDisposed && reporte.Web != null) await reporte.Web.ExecuteScriptAsync("void (typeof jatRide==='function'&&jatRide(" + (r ?? "{estado:'ocupado',facturas:[]}") + "))");
+            }
+        }
+
         // El chat que la persona tiene abierto en WhatsApp pasa solo a Reporte JAT, que descarta los que no son de la lista TECNODIGI. Solo mira: no toca ni abre chats.
         async Task LeerChat()
         {
@@ -334,6 +370,7 @@ ver(document);return r;})('FAC')";
                 if (t.StartsWith("imprimir:") && fac != null) await ImprimirFactura(fac);
                 else if (t.StartsWith("whatsapp:") && fac != null) await BuscarEnWhatsApp(fac);
                 else if (t == "vigia:ahora") await Vigia(true);
+                else if (t == "ride:ya") await TraerRide();
                 else if (t.StartsWith("pestana:")) { var q = pestanas.FirstOrDefault(x => x.Fija && !x.Reporte && x.Nombre == t.Substring(8)); if (q != null) await Ir(q); }
                 else if (t.StartsWith("ya-impresa:")) { yaImp = t.Substring(11); Ojo(); }      // llega antes o después que la ventana
             }

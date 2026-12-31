@@ -330,3 +330,10 @@ Lluvia de ideas: extensión de Edge (descartada: hay que instalarla a mano y no 
 
 ## Regla: datos inventados
 - En las pruebas, ejemplos y bitácora nunca van nombres, RUC, teléfonos, direcciones, series ni guías reales: el repositorio es público.
+
+## v1.25.0 (30 dic 2026)
+- [x] Buscar la factura en OneView y leer el Ride: celular y valor de la devolución
+- [x] Clientes nuevos y direcciones nuevas en CLIENTES UNIFICADOS
+- [x] Va a otra persona y NO ENVIAR FACTURA en Observaciones
+- [ ] Llenar solos los productos de la guía Tecnodigi (falta la página después de Guardar)
+- [ ] Idea: usar los productos del Ride para armar la lista de lo que va en cada caja

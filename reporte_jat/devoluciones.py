@@ -5,7 +5,7 @@ Los productos que un cliente mandó en la misma guía, el mismo día, son un sol
 """
 import base64, datetime as dt, hashlib, json, os, re, threading, time, warnings, zipfile
 
-from . import crear_guia, etiqueta, lugar, reglas
+from . import crear_guia, etiqueta, fichas, lugar, reglas
 from .datos import Invalido, ahora
 
 DIAS = 120                                         # más viejas sin documento: ya se resolvieron de otra manera
@@ -226,7 +226,18 @@ class Devoluciones:
         fijos = FIJOS | self.base.ajuste("devoluciones_fijos", {})
         r = {k: f[k] for k in ("id", "clave", "cliente", "peso", "bultos", "transporte", "guia", "grm", "carta", "hecha")} | {"items": d["items"], "usado": d.get("destino"), "grm_fijos": self.base.ajuste("grm_fijos", {}), "ruc": d["ruc"], "ingreso": d["ingreso"], "guia_ingreso": d["guia_ingreso"],
              "etiqueta": self.etiqueta(f, documento(van), guias), "final": f["final"] or FINAL, "fijos": fijos, "documento": documento(van), "pdf": crear_guia.nombre_pdf(documento(van), f["cliente"]), "para_excel": para_excel(f)}
-        return r | {"destino": self.destino(f["cliente"], d["ruc"], van, guias, lector)}
+        r["destino"], plenas = self.destino(f["cliente"], d["ruc"], van, guias, lector), {}
+        for x in van:
+            if n := factura_plena(x["factura"]):
+                plenas.setdefault(n, x["fecha_factura"] or "")
+        leidas = {n: v for n in plenas if (v := fichas.ride(self.base, n))}
+        r["valor"], r["sin_valor"] = fichas.valor(self.base, [x | {"plena": factura_plena(x["factura"])} for x in van])
+        r["buscar"] = [{"sec": n, "fecha": c} for n, c in plenas.items() if n not in leidas]
+        if tel := next((t for v in sorted(leidas.values(), key=lambda v: v["fecha"] or "", reverse=True) if (t := fichas.telefono_util(v["telefono"]))), ""):
+            r["destino"]["celular_dudoso"] = None
+            for c in [r["destino"]["vacio"], *(o["campos"] for o in r["destino"]["opciones"] if reglas.clave(o["campos"]["nombre"]) == reglas.clave(f["cliente"]))]:
+                c["telefono"], c["celular"] = c["telefono"] or tel, tel
+        return r
 
     def etiqueta(self, f, doc, guias):
         """La imagen de la etiqueta. Se saca una vez del PDF de OneDrive y queda guardada con la devolución."""
@@ -264,7 +275,7 @@ class Devoluciones:
                 continue
             l = b.q("SELECT d.id FROM despachos d JOIN facturas f ON f.id=d.factura_id WHERE f.secuencial=? ORDER BY d.id LIMIT 1", s)
             o = None if l else b.q("SELECT id FROM online WHERE serie=? LIMIT 1", s)
-            x = lugar.elegir(b, guias, l[0]["id"]) if l and guias else lugar.online(b, lector, o[0]["id"]) if o and lector else None
+            x = lugar.elegir(b, guias, l[0]["id"], notas=False) if l and guias else lugar.online(b, lector, o[0]["id"]) if o and lector else None
             if x and (x["lugar"]["opciones"] or x["lugar"].get("factura")):
                 break
         ops = []

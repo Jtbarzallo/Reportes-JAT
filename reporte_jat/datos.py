@@ -103,6 +103,8 @@ class Base:
         x("CREATE INDEX IF NOT EXISTS i_notas ON notas(secuencial)")
         x("CREATE TABLE IF NOT EXISTS impresas(secuencial TEXT PRIMARY KEY, estado TEXT, cuando TEXT, quien TEXT)")
         x("CREATE TABLE IF NOT EXISTS devoluciones(id INTEGER PRIMARY KEY AUTOINCREMENT, clave TEXT UNIQUE, cliente TEXT, datos TEXT, peso REAL, bultos INTEGER, transporte TEXT, guia TEXT, grm TEXT, final TEXT, carta TEXT, hecha TEXT, cuando TEXT, quien TEXT)")
+        if "etiqueta" not in {r["name"] for r in x("PRAGMA table_info(devoluciones)")}:
+            x("ALTER TABLE devoluciones ADD COLUMN etiqueta TEXT")
         self.version = secrets.randbelow(10**9)
         self.sucio = False
         self._reporte, self._pendientes = None, set()

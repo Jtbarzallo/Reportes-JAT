@@ -665,6 +665,17 @@ ok("llega el número", ped("/api/guia/creada", {"guia": "748999001", "documento"
 ok("texto para el Excel", z["para_excel"] == "CARTA DE CONSTANCIA GRM-000-001-101-000020309 GUIA SERVIENTREGA: 748999001", z["para_excel"]); ok("no toca facturas ni ventas online", n0 == [len(app.base.q("SELECT 1 FROM " + t)) for t in ("online", "despachos", "facturas")]); ok("no cambia el Excel", dv_.leer(rx)[0]["documento"] == "")
 ir_ = ped("/api/devoluciones/abrir", {"clave": pd_["RITA"]["clave"]})[1]["id"]; ok("no repite guía ni GRM", all(ped("/api/devoluciones/guardar", {"id": ir_, "campos": c})[0] == 400 for c in ({"guia": "748999001"}, {"grm": "20309"}))); ok("con guía hecha no cambia productos", gd(van=[z["items"][0]["fila"]])[0] == 400)
 ok("a medias sale primero", ped("/api/devoluciones")[1]["filas"][0]["cliente"] == "ZOE PRUEBA DEV"); gd(carta=1, hecha=1); ok("terminada sale de la lista", "ZOE" not in P_()); ok("queda en el respaldo", bool(sqlite3.connect(app.base.respaldar("prueba", obligar=True) or max((os.path.join(app.base.respaldos, x) for x in os.listdir(app.base.respaldos)), key=os.path.getmtime)).execute("SELECT 1 FROM devoluciones WHERE guia='748999001'").fetchone()))
+def hoja(num, x, y):        # PDF A4 mínimo con el número escrito en ese lugar
+    c = f"BT /F1 14 Tf {x} {y} Td (*{num}*) Tj ET".encode(); o = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>", b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>", b"<</Length %d>>stream\n" % len(c) + c + b"\nendstream", b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    s_, pos = b"%PDF-1.4\n", []
+    for n, q in enumerate(o, 1): pos.append(len(s_)); s_ += b"%d 0 obj" % n + q + b"endobj\n"
+    return s_ + b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % v for v in pos) + b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % len(s_)
+import struct
+from reporte_jat import etiqueta as et_
+tam_ = lambda i: struct.unpack(">II", i[16:24]); i1, _ = et_.de_pdf(hoja("748999001", 400, 760), "748999001"); i2, _ = et_.de_pdf(hoja("748999001", 60, 200), "748999001")
+ok("recorta la etiqueta", 1.2 < tam_(i1)[0] / tam_(i1)[1] < 1.6, tam_(i1)); ok("otra hoja va entera", tam_(i2)[1] > tam_(i2)[0]); ok("PDF de otra guía no", et_.de_pdf(hoja("748999002", 400, 760), "748999001") == (None, True)); ok("PDF roto no tumba", et_.de_pdf(b"%PDF-x", "1") == (None, False))
+et = lambda c: ped(f"/api/devoluciones/etiqueta?id={iz}", crudo=c)[0]; ok("rechaza el de otra guía y lo que no es imagen", (et(hoja("748999002", 400, 760)), et(b"hola")) == (400, 400)); fz = lambda: ped("/api/devoluciones/abrir", {"id": iz})[1]["etiqueta"]; ok("sin etiqueta todavía", fz() == "")
+pe_ = os.path.join(d, z["pdf"] + ".pdf"); open(pe_, "wb").write(hoja("748999001", 400, 760)); gl_ = app.guias._lista; app.guias._lista = [(pe_, os.path.getmtime(pe_), os.path.getsize(pe_))]; ok("la saca sola de la carpeta", fz().startswith("data:image/png")); os.remove(pe_); ok("queda guardada aunque muevan el PDF", bool(fz())); app.guias._lista = gl_; ok("también a mano", et(hoja("748999001", 400, 760)) == 200)
 os.rename(rx, rx + "x"); e_ = ped("/api/devoluciones"); ok("si mueven el Excel lo dice", e_[0] == 200 and "No encuentro" in e_[1]["error"], e_); os.rename(rx + "x", rx)
 with app.base.cambio() as con: con.execute("DELETE FROM clientes WHERE razon='ZOE PRUEBA DEV'"); con.execute("DELETE FROM devoluciones")
 app.por_crear.clear()

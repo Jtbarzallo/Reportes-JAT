@@ -1,3 +1,7 @@
+La carta de constancia ahora es igual a tu modelo HAT OCÉANO, con la etiqueta de la guía. La etiqueta se saca sola del PDF guardado en tu carpeta de OneDrive.
+
+De la 1.22.0:
+
 Nuevo: Devolver a cliente, en el Inicio.
 
 - Lee tu Excel de devoluciones y muestra los CAMBIO y REEMPLAZO que todavía no tienen guía de salida.

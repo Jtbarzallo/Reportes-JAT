@@ -45,7 +45,8 @@ Jorge pasó una lista grande y eligió hacerla por partes. Decidió: WhatsApp al
 - [x] Texto listo para DOCUMENTO SOLUCION
 - [ ] Llenar sola la GRM en OneView (hacen falta fotos de esa pantalla)
 - [ ] Propuesta: escribir solo DOCUMENTO SOLUCION en el Excel, con copia antes de tocarlo
-- [ ] Propuesta: la foto de la etiqueta de Servientrega dentro de la carta, sacada del PDF de OneDrive
+- [x] (v1.23.0) La etiqueta de Servientrega dentro de la carta, sacada del PDF de OneDrive, y la carta igual al modelo HAT OCÉANO v1.5
+- [ ] Confirmar el recorte con un PDF real de una guía nueva y con uno de LAAR
 - [ ] Propuesta: avisar las devoluciones con más de 5 días sin resolver
 - [ ] Confirmar con la página real de Servientrega
 

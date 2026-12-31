@@ -4,14 +4,14 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import avisos, crear_guia, devoluciones, excel, impresion, llenado, mensajes, oneview, reglas, sistema, pendientes, lugar
+from . import avisos, crear_guia, devoluciones, etiqueta, excel, impresion, llenado, mensajes, oneview, reglas, sistema, pendientes, lugar
 from .datos import Base, Conflicto, Invalido
 from .guias import AUTO, Guias, buscar_carpetas
 from .sinc import Sincronizador, buscar_excel
 from .modulos import DESPACHO, FACTURA, SECCIONES, TABLAS
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
-ARCHIVOS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/estilo.css": ("estilo.css", "text/css"), "/tecnodigi.png": ("tecnodigi.png", "image/png")}
+ARCHIVOS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/estilo.css": ("estilo.css", "text/css"), "/tecnodigi.png": ("tecnodigi.png", "image/png"), "/firma.png": ("firma.png", "image/png")}
 LOCALES = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 EXCEL_RESPALDO = "REPORTE DE FACTURACION (ultimo respaldo).xlsx"
 
@@ -580,7 +580,7 @@ class Pedido(BaseHTTPRequestHandler):
                 return self._enviar(200, {"filas": pendientes.lista(b, app.guias), "avisos": app.avisos, "estado": app.estado(), "version": b.version})
             if ruta == "devoluciones":
                 dv = app.devoluciones
-                x = {"conectado": bool(dv.ruta), "archivo": os.path.basename(dv.ruta), "copia": dv.ruta == dv.copia, "filas": [], "error": ""}
+                x = {"conectado": bool(dv.ruta), "archivo": os.path.basename(dv.ruta), "copia": dv.ruta == dv.copia, "filas": [], "error": "", "lector": bool(etiqueta.lector())}
                 try:
                     x["filas"] = dv.buscar(p["texto"][:100]) if p.get("texto") else dv.pendientes()
                 except Invalido as e:
@@ -669,6 +669,16 @@ class Pedido(BaseHTTPRequestHandler):
             if len(x) != n:
                 raise Invalido("El archivo no llegó completo. Intenta otra vez")
             app.devoluciones.subir(x)
+            return self._enviar(200, {"ok": 1})
+        if ruta == "devoluciones/etiqueta":
+            n = int(self.headers.get("Content-Length") or 0)
+            if yo["solo_ver"]:
+                raise SinPermiso("Tu usuario es solo para ver")
+            if not 0 < n <= 20_000_000:
+                raise Invalido("El archivo está vacío o es demasiado grande")
+            x = self.rfile.read(n)
+            self._leido = True
+            app.devoluciones.poner_etiqueta(int(p["id"]), x)
             return self._enviar(200, {"ok": 1})
         d = self._json()
         if ruta == "salir":

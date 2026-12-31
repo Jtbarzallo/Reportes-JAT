@@ -3,6 +3,15 @@
 > 📌 **Regla fija de Jorge (24 dic 2026), para todas las aplicaciones:** estar siempre a la vanguardia.
 > En cada cambio: hacer lluvia de ideas, buscar mejoras en cualquier aspecto (no solo las que pide Jorge), avisarle y proponerle innovaciones. Lo propuesto se anota en la lista de mejoras y lo hecho, aquí.
 
+## 30 dic 2026: v1.23.0, la carta igual al modelo de Jorge
+- Jorge mandó HAT_OCEANS_V1_5 ("Ya tenemos el modelo"). Se comparó la misma devolución de su ejemplo en los dos lados: mismas medidas, letra, firma y etiqueta.
+- Vuelve la imagen de la etiqueta (`etiqueta.py`, pypdfium2): mismo recorte de su HTML. Se saca sola del PDF de OneDrive, comprobando el número; si no está, se elige a mano. Funciona sin internet (su HTML lo necesitaba).
+- Se quitó la línea de la GRM y el cuadro de datos, que su modelo no lleva. Línea BODEGA solo si el Excel la trae; REVISADO POR sin la fecha.
+- La fecha es la del día en que se hace. Su HTML ponía la de ingreso: se le avisó.
+- Con varios productos se aprieta para que quepa en una hoja.
+- Respaldo: la imagen queda en la misma base (columna `etiqueta`).
+- El armado de Windows comprueba que el lector de etiquetas vaya dentro del programa.
+
 ## 30 dic 2026: v1.22.0, devolver a cliente
 - Jorge: "Quiero automatizar la devolución de mercadería a clientes. Que genere la carta de constancia, la guía Tecnodigi y la guía Servientrega".
 - `devoluciones.py` lee su Excel DEVOLUCIONES CLIENTES (nunca escribe). Pendiente = solución CAMBIO, REEMPLAZO o devolver al cliente, sin guía de salida en DOCUMENTO SOLUCION o BODEGA, de los últimos 120 días. No cuenta NCC, REP, EGR, ING ni "enviado desde local". Lo demás se encuentra con el buscador.

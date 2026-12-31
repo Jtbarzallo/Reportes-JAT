@@ -245,7 +245,7 @@ def creada(base, quien, pendientes, guia, destino="", documento=""):
             impresion.sigue(base, p["documento"], quien)
         if tabla == "devoluciones":
             from . import devoluciones
-            devoluciones.anotar(base, id, guia=guia)
+            devoluciones.anotar(base, id, guia=guia, etiqueta=None)
         else:
             base.cambiar(quien, tabla, id, "guia", guia)
     return {"guia": guia, "secuencial": p["documento"], "cliente": p["cliente"], "pdf": nombre_pdf(p["documento"], p["cliente"])}

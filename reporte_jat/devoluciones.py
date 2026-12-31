@@ -3,9 +3,9 @@
 Lee el Excel DEVOLUCIONES CLIENTES; nunca escribe en él. Lo hecho aquí se guarda en la tabla devoluciones de la base, que ya tiene respaldo.
 Los productos que un cliente mandó en la misma guía, el mismo día, son un solo envío.
 """
-import datetime as dt, hashlib, json, os, re, threading, time, warnings, zipfile
+import base64, datetime as dt, hashlib, json, os, re, threading, time, warnings, zipfile
 
-from . import crear_guia, lugar, reglas
+from . import crear_guia, etiqueta, lugar, reglas
 from .datos import Invalido, ahora
 
 DIAS = 120                                         # más viejas sin documento: ya se resolvieron de otra manera
@@ -69,6 +69,7 @@ def leer(ruta):
                     filas.append({"fila": n, "ingreso": _dia(d.get("ingreso")), "factura": reglas.clave(d["factura"]), "fecha_factura": _dia(d.get("fecha_factura")), "ruc": _entero(d.get("ruc")), "cliente": reglas.clave(d["cliente"]),
                                   "guia_ingreso": reglas.clave(d.get("guia_ingreso")), "codigo": _entero(d.get("codigo")), "descripcion": reglas.clave(d["descripcion"]), "cantidad": _entero(d.get("cantidad")) or "1",
                                   **{c: " ".join(reglas.limpio(d.get(c)).split()) for c in ("estado", "revisado", "falla", "solucion", "documento", "bodega")}})
+                    filas[-1]["revisado"] = re.sub(r"\s+\d{4}-\d{1,2}-\d{1,2}.*$", "", filas[-1]["revisado"])
                 if mapa:
                     return filas
         finally:
@@ -224,8 +225,36 @@ class Devoluciones:
         d, van = f["datos"], [x for x in f["datos"]["items"] if x["va"]]
         fijos = FIJOS | self.base.ajuste("devoluciones_fijos", {})
         r = {k: f[k] for k in ("id", "clave", "cliente", "peso", "bultos", "transporte", "guia", "grm", "carta", "hecha")} | {"items": d["items"], "usado": d.get("destino"), "ruc": d["ruc"], "ingreso": d["ingreso"], "guia_ingreso": d["guia_ingreso"],
-             "final": f["final"] or FINAL, "fijos": fijos, "documento": documento(van), "pdf": crear_guia.nombre_pdf(documento(van), f["cliente"]), "para_excel": para_excel(f)}
+             "etiqueta": self.etiqueta(f, documento(van), guias), "final": f["final"] or FINAL, "fijos": fijos, "documento": documento(van), "pdf": crear_guia.nombre_pdf(documento(van), f["cliente"]), "para_excel": para_excel(f)}
         return r | {"destino": self.destino(f["cliente"], d["ruc"], van, guias, lector)}
+
+    def etiqueta(self, f, doc, guias):
+        """La imagen de la etiqueta. Se saca una vez del PDF de OneDrive y queda guardada con la devolución."""
+        if f["etiqueta"] or not f["guia"] or not guias:
+            return f["etiqueta"] or ""
+        r = guias.pdf(doc, f["guia"])
+        try:
+            i = etiqueta.de_pdf(open(r, "rb").read(), f["guia"])[0] if r else None
+        except OSError:                             # OneDrive todavía no lo baja: se prueba la próxima vez
+            i = None
+        if i:
+            self._poner(f["id"], etiqueta="data:image/png;base64," + base64.b64encode(i).decode())
+        return "data:image/png;base64," + base64.b64encode(i).decode() if i else ""
+
+    def poner_etiqueta(self, id, contenido):
+        f, t, i = self.fila(id), etiqueta.imagen(contenido), contenido
+        if not f["guia"]:
+            raise Invalido("Primero guarda el número de la guía")
+        if contenido[:5] == b"%PDF-":
+            i, otra = etiqueta.de_pdf(contenido, f["guia"])
+            if otra:
+                raise Invalido(f"Ese PDF no es de la guía {f['guia']}")
+            t = "png"
+        if not t or not i:
+            raise Invalido("No pude leer ese archivo. Elige el PDF de la guía o una foto de la etiqueta")
+        if len(i) > 4_000_000:
+            raise Invalido("Esa foto pesa demasiado")
+        self._poner(id, etiqueta=f"data:image/{t};base64," + base64.b64encode(i).decode())
 
     def destino(self, cliente, ruc, van, guias, lector):
         """A dónde va: la dirección de su factura, comparada con el Excel y las guías anteriores, como en Hacer guías."""
@@ -272,6 +301,8 @@ class Devoluciones:
             if g and (o := self.repetida(g, f["id"])):
                 raise Invalido(f"La guía {g} ya está en {o}")
             c["guia"] = g or None
+            if g != (f["guia"] or ""):
+                c["etiqueta"] = None
             if g:
                 c["transporte"] = reglas.courier_de_guia(g) or f["transporte"]
         if "final" in campos:

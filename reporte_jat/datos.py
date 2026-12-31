@@ -102,6 +102,7 @@ class Base:
         x("CREATE TABLE IF NOT EXISTS notas(id INTEGER PRIMARY KEY AUTOINCREMENT, secuencial TEXT, cuando TEXT, quien TEXT, chat TEXT, texto TEXT, origen TEXT, motivo TEXT, clave TEXT UNIQUE)")
         x("CREATE INDEX IF NOT EXISTS i_notas ON notas(secuencial)")
         x("CREATE TABLE IF NOT EXISTS impresas(secuencial TEXT PRIMARY KEY, estado TEXT, cuando TEXT, quien TEXT)")
+        x("CREATE TABLE IF NOT EXISTS devoluciones(id INTEGER PRIMARY KEY AUTOINCREMENT, clave TEXT UNIQUE, cliente TEXT, datos TEXT, peso REAL, bultos INTEGER, transporte TEXT, guia TEXT, grm TEXT, final TEXT, carta TEXT, hecha TEXT, cuando TEXT, quien TEXT)")
         self.version = secrets.randbelow(10**9)
         self.sucio = False
         self._reporte, self._pendientes = None, set()

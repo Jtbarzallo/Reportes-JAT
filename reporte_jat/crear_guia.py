@@ -69,6 +69,9 @@ def linea(base, tabla, id):
         f = f[0]
         return {"documento": f["serie"] or "", "cliente": f["cliente"] or "", "guia": f["guia"], "transporte": f["transporte"] or "", "peso": f["peso"], "bultos": f["bultos"], "direccion": f["direccion"] or "",
                 "ciudad": f["ciudad"] or "", "total": f["valor"], "extra": {"ruc": f["cedula"], "telefono": f["telefono"], "correo": f["correo"]}, "avisos": [f["alertas"]] if f["alertas"] else [], "observaciones": f["observaciones"] or ""}
+    if tabla == "devoluciones":
+        from . import devoluciones
+        return devoluciones.linea(base, id)
     if tabla != "despachos":
         raise Invalido("Esa sección no lleva guías")
     r = base.linea(id)
@@ -173,9 +176,15 @@ def preparar(base, quien, d):
                 raise Invalido(f"{doc} está en el Reporte. Crea la guía desde ahí")
             id = base.crear(quien, "online", {"fecha": dt.date.today().isoformat(), "serie": doc, "cliente": x["nombre"]})
             r["cliente"] = x["nombre"]
-        base.cambiar(quien, tabla, id, "peso", peso)
-        base.cambiar(quien, tabla, id, "bultos", f"{int(b)}/{int(b)}")
-        if tabla == "online":
+        if tabla == "devoluciones":
+            from . import devoluciones
+            devoluciones.preparada(base, id, x, peso, int(b), tr)
+        else:
+            base.cambiar(quien, tabla, id, "peso", peso)
+            base.cambiar(quien, tabla, id, "bultos", f"{int(b)}/{int(b)}")
+        if tabla == "devoluciones":
+            pass
+        elif tabla == "online":
             f = base.q("SELECT * FROM online WHERE id=?", id)[0]
             for campo, v in (("transporte", tr), ("cedula", x["ruc"]), ("direccion", entera), ("telefono", " • ".join(tels)), ("correo", x["correo"]), ("ciudad", x["ciudad"])):
                 if v and (campo == "transporte" or not f[campo] or d.get("nueva") and campo in ("direccion", "telefono", "ciudad")):
@@ -229,10 +238,14 @@ def creada(base, quien, pendientes, guia, destino="", documento=""):
         if propia[0]["guia"] and propia[0]["guia"] != guia:
             raise Invalido(f"{p['documento']} ya tiene la guía {propia[0]['guia']}. No la cambié")
         otra = base.q("SELECT f.secuencial s FROM despachos d JOIN facturas f ON f.id=d.factura_id WHERE d.guia=? AND NOT (?='despachos' AND d.id=?) "
-                      "UNION ALL SELECT serie FROM online WHERE guia=? AND NOT (?='online' AND id=?)", guia, tabla, id, guia, tabla, id)
+                      "UNION ALL SELECT serie FROM online WHERE guia=? AND NOT (?='online' AND id=?) UNION ALL SELECT 'la devolución de '||cliente FROM devoluciones WHERE guia=? AND NOT (?='devoluciones' AND id=?)", guia, tabla, id, guia, tabla, id, guia, tabla, id)
         if otra:
             raise Invalido(f"La guía {guia} ya está en {otra[0]['s']}. No la repetí")
         if p["documento"].startswith("FAC"):
             impresion.sigue(base, p["documento"], quien)
-        base.cambiar(quien, tabla, id, "guia", guia)
+        if tabla == "devoluciones":
+            from . import devoluciones
+            devoluciones.anotar(base, id, guia=guia)
+        else:
+            base.cambiar(quien, tabla, id, "guia", guia)
     return {"guia": guia, "secuencial": p["documento"], "cliente": p["cliente"], "pdf": nombre_pdf(p["documento"], p["cliente"])}

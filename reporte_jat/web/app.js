@@ -48,7 +48,7 @@ const hacer = f => async (...a) => { try { return await f(...a); } catch (e) { f
 const ocupado = (f) => hacer(async ev => { const b = ev.currentTarget; b.disabled = true; try { await f(ev); } finally { b.disabled = false; } });
 
 // ------------------------------------------------------------------ marco
-const VISTAS = () => ({pendientes: "Inicio", facturas: "Tabla facturas", imprimir: "Por imprimir", guias: "Guías PDF", ...(E.yo.solo_ver ? {} : {whatsapp: "WhatsApp"}), ...Object.fromEntries(Object.entries(E.info.secciones).map(([k, s]) => [k, s.titulo])), historial: "Historial",
+const VISTAS = () => ({pendientes: "Inicio", facturas: "Tabla facturas", imprimir: "Por imprimir", guias: "Guías PDF", devoluciones: "Devolver a cliente", ...(E.yo.solo_ver ? {} : {whatsapp: "WhatsApp"}), ...Object.fromEntries(Object.entries(E.info.secciones).map(([k, s]) => [k, s.titulo])), historial: "Historial",
   ...(E.yo.jefe ? {ajustes: "Ajustes"} : {}), oneview: "Traer de OneView"});
 
 function olas() {
@@ -61,7 +61,7 @@ const pie = () => h("footer", {}, olas(), h("b", {}, h("i", {}, "Jan"), "Oceans"
 const GRUPOS = () => [
   ["Todos los días", ["pendientes"]],
   ["Facturación", ["facturas", "imprimir", "online"]],
-  ["Despacho y guías", ["guias", "@Servientrega", "@LAAR", "series"]],
+  ["Despacho y guías", ["guias", "devoluciones", "@Servientrega", "@LAAR", "series"]],
   ["Comunicación y clientes", ["whatsapp", "clientes"]],
   ["Gestión y soporte", ["servicio", "historial", "ajustes", "@Excel en línea"]]];
 const PAGINAS = {"@WhatsApp": "https://web.whatsapp.com/", "@Servientrega": "https://servicli.servientrega.com.ec/", "@LAAR": "https://laarcourier.com/", "@Excel en línea": ""};
@@ -82,7 +82,7 @@ function marco() {
     h("div.grupos", {}, GRUPOS().map(grupo)),
     h("div.acciones", {}, !E.yo.solo_ver && h("button.b.oro", {onclick: () => ir("oneview")}, "Traer facturas de OneView"), h("button.b", {onclick: ocupado(sacarExcel)}, "Sacar Excel"),
       E.yo.jefe && h("button.b", {id: "act", onclick: hacer(fichaActualizar)}, "Actualizaciones")));
-  const simple = (E.vista === "pendientes" || E.vista === "online") && !E.mas;       // lo de todos los días va sin menú; el resto está en Otras cosas
+  const simple = ["pendientes", "online", "devoluciones"].includes(E.vista) && !E.mas;       // lo de todos los días va sin menú; el resto está en Otras cosas
   llenar($("#app"), h("div.todo" + (simple ? ".simple" : ""), {}, !simple && lado, h("div.der", {}, h("header", {}, simple ? h("div.marca", {}, olas(), h("b", {}, h("i", {}, "Jan"), "Oceans"), h("span", {}, "Reporte JAT")) : null, E.vista !== "pendientes" && h("button.b.oro", {onclick: () => { E.mas = 0; if (E.pend) E.pend.modo = null; ir("pendientes"); }}, "◀ Inicio"),
     simple ? h("div", {style: "flex:1"}) : h("div.estado", {id: "estado", role: "status"}), simple && E.yo.jefe && h("button.b.chico", {id: "act", onclick: hacer(fichaActualizar)}, "Actualizaciones"),
     E.vista === "pendientes" && h("button.b.chico", {"aria-expanded": String(!!E.mas), onclick: () => { E.mas = !E.mas; hacer(mostrar)(); }}, E.mas ? "Cerrar" : "Otras cosas"),
@@ -157,7 +157,7 @@ async function mostrar() {
   E.vista = VISTAS()[v] ? v : "pendientes"; E.alFin = false; E.desde = v === "series" ? "fin" : 0;
   marco();
   if (E.info.vacio && (E.vista === "pendientes" || E.vista === "facturas")) return pintarVacio();
-  await ({pendientes: pintarPendientes, facturas: pintarFacturas, imprimir: pintarImprimir, guias: pintarGuias, whatsapp: pintarWhatsApp, historial: pintarHistorial, ajustes: pintarAjustes, oneview: pintarOneView}[E.vista] || pintarSeccion)();
+  await ({pendientes: pintarPendientes, facturas: pintarFacturas, imprimir: pintarImprimir, guias: pintarGuias, devoluciones: pintarDevoluciones, whatsapp: pintarWhatsApp, historial: pintarHistorial, ajustes: pintarAjustes, oneview: pintarOneView}[E.vista] || pintarSeccion)();
 }
 addEventListener("hashchange", hacer(mostrar));
 
@@ -365,7 +365,7 @@ async function pintarPendientes(id) {
   const de = {papel: d.filas.filter(f => f.imprimir), guia: d.filas.filter(f => f.guia)}, recientes = l => l.filter(f => !f.antigua);
   if (!P.modo) {
     const boton = (t, n, fn) => h("button.b.pen-ini", {type: "button", onclick: fn}, h("span", {}, t), n != null && h("span.pen-cant" + (n ? "" : ".cero"), {}, n || "✓")), abre = k => () => { P.modo = k; P.id = P.k = 0; P.viejas = false; hacer(pintarPendientes)(); };
-    const quedo = $("#busca") && document.activeElement === $("#busca"); llenar(m, buscador(), avisosDe(d.avisos, puede), chatsDe(d.estado.wa?.faltan, puede), h("div.una", {}, h("h2.pen-h", {}, "¿Qué vas a hacer?"), boton("Imprimir facturas", recientes(de.papel).length, abre("papel")), boton("Hacer guías", recientes(de.guia).length, abre("guia")), boton("Ver ventas online", null, () => ir("online"))), h("div", {id: "revision", role: "status"}));
+    const quedo = $("#busca") && document.activeElement === $("#busca"); llenar(m, buscador(), avisosDe(d.avisos, puede), chatsDe(d.estado.wa?.faltan, puede), h("div.una", {}, h("h2.pen-h", {}, "¿Qué vas a hacer?"), boton("Imprimir facturas", recientes(de.papel).length, abre("papel")), boton("Hacer guías", recientes(de.guia).length, abre("guia")), boton("Devolver a cliente", null, () => { (E.dev ||= {}).id = 0; ir("devoluciones"); }), boton("Ver ventas online", null, () => ir("online"))), h("div", {id: "revision", role: "status"}));
     if (quedo) $("#busca").focus(); if (P.busca) hacer(buscarYa)(); return pintarRevision();
   }
   const papel = P.modo === "papel", todas = [...recientes(de[P.modo]), ...de[P.modo].filter(f => f.antigua)], nuevas = recientes(todas), viejas = todas.filter(f => f.antigua);
@@ -525,7 +525,7 @@ function cerrarFicha(callado) {
 $("#velo").onclick = () => cerrarFicha();
 addEventListener("keydown", e => { if (e.key === "Escape" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) cerrarFicha(); });
 const recargar = async () => { E.quieto = !!E.alFin; if (E.alFin) E.desde = "fin"; try { await recargar_(); } finally { E.quieto = false; } };
-const recargar_ = () => E.vista === "pendientes" ? (E.info.vacio ? null : pintarPendientes()) : E.vista === "facturas" ? cargarFacturas() : E.vista === "imprimir" ? pintarImprimir() : E.info.secciones[E.vista] ? cargarSeccion() : null;
+const recargar_ = () => E.vista === "pendientes" ? (E.info.vacio ? null : pintarPendientes()) : E.vista === "facturas" ? cargarFacturas() : E.vista === "imprimir" ? pintarImprimir() : E.vista === "devoluciones" ? pintarDevoluciones() : E.info.secciones[E.vista] ? cargarSeccion() : null;
 function abrir(...x) { const a = $("#ficha"), y = a.hidden ? 0 : a.scrollTop; llenar(a, x); a.hidden = $("#velo").hidden = false; a.scrollTop = y; }
 const cabeza = (t, s) => h("div.cab", {}, h("div", {}, s && h("span.sec", {}, s), h("strong", {}, t)), h("button.b", {onclick: () => cerrarFicha()}, "Cerrar"));
 
@@ -631,7 +631,7 @@ function pasosGuia(id, tabla, nombre, transporte, pdf) {
     h("h3", {}, "3. Cuando salga el número"), h("div", {}, "Toca Guardar en el Reporte, en la barra amarilla. Si no ves la barra, toca JAT Guía otra vez."),
     h("h3", {}, "4. Nombre para guardar el PDF"), h("div.lugar", {}, h("b", {}, pdf), h("button.b.chico", {onclick: () => copiarTexto(pdf)}, "Copiar nombre")),
     !EN_NAVEGADOR && h("div.aviso-caja", {style: "margin-top:22px"}, "Solo la primera vez: arrastra este botón a los favoritos del navegador donde haces las guías. Si ya tenías uno de antes, bórralo: este sirve para LAAR y Servientrega.", h("div", {style: "margin-top:10px"}, h("a.b.oro", {href: favoritoGuia(), onclick: e => { e.preventDefault(); avisar("Arrástralo a la barra de favoritos, no lo toques aquí"); }}, "JAT Guía"))),
-    h("h3", {}, "¿No se guardó sola? Escribe el número"), h("form.fila", {onsubmit: hacer(async e => { e.preventDefault(); const r = await pedir("cambiar", {tabla, id, campo: "guia", valor: n.value, antes: null}); avisar("Guía guardada: " + r.fila.guia, "bien"); cerrarFicha(); })}, n, h("button.b", {}, "Guardar")));
+    h("h3", {}, "¿No se guardó sola? Escribe el número"), h("form.fila", {onsubmit: hacer(async e => { e.preventDefault(); const r = tabla === "devoluciones" ? await pedir("devoluciones/guardar", {id, campos: {guia: n.value}}) : (await pedir("cambiar", {tabla, id, campo: "guia", valor: n.value, antes: null})).fila; if (!r.guia) return avisar("Escribe el número de la guía", "mal"); avisar("Guía guardada: " + r.guia, "bien"); cerrarFicha(); })}, n, h("button.b", {}, "Guardar")));
   // al llegar el número desde la otra página, este panel lo muestra solo
   clearInterval(E.espera); E.espera = setInterval(async () => {
     if (!n.isConnected) return clearInterval(E.espera);
@@ -825,6 +825,104 @@ async function puenteLaar() {
     setTimeout(() => window.close(), 300);
   });
   webs.forEach(w => window.opener.postMessage("jat-listo", w));
+}
+
+// ------------------------------------------------------ devolver a un cliente
+// Una devolución a la vez, en tres pasos: guía del transporte, guía Tecnodigi y carta. Los productos salen del Excel de devoluciones.
+const solDe = f => f.soluciones.join(" · ");
+async function pintarDevoluciones() {
+  const D = E.dev ||= {}, m = $("main");
+  if (D.id) return pintarDevolucion();
+  const d = await pedir("devoluciones"); if (E.vista !== "devoluciones" || D.id) return;
+  if (!d.conectado || d.error) return conectarDevoluciones(d.error);
+  const una = f => h("button.pen", {onclick: ocupado(async () => { D.id = (await pedir("devoluciones/abrir", {clave: f.clave})).id; await pintarDevoluciones(); scrollTo(0, 0); })}, h("span.pen-c", {}, h("b", {}, f.cliente), h("small", {}, f.productos.join(" · ") + (f.cuantos > f.productos.length ? ` y ${f.cuantos - f.productos.length} más` : "")), h("small", {}, `Llegó el ${fecha(f.ingreso) || "(sin fecha)"} · ${solDe(f) || "sin solución escrita"}`)), f.hecha ? h("span.pen-q", {}, "Terminada") : f.empezada && h("span.pen-q.ojo", {}, "A medias"));
+  const hallado = h("div", {role: "status"}), q = h("input.campo", {id: "busca", type: "search", autocomplete: "off", placeholder: "Cliente, factura o producto", "aria-label": "Buscar una devolución", oninput: () => { clearTimeout(E.t); E.t = setTimeout(hacer(async () => { const t = q.value.trim(), r = t.length > 2 ? await pedir("devoluciones?" + new URLSearchParams({texto: t})) : null; if (t === q.value.trim()) llenar(hallado, r && (r.filas.length ? r.filas.map(una) : h("p", {}, "No encontré ninguna."))); }), 250); }});
+  llenar(m, h("div.una", {}, h("h2.pen-h", {}, d.filas.length ? "¿A quién le devuelves?" : "No hay cambios por devolver"), h("p", {}, d.filas.length ? "Estos tienen CAMBIO o REEMPLAZO en tu Excel y todavía no tienen guía de salida." : "Ningún CAMBIO o REEMPLAZO de tu Excel está sin guía de salida."), d.filas.map(una)),
+    h("div.una.busca", {}, h("label.pen-p", {for: "busca"}, "Buscar otra (garantías, servicio técnico, anteriores)"), q, h("div", {style: "margin-top:12px"}, hallado)),
+    h("div.pen-pie", {}, h("span", {}, "Excel: " + d.archivo + (d.copia ? " (copia: súbelo otra vez cuando cambie)" : "")), E.yo.jefe && h("button.b.chico", {onclick: () => conectarDevoluciones("")}, "Cambiar el Excel")));
+}
+function conectarDevoluciones(error) {
+  const m = $("main"), listo = async () => { avisar("Excel de devoluciones conectado", "bien"); await pintarDevoluciones(); };
+  if (!E.yo.jefe) return llenar(m, h("div.una", {}, h("h2.pen-h", {}, "Falta conectar el Excel"), h("p", {}, error || "El Excel de devoluciones se conecta en la computadora principal.")));
+  const l = h("div", {}, "Buscando en tu OneDrive…"), i = h("input", {type: "file", accept: ".xlsx", hidden: true, onchange: hacer(async () => { if (i.files[0]) { avisar("Leyendo el Excel…"); await pedir("devoluciones/subir", i.files[0], true); await listo(); } })});
+  llenar(m, h("div.una", {}, h("h2.pen-h", {}, "¿Cuál es tu Excel de devoluciones?"), error && h("div.aviso-caja.rojo", {}, error), h("p", {}, "El programa solo lo lee, para sacar el cliente, la factura y los productos. No le cambia nada."), l,
+    h("p", {}, "¿No sale aquí? Elígelo tú. Se guarda una copia, y cuando el Excel cambie hay que subirlo otra vez."), h("button.b", {onclick: () => i.click()}, "Elegir el archivo"), i), h("div.pen-pie", {}, h("button.b", {onclick: () => ir("pendientes")}, "◀ Volver al inicio")));
+  pedir("devoluciones/archivos").then(d => llenar(l, d.archivos.length ? d.archivos.map(x => h("div.lugar", {}, h("div", {style: "overflow-wrap:anywhere"}, h("b", {}, x.split(/[\\/]/).pop()), h("div", {}, x)), h("button.b.chico.oro", {onclick: ocupado(async () => { await pedir("devoluciones/excel", {ruta: x}); await listo(); })}, "Usar este"))) : h("b", {}, "No lo encontré en el OneDrive de esta computadora."))).catch(fallo);
+}
+async function pintarDevolucion() {
+  const D = E.dev, d = await pedir("devoluciones/abrir", {id: D.id}); if (E.vista !== "devoluciones" || D.id !== d.id) return;
+  const b = (D.borrador ||= {})[d.id] ||= {peso: d.peso || "", bultos: d.bultos || "", valor: "", tamano: "", tr: d.transporte || "SERVIENTREGA", lugar: d.destino.varias ? null : 0, extra: {}}, puede = !E.yo.solo_ver;
+  const guarda = async (campos, dicho) => { await pedir("devoluciones/guardar", {id: d.id, campos}); if (dicho) avisar(dicho, "bien"); await pintarDevolucion(); }, volver = () => { D.id = 0; hacer(pintarDevoluciones)(); };
+  const paso = (n, t, listo, ...x) => h("section.una.dev", {class: "una dev" + (listo ? " hecho-paso" : ""), "aria-label": t}, h("h3.pen-p", {}, h("span.dev-n", {}, listo ? "✓" : n), t), ...x);
+  const van = d.items.filter(x => x.va), puedeQuitar = puede && !d.guia && d.items.length > 1;
+  const prod = d.items.map(x => { const t = h("span", {}, h("b", {}, `${x.cantidad} × ${x.descripcion}`), h("small", {}, [cortoSec(x.factura), x.falla || x.estado, x.solucion].filter(Boolean).join(" · ")));
+    return puedeQuitar ? h("label.dev-prod", {}, h("input", {type: "checkbox", checked: x.va, onchange: hacer(async e => { try { await guarda({van: d.items.filter(y => y === x ? e.target.checked : y.va).map(y => y.fila)}); } catch (er) { e.target.checked = true; throw er; } })}), t) : x.va && h("div.dev-prod", {}, t); });
+  llenar($("main"), h("section.una", {}, h("div.pen-cuenta", {}, "Devolver a cliente"), h("div.pen-cli", {}, d.cliente), puedeQuitar && h("p", {}, "Quita la marca a lo que no va en este envío."), prod),
+    puede && paso(1, d.guia ? "Guía " + (d.transporte === "LAAR COURIER" ? "LAAR" : "Servientrega") : "Hacer la guía Servientrega", d.guia, d.guia ? guiaPuesta(d, guarda) : h("div", {id: "dev-guia"})),
+    puede && paso(2, d.grm ? "Guía Tecnodigi" : "Hacer la guía Tecnodigi", d.grm, pasoGrm(d, b, guarda)),
+    puede && paso(3, "Carta de constancia", d.carta, pasoCarta(d, b, guarda)),
+    puede && d.guia && h("section.una", {}, h("h3.pen-p", {}, "Para tu Excel"), h("p", {}, "Cópialo y pégalo en la columna DOCUMENTO SOLUCION. Así la devolución deja de salir como pendiente."), h("div.lugar", {}, h("b", {}, d.para_excel), h("button.b.chico.oro", {onclick: () => copiarTexto(d.para_excel)}, "Copiar"))),
+    puede && h("div.una.fin", {}, d.hecha ? [h("p", {}, "Esta devolución está terminada."), h("button.b", {onclick: ocupado(() => guarda({hecha: 0}))}, "Abrirla otra vez")] : grande(d.guia && d.grm && d.carta ? ".lleno" : "", "Terminé esta devolución", async () => { const f = [!d.guia && "la guía Servientrega", !d.grm && "la guía Tecnodigi", !d.carta && "la carta"].filter(Boolean); if (f.length && !confirm("Todavía falta " + f.join(", ") + ".\n\n¿Terminar de todas formas?")) return; await pedir("devoluciones/guardar", {id: d.id, campos: {hecha: 1}}); avisar("Devolución terminada", "bien"); volver(); })),
+    h("div.pen-pie", {}, h("button.b", {onclick: volver}, "◀ Ver las demás")));
+  if (puede && !d.guia) pasoGuiaDev(d, b);
+}
+const guiaPuesta = (d, guarda) => [h("div.pen-num", {style: "font-size:2.4rem"}, d.guia), h("button.b.chico", {onclick: ocupado(async () => { if (confirm("¿Quitar este número? La guía sigue existiendo en la página del transporte: si no va, anúlala ahí.")) await guarda({guia: ""}); })}, "El número está mal")];
+const destinoDev = (d, b) => { if (d.guia && d.usado) return d.usado; const o = d.destino.opciones[b.lugar || 0]; return {...d.destino.vacio, ...(o?.campos || {}), ...Object.fromEntries(Object.entries(b.extra).filter(x => String(x[1]).trim()))}; };
+function pasoGuiaDev(d, b) {
+  const c = $("#dev-guia"), ops = d.destino.opciones, otra = () => { pasoGuiaDev(d, b); };
+  if (b.lugar == null && ops.length > 1) return llenar(c, h("p", {}, "¿A cuál dirección va?"), ops.map((o, n) => h("button.b.gran.pen-dir", {type: "button", onclick: () => { b.lugar = n; b.extra = {}; pintarDevolucion(); }}, `${o.direccion}, ${o.ciudad}`, h("small", {}, o.origen))));
+  const o = ops[b.lugar || 0], base = {...d.destino.vacio, ...(o?.campos || {})}, p = () => parseFloat(String(b.peso).replace(",", ".")), nota = h("div"), tam = h("div");
+  const campo = (de, k, t, modo, v) => h("label", {}, t, h("input.campo", {value: de[k] ?? v ?? "", inputMode: modo, autocomplete: "off", "aria-label": t, oninput: e => { de[k] = e.target.value; pinta(); }}));
+  const TODOS = [["nombre", "Nombre"], ["ruc", "Cédula o RUC", "numeric"], ["calle", "Dirección"], ["ciudad", "Ciudad"], ["celular", "Celular", "tel"]], ver = b.editar || !o ? TODOS : TODOS.filter(x => !base[x[0]]);
+  const pinta = () => {
+    llenar(nota, p() > LIMITE && b.tr === "SERVIENTREGA" && h("div.aviso-caja", {}, "Pesa más de 10,4 kg. Las facturas de ese peso van por LAAR. ", h("button.b.chico", {type: "button", onclick: () => { b.tr = "LAAR COURIER"; pinta(); }}, "Mandar por LAAR")), b.tr !== "SERVIENTREGA" && h("div.aviso-caja", {}, "Va por LAAR. ", h("button.b.chico", {type: "button", onclick: () => { b.tr = "SERVIENTREGA"; pinta(); }}, "Mandar por Servientrega")));
+    llenar(tam, b.tr === "LAAR COURIER" && h("div.pen-tam", {role: "group", "aria-label": "Tamaño"}, ["Grande", "Mediano", "Pequeño", "Mixto"].map(x => h("button.chip", {type: "button", "aria-pressed": String(b.tamano === x), onclick: () => { b.tamano = x; pinta(); }}, x))));
+    bo.textContent = "Hacer la guía en " + (b.tr === "LAAR COURIER" ? "LAAR" : "Servientrega");
+  };
+  const bo = h("button.b.gran.lleno"), form = h("form", {onsubmit: hacer(async e => {
+    e.preventDefault(); const x = destinoDev(d, b), pon = (t, k) => { avisar(t, "mal"); form.querySelector(`[aria-label="${k}"]`)?.focus(); };
+    if (!(p() > 0)) return pon("Escribe el peso en kilos", "Peso (kg)");
+    if (!/^\d{1,3}$/.test(String(b.bultos).trim()) || !+b.bultos) return pon("Escribe cuántos bultos son", "Bultos");
+    if (b.tr === "SERVIENTREGA" && !(parseFloat(String(b.valor).replace(",", ".")) > 0)) return pon("Escribe cuánto vale lo que mandas", "Valor ($)");
+    if (b.tr === "LAAR COURIER" && !b.tamano) return pon("Toca el tamaño de la caja", "Tamaño");
+    if ("calle" in b.extra) { x.numero = x.secundaria = x.referencia = ""; } if (!x.telefono || "celular" in b.extra) x.telefono = x.celular;
+    const r = await pedir("guia/preparar", {...x, contenido: "INSTRUMENTOS MUSICALES", comentario: d.documento, peso: b.peso, bultos: b.bultos, valor: b.valor, tamano: b.tamano, id: d.id, tabla: "devoluciones", transporte: b.tr, rapida: 1}); pasosGuia(r.id, "devoluciones", x.nombre, b.tr, r.pdf);
+  })}, o && !b.editar && h("div.pen-casa", {}, h("div", {}, h("b", {}, [o.direccion, o.ciudad].filter(Boolean).join(", ")), h("small", {}, [base.nombre, base.celular, base.ruc].filter(Boolean).join(" · ")), h("small", {}, o.origen)), h("button.b.chico", {type: "button", onclick: () => { if (ops.length > 1) b.lugar = null; else b.editar = 1; otra(); }}, "Cambiar")),
+    !o && h("p", {}, "No encontré su dirección en el programa ni en guías anteriores. Escríbela:"), ver.length > 0 && h("div.dos", {style: "margin-bottom:14px"}, ver.map(([k, t, m]) => campo(b.extra, k, t, m, base[k] && (k === "calle" ? [base.calle, base.numero, base.secundaria && "Y " + base.secundaria].filter(Boolean).join(" ") : base[k])))),
+    h("div.pen-peso.dev-tres", {}, campo(b, "peso", "Peso (kg)", "decimal"), campo(b, "bultos", "Bultos", "numeric"), campo(b, "valor", "Valor ($)", "decimal")), nota, tam, bo);
+  pinta(); llenar(c, form, o && !b.editar && ops.length > 1 && h("div.pen-menos", {}, h("button.b.chico", {onclick: () => { b.editar = 1; otra(); }}, "Escribir otra dirección")));
+}
+function pasoGrm(d, b, guarda) {
+  if (d.grm) return [h("div.pen-num", {style: "font-size:1.7rem;overflow-wrap:anywhere"}, d.grm), h("button.b.chico", {onclick: ocupado(() => guarda({grm: ""}))}, "El número está mal")];
+  const x = destinoDev(d, b), dir = [x.calle, x.numero, x.secundaria && "Y " + x.secundaria, x.referencia].filter(Boolean).join(" "), n = h("input.campo", {placeholder: "20309", inputMode: "numeric", autocomplete: "off", "aria-label": "Número de la guía Tecnodigi", style: "flex:1;font-size:1.4rem;font-weight:700"});
+  const dato = (t, v) => v && h("div.dev-dato", {}, h("span", {}, t), h("b", {}, v), h("button.b.chico", {type: "button", onclick: () => copiarTexto(String(v))}, "Copiar"));
+  return [h("p", {}, "Se hace en OneView, porque es un documento del SRI. Aquí tienes cada dato listo para copiar y pegar."), h("button.b.oro", {onclick: () => EN_NAVEGADOR && window.chrome?.webview ? window.chrome.webview.postMessage("pestana:OneView") : window.open(ONEVIEW_WEB, "_blank")}, "Abrir OneView"),
+    h("details", {}, h("summary", {style: "font-weight:700;padding:12px 0;cursor:pointer"}, "Ver los datos para copiar"), dato("Destinatario", x.nombre), dato("Cédula o RUC", x.ruc), dato("Dirección", dir), dato("Ciudad", x.ciudad), dato("Motivo", "DEVOLUCION DE MERCADERIA"), d.items.filter(i => i.va).map(i => [dato("Factura", i.factura), dato("Código", i.codigo), dato("Producto", i.descripcion), dato("Cantidad", i.cantidad)])),
+    h("form.fila", {style: "margin-top:12px", onsubmit: hacer(async e => { e.preventDefault(); if (!n.value.trim()) { avisar("Escribe el número que te dio OneView", "mal"); return n.focus(); } await guarda({grm: n.value}, "Guía Tecnodigi guardada"); })}, h("label", {style: "flex:1 1 260px"}, "Cuando salga, escribe su número", n), h("button.b.lleno", {style: "align-self:end"}, "Guardar"))];
+}
+function pasoCarta(d, b, guarda) {
+  const t = h("textarea.campo", {"aria-label": "Texto final de la carta", style: "width:100%;min-height:80px", value: d.final}), f = Object.fromEntries(["cc", "firma", "cargo"].map(k => [k, h("input.campo", {value: d.fijos[k], "aria-label": {cc: "Con copia a", firma: "Quién firma", cargo: "Cargo"}[k]})]));
+  return [!d.guia && h("p", {}, "Primero haz la guía: su número va en la carta."), grande(d.guia ? ".oro" : "", d.carta ? "Ver e imprimir otra vez" : "Ver e imprimir la carta", () => { if (!d.guia && !confirm("Todavía no hay número de guía y la carta saldría sin él.\n\n¿Verla de todas formas?")) return; verCarta(d, destinoDev(d, b), guarda); }),
+    h("details.pen-menos", {}, h("summary", {}, "Cambiar el texto o quién firma"), h("label", {}, "Texto final", t), h("div.dos", {}, h("label", {}, "Con copia a", f.cc), h("label", {}, "Quién firma", f.firma), h("label", {}, "Cargo", f.cargo)), h("button.b.chico", {style: "margin-top:10px", onclick: ocupado(async () => { await pedir("devoluciones/fijos", {cc: f.cc.value, firma: f.firma.value, cargo: f.cargo.value}); await guarda({final: t.value}, "Guardado"); })}, "Guardar cambios"))];
+}
+// La misma carta de JAT Control Suite (HAT OCÉANO v1.5). Con varios productos se repite el detalle de cada uno.
+function cartaHTML(d, x) {
+  const e = t => String(t ?? "").replace(/[&<>"]/g, m => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[m])), M = t => e(String(t || "").toUpperCase()), van = d.items.filter(i => i.va), tr = d.transporte || "SERVIENTREGA", li = (t, v) => v ? `<li><b>${t}:</b> ${v}</li>` : "";
+  const obs = i => i.falla && !i.estado.toUpperCase().includes(i.falla.toUpperCase()) ? M(i.estado) + (i.estado ? "<br>CLIENTE REPORTA: " : "") + M(i.falla) : M(i.estado || i.falla);
+  const una = i => `<ul class="detalle">${li("FACTURA", M(i.factura))}${li("RUC / IDENTIFICACIÓN", M(x.ruc || d.ruc))}${li("CÓDIGO DE BARRAS", /^\d+$/.test(i.codigo) ? e(i.codigo.padStart(12, "0")) : M(i.codigo))}${li("PRODUCTO", `${e(i.cantidad.padStart(2, "0"))}. UNID. ${M(i.descripcion)}`)}${li("FALLA / OBSERVACIÓN REPORTADA", obs(i))}${li("SOLUCIÓN SUGERIDA", M(i.solucion))}</ul>`;
+  const rev = [...new Set(van.map(i => i.revisado).filter(Boolean))].join(", "), hoy = new Date().toLocaleDateString("es-EC", {day: "2-digit", month: "long", year: "numeric"}), dir = [x.calle, x.numero, x.secundaria && "Y " + x.secundaria].filter(Boolean).join(" ");
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>CARTA DE CONSTANCIA ${e(d.pdf.replace("DEVOLUCION DE MERCADERIA ", ""))}</title><style>*{box-sizing:border-box}@page{size:A4;margin:8mm 10mm 9mm}body{margin:0;color:#111;font:13px "Courier New",monospace}.membrete{width:100%;display:block;margin-bottom:4mm}
+.fecha{text-align:right;font-family:"Times New Roman",serif}.titulo{text-align:center;font:700 20px "Times New Roman",serif;letter-spacing:4px;margin:2mm 0 7mm}.arriba{display:grid;grid-template-columns:1fr 78mm;gap:8mm;align-items:start}.datos{line-height:1.45}.datos b,.detalle b{letter-spacing:2px}
+.guia{border:1.5px solid #111;font:12px Arial,sans-serif}.guia div{padding:2mm 3mm;border-top:1px solid #111}.guia div:first-child{border:0;background:#111;color:#fff;font-weight:700;display:flex;justify-content:space-between}.guia b{font-size:14px}.intro{margin:9mm 0 5mm;letter-spacing:1px;line-height:1.5}.detalle{line-height:1.5;letter-spacing:1px;margin:0 0 5mm 8mm;padding:0;break-inside:avoid}.detalle li{margin-bottom:1.5mm;padding-left:2mm;overflow-wrap:anywhere}
+.detalle+.detalle{border-top:1px dashed #888;padding-top:4mm}.rev{font-size:14px;letter-spacing:2px;margin:6mm 0}.cierre{line-height:1.7}.firma{width:60mm;margin:16mm auto 0;text-align:center;font:700 13px Arial,sans-serif;border-top:1px solid #111;padding-top:2mm;break-inside:avoid}.junto{break-inside:avoid}.varios .detalle{line-height:1.35;margin-bottom:3mm}.varios .detalle li{margin-bottom:.6mm}.varios .detalle+.detalle{padding-top:2.5mm}.varios .intro{margin:5mm 0 3mm}.varios .rev{margin:4mm 0}.varios .cierre{line-height:1.3}.varios .firma{margin-top:14mm}@media screen{body{width:210mm;min-height:297mm;margin:0 auto;padding:8mm 10mm 9mm;background:#fff;box-shadow:0 0 9px #0004}html{background:#EEF1F5}}</style></head><body class="${van.length > 1 ? "varios" : ""}">
+<img class="membrete" src="/tecnodigi.png" alt="Tecnodigi"><div class="fecha">Cuenca, ${e(hoy)}</div><div class="titulo">CARTA DE CONSTANCIA</div><div class="arriba"><div class="datos"><b>De :</b> TECNODIGI CÍA. LTDA.<br><b>Para :</b> ${M(d.cliente)}<br><b>CC :</b> ${M(d.fijos.cc)}<br><b>Asunto :</b> DEVOLUCIÓN DE MERCADERÍA<br><b>Transporte :</b> ${M(tr)}<br><b>Guía No.:</b> ${e(d.guia || "")}${d.grm ? `<br><b>Guía Tecnodigi:</b> ${e(d.grm)}` : ""}</div>
+${d.guia ? `<div class="guia"><div><span>${M(tr)}</span><span>${e(d.guia)}</span></div><div>Destino: <b>${M(x.ciudad)}</b></div><div>${M(x.nombre)}<br>${M(dir)}<br>Tel. ${e(x.celular || x.telefono)}</div><div>Piezas: <b>${e(d.bultos || "")}</b></div></div>` : ""}</div>
+<div class="intro">A través de la presente se deja constancia del ingreso de la mercadería según el siguiente detalle:</div>${van.map(una).join("")}<div class="junto">${rev ? `<div class="rev"><b>REVISADO POR:</b> ${M(rev)}</div>` : ""}<div class="cierre">Atentamente,<br><br>${e(d.final)}<br><br>Sin nada más que agregar, suscribo</div><div class="firma">${e(d.fijos.firma)}<br>${e(d.fijos.cargo)}<br>TECNODIGI CÍA. LTDA.</div></div></body></html>`;
+}
+function verCarta(d, x, guarda) {
+  const m = h("iframe", {title: "Carta de constancia"}), cerrar = () => { v.remove(); removeEventListener("keydown", tecla); }, tecla = e => e.key === "Escape" && cerrar();
+  const v = h("div", {id: "visor", role: "dialog", "aria-label": "Carta de constancia"}, h("div.fila", {}, h("b", {}, "Carta de " + d.cliente), h("span", {style: "display:flex;gap:10px"}, h("button.b.lleno", {onclick: hacer(async () => { m.contentWindow.focus(); m.contentWindow.print(); await guarda({carta: 1}); })}, "Imprimir"), h("button.b", {onclick: cerrar}, "Cerrar"))), m);
+  m.srcdoc = cartaHTML(d, x); document.body.append(v); addEventListener("keydown", tecla); v.querySelector("button").focus();
 }
 
 // ------------------------------------------------------ series de teclados

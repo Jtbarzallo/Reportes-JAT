@@ -39,6 +39,18 @@ Jorge pasó una lista grande y eligió hacerla por partes. Decidió: WhatsApp al
 - [ ] Parte 5: pruebas duras de la lista (sesión rota, Excel bloqueado, 3000+ PDF en menos de 3 s, letras raras, red caída, archivos solo en la nube) y modo de bajo consumo en segundo plano
 - Ya estaba: tabla de 100 en 100, PDF leídos una sola vez (caché por fecha y tamaño), aviso de guía repetida, colores por transporte.
 
+## v1.22.0 (30 dic 2026): devolver a cliente
+- [x] Botón en el Inicio: guía Servientrega, guía Tecnodigi y carta de constancia de una devolución
+- [x] Pendientes sacadas solas del Excel de devoluciones
+- [x] Texto listo para DOCUMENTO SOLUCION
+- [ ] Llenar sola la GRM en OneView (hacen falta fotos de esa pantalla)
+- [ ] Propuesta: escribir solo DOCUMENTO SOLUCION en el Excel, con copia antes de tocarlo
+- [ ] Propuesta: la foto de la etiqueta de Servientrega dentro de la carta, sacada del PDF de OneDrive
+- [ ] Propuesta: avisar las devoluciones con más de 5 días sin resolver
+- [ ] Confirmar con la página real de Servientrega
+
+Lluvia de ideas: guardarlas en Ventas online (descartado: ensucia el Excel en línea); hacer nosotros un PDF de la GRM (descartado: sin autorización del SRI no vale); un programa aparte (descartado: las direcciones y el llenado de Servientrega ya están aquí); una sección con tres pasos (elegido).
+
 ## v1.21.0 (30 dic 2026): chats por leer y ver la guía
 - [x] Lista de chats de TECNODIGI por leer, con "No es de facturas"
 - [x] Botón "Ver la guía" en el buscador

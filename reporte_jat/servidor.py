@@ -4,14 +4,14 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import avisos, crear_guia, excel, impresion, llenado, mensajes, oneview, reglas, sistema, pendientes, lugar
+from . import avisos, crear_guia, devoluciones, excel, impresion, llenado, mensajes, oneview, reglas, sistema, pendientes, lugar
 from .datos import Base, Conflicto, Invalido
 from .guias import AUTO, Guias, buscar_carpetas
 from .sinc import Sincronizador, buscar_excel
 from .modulos import DESPACHO, FACTURA, SECCIONES, TABLAS
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
-ARCHIVOS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/estilo.css": ("estilo.css", "text/css")}
+ARCHIVOS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/estilo.css": ("estilo.css", "text/css"), "/tecnodigi.png": ("tecnodigi.png", "image/png")}
 LOCALES = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 EXCEL_RESPALDO = "REPORTE DE FACTURACION (ultimo respaldo).xlsx"
 
@@ -40,6 +40,7 @@ class App:
         self.sinc = Sincronizador(self.base, self.datos, self.docs)
         self.sinc.retener = self.retenidas
         self.avisos, self.wa = [], {}
+        self.devoluciones = devoluciones.Devoluciones(self.base, self.datos)
 
     def por_imprimir(self):
         """Cuántas faltan. Se recuerda mientras nada cambie: la pantalla lo pregunta cada 4 segundos."""
@@ -577,6 +578,17 @@ class Pedido(BaseHTTPRequestHandler):
                 if not app.revision["cuando"]:              # recién encendido: que la revisión empiece ya
                     app.cotejar_ya = True
                 return self._enviar(200, {"filas": pendientes.lista(b, app.guias), "avisos": app.avisos, "estado": app.estado(), "version": b.version})
+            if ruta == "devoluciones":
+                dv = app.devoluciones
+                x = {"conectado": bool(dv.ruta), "archivo": os.path.basename(dv.ruta), "copia": dv.ruta == dv.copia, "filas": [], "error": ""}
+                try:
+                    x["filas"] = dv.buscar(p["texto"][:100]) if p.get("texto") else dv.pendientes()
+                except Invalido as e:
+                    x["error"] = str(e)
+                return self._enviar(200, x)
+            if ruta == "devoluciones/archivos":
+                jefe()
+                return self._enviar(200, {"archivos": devoluciones.buscar_excel(sistema.carpetas_onedrive())})
             if ruta == "facturas":
                 return self._enviar(200, app.facturas(p))
             if ruta == "linea":
@@ -647,6 +659,17 @@ class Pedido(BaseHTTPRequestHandler):
         if ruta == "excel/importar":
             jefe()
             return self._importar(quien)
+        if ruta == "devoluciones/subir":
+            jefe()
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n <= 60_000_000:
+                raise Invalido("El archivo está vacío o es demasiado grande")
+            x = self.rfile.read(n)
+            self._leido = True
+            if len(x) != n:
+                raise Invalido("El archivo no llegó completo. Intenta otra vez")
+            app.devoluciones.subir(x)
+            return self._enviar(200, {"ok": 1})
         d = self._json()
         if ruta == "salir":
             c = SimpleCookie(self.headers.get("Cookie") or "").get("jat")
@@ -674,6 +697,15 @@ class Pedido(BaseHTTPRequestHandler):
                     x["nuevas"] = len(r["nuevas"]); app.cotejar_ya = True
             app.vigia = x | {"ultima_nueva": app.vigia.get("ultima_nueva")} | ({"ultima_nueva": time.time()} if x.get("nuevas") else {})
             return self._enviar(200, {"nuevas": [f["secuencial"] for f in r["nuevas"]] if r else [], "online": len(r["online"]) if r else 0, "imprimir": app.por_imprimir()})
+        if ruta == "devoluciones/abrir":
+            dv = app.devoluciones
+            return self._enviar(200, dv.ficha(int(d["id"]) if d.get("id") else dv.abrir(quien, str(d["clave"])), app.guias, app.notas.lector()))
+        if ruta == "devoluciones/guardar":
+            app.devoluciones.guardar(int(d["id"]), dict(d["campos"]))
+            return self._enviar(200, app.devoluciones.ficha(int(d["id"]), app.guias, app.notas.lector()))
+        if ruta == "devoluciones/fijos":
+            b.poner_ajuste("devoluciones_fijos", {k: " ".join(str(d[k]).split())[:80] for k in devoluciones.FIJOS if str(d.get(k) or "").strip()})
+            return self._enviar(200, {"ok": 1})
         if ruta == "pendientes/revisar":
             threading.Thread(target=app.cotejar_solo, daemon=True).start()
             return self._enviar(200, {"ok": 1})
@@ -786,6 +818,11 @@ class Pedido(BaseHTTPRequestHandler):
             with b.cambio() as con:
                 con.execute("DELETE FROM usuarios WHERE id=?", (int(d["id"]),))
             return self._enviar(200, {"ok": 1})
+        if ruta == "devoluciones/excel":
+            x = os.path.abspath(str(d["ruta"]).strip().strip('"'))
+            if not x.lower().endswith(".xlsx") or not os.path.isfile(x):
+                raise Invalido("No encuentro ese Excel")
+            app.devoluciones.elegir(x); return self._enviar(200, {"ok": 1})
         if ruta == "guias/auto":
             b.poner_ajuste("guias_auto", "1" if d["si"] else "0"); app.cotejar_ya = bool(d["si"]); return self._enviar(200, {"ok": 1})
         if ruta == "guias/carpeta":

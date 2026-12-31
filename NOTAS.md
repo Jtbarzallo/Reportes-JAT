@@ -1,8 +1,11 @@
-Dos mejoras en el Inicio.
+Nuevo: Devolver a cliente, en el Inicio.
 
-- Chats por leer: te dice qué chats de tu lista TECNODIGI tienen mensajes de hoy o de ayer que el programa no ha leído. Ábrelos un momento y los lee solo. Si un chat no es de facturas, toca "No es de facturas" y no vuelve a avisar.
-- Ver la guía: al buscar una factura, el botón abre el PDF de su guía ahí mismo.
+- Lee tu Excel de devoluciones y muestra los CAMBIO y REEMPLAZO que todavía no tienen guía de salida.
+- Paso 1: guía Servientrega. La dirección sale sola; escribes peso, bultos y valor.
+- Paso 2: guía Tecnodigi. Se hace en OneView; aquí están los datos para copiar y se guarda el número.
+- Paso 3: carta de constancia con tu formato, lista para imprimir.
+- Al final te da el texto para la columna DOCUMENTO SOLUCION.
 
-También trae lo de la 1.20.0: buscador en vez de la hoja del Reporte, llenado solo con WhatsApp y guías, y avisos solo de lo que no cuadra.
+La primera vez pide elegir tu Excel de devoluciones. Solo lo lee, no le cambia nada.
 
 Descarga ReporteJAT.exe: el navegador ya viene adentro.

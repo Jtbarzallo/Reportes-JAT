@@ -3,6 +3,17 @@
 > 📌 **Regla fija de Jorge (24 dic 2026), para todas las aplicaciones:** estar siempre a la vanguardia.
 > En cada cambio: hacer lluvia de ideas, buscar mejoras en cualquier aspecto (no solo las que pide Jorge), avisarle y proponerle innovaciones. Lo propuesto se anota en la lista de mejoras y lo hecho, aquí.
 
+## 30 dic 2026: v1.22.0, devolver a cliente
+- Jorge: "Quiero automatizar la devolución de mercadería a clientes. Que genere la carta de constancia, la guía Tecnodigi y la guía Servientrega".
+- `devoluciones.py` lee su Excel DEVOLUCIONES CLIENTES (nunca escribe). Pendiente = solución CAMBIO, REEMPLAZO o devolver al cliente, sin guía de salida en DOCUMENTO SOLUCION o BODEGA, de los últimos 120 días. No cuenta NCC, REP, EGR, ING ni "enviado desde local". Lo demás se encuentra con el buscador.
+- Un envío = mismo cliente, misma guía de ingreso y mismo día. Se puede quitar un producto antes de hacer la guía.
+- Guía Servientrega: usa el mismo camino de Hacer guías (`crear_guia`, tabla `devoluciones`). No crea filas en Ventas online ni toca la guía de la factura original.
+- La dirección sale de la factura original, comparada con el Excel y las guías anteriores. Queda guardada la que se usó (`datos.destino`), para que la carta diga lo mismo que la guía.
+- Guía Tecnodigi (GRM): es un documento electrónico del SRI y se hace en OneView. Aquí salen los datos para copiar y se guarda el número. Falta ver esa pantalla para llenarla sola.
+- Carta: el formato de JAT Control Suite (HAT OCÉANO v1.5), con el número GRM y un cuadro con los datos de la guía en vez de la foto. Con varios productos repite el detalle.
+- Respaldo: tabla `devoluciones` en la misma base, con sus copias.
+- Probado con el Excel real (983 filas, unos 4 s la primera lectura; después solo si cambia). Falta la página real de Servientrega con una devolución.
+
 ## 30 dic 2026: v1.21.0, chats por leer y ver la guía
 - Jorge aprobó las dos ideas ("Hazlo. Me parece buena idea").
 - Chats: `lectorSolo` manda también la hora y el último mensaje que se ven en la lista. `Notas.por_leer()` compara con lo que había al leer cada chat (`wa_filas`). Solo mensajes de hoy o de ayer; si lo último lo escribió Jorge o es una llamada, no avisa. Sin abrir ningún chat.

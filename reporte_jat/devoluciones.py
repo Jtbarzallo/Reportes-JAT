@@ -277,7 +277,13 @@ class Devoluciones:
         n = crear_guia.ruc_completo(ruc)
         for o in ops:
             o["campos"] = o["campos"] | {"nombre": o["campos"]["nombre"] or cliente, "ruc": o["campos"]["ruc"] or n}
-        return {"opciones": ops[:5], "vacio": crear_guia._cliente({"razon": cliente, "ruc": n}), "varias": len(ops) > 1 and bool(x and x["lugar"]["pregunta"])}
+        vacio, cel = crear_guia._cliente({"razon": cliente, "ruc": n}), {}
+        if not ops or any(not o["campos"]["celular"] for o in ops):
+            cel = lugar.celular(b, guias, cliente)
+            for c in [vacio, *(o["campos"] for o in ops if reglas.clave(o["campos"]["nombre"]) == reglas.clave(cliente))]:
+                if "bueno" in cel and not c["celular"]:
+                    c["telefono"], c["celular"] = crear_guia.telefonos(cel["bueno"])
+        return {"celular_dudoso": cel if "dudoso" in cel else None, "opciones": ops[:5], "vacio": vacio, "varias": len(ops) > 1 and bool(x and x["lugar"]["pregunta"])}
 
     def guardar(self, id, campos):
         f, c = self.fila(id), {}

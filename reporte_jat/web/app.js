@@ -427,12 +427,15 @@ function pasoPdf(f) {
     grande(".lleno", "Sí, es de esta", async () => { const r = await pedir("guias/poner", {guias: [x]}); avisar(r.hechas ? "Guía puesta: " + x.guia : "Alguien ya escribió otra guía", r.hechas ? "bien" : "mal"); await pintarPendientes(); }),
     grande("", "No, falta hacerla", async () => { await pedir("pendientes/no-es", {id: f.id, guia: x.guia}); await pintarPendientes(); })];
 }
+// El Excel o una guía traen un celular con números de más: se pone tal cual y se avisa, sin adivinar cuál sobra.
+const ojoCelular = (q, v) => q && v === q.dudoso && h("div.aviso-caja", {}, `Revisa el celular: así está en ${q.origen}, con ${q.dudoso.length} números. Un celular tiene 10. Corrígelo, o déjalo así para seguir.`);
 // Solo peso y bultos. La dirección ya viene comparada del Excel y de las guías anteriores; se pregunta únicamente lo que no está en ningún lado.
 function pasoGuia(f, g) {
   const b = E.pend.borrador[f.id] ||= {peso: g.peso || "", bultos: g.bultos || "", tamano: "", extra: {}}, L = g.lugar, p = () => parseFloat(String(b.peso).replace(",", "."));
   if (L.pregunta && b.lugar == null) return [h("h3.pen-p", {}, L.pregunta), L.opciones.map((o, n) => h("button.b.gran.pen-dir", {type: "button", onclick: hacer(() => { b.lugar = n; return pintarPendientes(); })}, `${o.direccion}, ${o.ciudad}`, h("small", {}, o.origen))), h("div.pen-menos", {}, h("button.b.chico", {type: "button", onclick: () => f.online ? llenar($("#paso"), pedirMensaje(f, L, b)) : fichaGuia(f.id)}, "Va a otra dirección"))];
   if (L.pedir && !b.factura) return pedirMensaje(f, L, b);
   const tabla = f.online ? "online" : "despachos", id = Math.abs(f.id), o = b.factura ? L.factura : L.opciones[b.lugar || 0], d = {...g, ...(o?.campos || {})}, bo = h("button.b.gran.lleno"), tam = h("div"), faltan = h("div.pen-falta");
+  const q = !d.celular && !f.online && g.celular_dudoso, ojo = h("div"); if (q) b.extra.celular ??= q.dudoso;
   const cual = () => g.transporte || (g.laar_siempre ? "LAAR COURIER" : !(p() > 0) ? "" : p() > LIMITE ? "LAAR COURIER" : "SERVIENTREGA");
   const campo = (de, c, t, modo) => h("label", {}, t, h("input.campo", {value: de[c] || "", inputMode: modo, autocomplete: "off", "aria-label": t, oninput: e => { de[c] = e.target.value; pinta(); }}));
   let antes = "";
@@ -440,6 +443,7 @@ function pasoGuia(f, g) {
     const t = cual(), s = t === "SERVIENTREGA", pide = [["calle", "Dirección"], ["ciudad", "Ciudad"], ["celular", "Celular", "tel"], s && ["ruc", "Cédula o RUC", "numeric"], s && ["valor", "Valor de la mercancía ($)", "decimal"]].filter(x => x && !d[x[0]]);
     bo.textContent = "Hacer guía" + (t ? " por " + (t === "LAAR COURIER" ? "LAAR" : t) : "");
     llenar(tam, t === "LAAR COURIER" && h("div.pen-tam", {role: "group", "aria-label": "Tamaño"}, ["Grande", "Mediano", "Pequeño", "Mixto"].map(x => h("button.chip", {type: "button", "aria-pressed": String(b.tamano === x), onclick: () => { b.tamano = x; pinta(); }}, x))));
+    llenar(ojo, t && ojoCelular(q, b.extra.celular));
     if (antes !== (antes = (t && "si") + pide.map(x => x[0]))) llenar(faltan, t && pide.length > 0 && [h("b", {}, f.online ? "Esto no vino en el mensaje:" : "Esto no está en el Excel ni en las guías:"), h("div.dos.pen-peso", {}, pide.map(x => campo(b.extra, ...x)))]);
   };
   const guardar = (campos, dicho) => ocupado(async () => { if (f.online) for (const c in campos) await pedir("cambiar", {tabla, id, campo: c, valor: campos[c], antes: f.crudo[c]}); else await pedir("llenar/guardar", {id: f.id, campos, antes: Object.fromEntries(Object.keys(campos).map(c => [c, f.crudo[c]]))}); avisar(dicho, "bien"); await pintarPendientes(); });
@@ -454,7 +458,7 @@ function pasoGuia(f, g) {
     const r = await pedir("guia/preparar", {...todo, peso: b.peso, bultos: b.bultos, tamano: b.tamano, id, tabla, transporte: t, rapida: 1, nueva: o?.nueva ? 1 : 0}); pasosGuia(r.id, tabla, todo.nombre, t, r.pdf);
   });
   const form = h("form", {onsubmit: hacerla}, o && h("div.pen-casa", {}, h("div", {}, h("b", {}, [o.direccion, o.ciudad].filter(Boolean).join(", ")), f.online && h("div.pen-quien", {}, [d.nombre, d.celular, d.ruc && "Cédula " + d.ruc].filter(Boolean).join(" · ")))),
-    h("div.dos.pen-peso", {}, campo(b, "peso", "Peso (kg)", "decimal"), campo(b, "bultos", "Bultos", "numeric")), tam, faltan, bo);
+    h("div.dos.pen-peso", {}, campo(b, "peso", "Peso (kg)", "decimal"), campo(b, "bultos", "Bultos", "numeric")), tam, faltan, ojo, bo);
   const cambiar = () => f.online ? (b.factura = 0, llenar($("#paso"), pedirMensaje(f, L, b))) : L.opciones.length > 1 ? (L.pregunta = "¿A cuál va?", b.lugar = null, llenar($("#paso"), pasoGuia(f, g))) : fichaGuia(f.id, "despachos", {...d, peso: b.peso, bultos: b.bultos, tamano: b.tamano});
   pinta();
   return [form, h("details.pen-menos", {}, h("summary", {}, "La dirección está mal o no lleva guía"), o && h("p", {}, "Dirección: " + o.origen), h("div.fila", {}, o && h("button.b.chico", {type: "button", onclick: cambiar}, "Cambiar la dirección"), h("button.b.chico", {onclick: guardar({observaciones: ["SOLO FACTURA", f.nota].filter(Boolean).join(" · ")}, "Solo factura: ya no pide guía")}, "Solo va la factura"), h("button.b.chico", {onclick: guardar({guia: "RETIRO DIRECTO DE BODEGA"}, "Retiro en bodega: ya no pide guía")}, "Retiran en bodega")))];
@@ -1002,8 +1006,10 @@ function pasoGuiaDev(d, b) {
   if (b.lugar == null && ops.length > 1) return llenar(c, h("p", {}, "¿A cuál dirección va?"), ops.map((o, n) => h("button.b.gran.pen-dir", {type: "button", onclick: () => { b.lugar = n; b.extra = {}; pintarDevolucion(); }}, `${o.direccion}, ${o.ciudad}`, h("small", {}, o.origen))));
   const o = ops[b.lugar || 0], base = {...d.destino.vacio, ...(o?.campos || {})}, p = () => parseFloat(String(b.peso).replace(",", ".")), nota = h("div"), tam = h("div");
   const campo = (de, k, t, modo, v) => h("label", {}, t, h("input.campo", {value: de[k] ?? v ?? "", inputMode: modo, autocomplete: "off", "aria-label": t, oninput: e => { de[k] = e.target.value; pinta(); }}));
+  const q = !base.celular && d.destino.celular_dudoso, ojo = h("div"); if (q) b.extra.celular ??= q.dudoso;
   const TODOS = [["nombre", "Nombre"], ["ruc", "Cédula o RUC", "numeric"], ["calle", "Dirección"], ["ciudad", "Ciudad"], ["celular", "Celular", "tel"]], ver = b.editar || !o ? TODOS : TODOS.filter(x => !base[x[0]]);
   const pinta = () => {
+    llenar(ojo, ojoCelular(q, b.extra.celular));
     llenar(nota, p() > LIMITE && b.tr === "SERVIENTREGA" && h("div.aviso-caja", {}, "Pesa más de 10,4 kg. Las facturas de ese peso van por LAAR. ", h("button.b.chico", {type: "button", onclick: () => { b.tr = "LAAR COURIER"; pinta(); }}, "Mandar por LAAR")), b.tr !== "SERVIENTREGA" && h("div.aviso-caja", {}, "Va por LAAR. ", h("button.b.chico", {type: "button", onclick: () => { b.tr = "SERVIENTREGA"; pinta(); }}, "Mandar por Servientrega")));
     llenar(tam, b.tr === "LAAR COURIER" && h("div.pen-tam", {role: "group", "aria-label": "Tamaño"}, ["Grande", "Mediano", "Pequeño", "Mixto"].map(x => h("button.chip", {type: "button", "aria-pressed": String(b.tamano === x), onclick: () => { b.tamano = x; pinta(); }}, x))));
     bo.textContent = "Hacer la guía en " + (b.tr === "LAAR COURIER" ? "LAAR" : "Servientrega");
@@ -1017,7 +1023,7 @@ function pasoGuiaDev(d, b) {
     if ("calle" in b.extra) { x.numero = x.secundaria = x.referencia = ""; } if (!x.telefono || "celular" in b.extra) x.telefono = x.celular;
     const r = await pedir("guia/preparar", {...x, contenido: "INSTRUMENTOS MUSICALES", comentario: d.documento, peso: b.peso, bultos: b.bultos, valor: b.valor, tamano: b.tamano, id: d.id, tabla: "devoluciones", transporte: b.tr, rapida: 1}); pasosGuia(r.id, "devoluciones", x.nombre, b.tr, r.pdf);
   })}, o && !b.editar && h("div.pen-casa", {}, h("div", {}, h("b", {}, [o.direccion, o.ciudad].filter(Boolean).join(", ")), h("small", {}, [base.nombre, base.celular, base.ruc].filter(Boolean).join(" · ")), h("small", {}, o.origen)), h("button.b.chico", {type: "button", onclick: () => { if (ops.length > 1) b.lugar = null; else b.editar = 1; otra(); }}, "Cambiar")),
-    !o && h("p", {}, "No encontré su dirección en el programa ni en guías anteriores. Escríbela:"), ver.length > 0 && h("div.dos", {style: "margin-bottom:14px"}, ver.map(([k, t, m]) => campo(b.extra, k, t, m, base[k] && (k === "calle" ? [base.calle, base.numero, base.secundaria && "Y " + base.secundaria].filter(Boolean).join(" ") : base[k])))),
+    !o && h("p", {}, "No encontré su dirección en el programa ni en guías anteriores. Escríbela:"), ver.length > 0 && h("div.dos", {style: "margin-bottom:14px"}, ver.map(([k, t, m]) => campo(b.extra, k, t, m, base[k] && (k === "calle" ? [base.calle, base.numero, base.secundaria && "Y " + base.secundaria].filter(Boolean).join(" ") : base[k])))), ojo,
     h("div.pen-peso.dev-tres", {}, campo(b, "peso", "Peso (kg)", "decimal"), campo(b, "bultos", "Bultos", "numeric"), campo(b, "valor", "Valor ($)", "decimal")), nota, tam, bo);
   pinta(); llenar(c, form, o && !b.editar && ops.length > 1 && h("div.pen-menos", {}, h("button.b.chico", {onclick: () => { b.editar = 1; otra(); }}, "Escribir otra dirección")));
 }

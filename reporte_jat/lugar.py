@@ -25,6 +25,21 @@ def iguales(a, b):
     return sum(parte(p, larga) for p in corta) >= max(1, len(corta) * .6)
 
 
+def celular(base, guias, cliente):
+    """Busca el celular en la ficha, en Ventas online y en más guías anteriores. {"bueno": …} o {"dudoso": …} con su origen; {} si no está."""
+    k, malo, donde = reglas.clave(cliente), "", []
+    hojas = [("el Excel", c["telefono"]) for c in crear_guia._filas_cliente(base, cliente)]
+    hojas += [("Ventas online", c["telefono"]) for c in base.q("SELECT cliente, telefono FROM online WHERE telefono IS NOT NULL ORDER BY id DESC") if k and reglas.clave(c["cliente"]) == k]
+    for origen, t in [*hojas, *((f"la guía {p['guia']}", p["telefono"]) for p in (guias.destinos(cliente, 15) if guias else []))]:
+        if any(crear_guia.telefonos(t)):
+            return {"bueno": t, "origen": origen}
+        if m := crear_guia.telefono_malo(t):
+            malo = malo or m
+            if m == malo and origen not in donde:
+                donde.append(origen)
+    return {"dudoso": malo, "origen": " y ".join(donde[:2])} if malo else {}
+
+
 def elegir(base, guias, id):
     """{campos para la guía, de dónde salió, pregunta, opciones}. pregunta solo si de verdad no se puede saber."""
     r, d = base.linea(id), crear_guia.datos(base, id)
@@ -50,6 +65,8 @@ def elegir(base, guias, id):
     for p in pdf:                     # lo que al Excel le falta y la guía sí trae
         c["ruc"] = c["ruc"] or crear_guia.ruc_completo(p["ruc"])
         c["telefono"] = c["telefono"] or (p["telefono"] if any(crear_guia.telefonos(p["telefono"])) else "")
+    cel = {} if c["telefono"] else celular(base, guias, r["cliente"])
+    c["telefono"] = c["telefono"] or cel.get("bueno", "")
     for o in ops:
         o["campos"] = crear_guia._cliente(c, o["direccion"], o["ciudad"])
         o["nueva"] = reglas.clave(o["direccion"]) != reglas.clave(r["direccion_f"])
@@ -62,7 +79,7 @@ def elegir(base, guias, id):
         elif len(ops) > 1 and not pdf:
             pregunta = "Tiene varias direcciones y no encontré guías anteriores. ¿A cuál va?"
     vacio = crear_guia._cliente(c, "", r["ciudad_f"] or "")
-    return d | (ops[0]["campos"] if ops else vacio) | {"lugar": {"pregunta": pregunta, "opciones": ops[:5]}}
+    return d | (ops[0]["campos"] if ops else vacio) | {"celular_dudoso": cel if "dudoso" in cel else None, "lugar": {"pregunta": pregunta, "opciones": ops[:5]}}
 
 
 def _persona(x, d):

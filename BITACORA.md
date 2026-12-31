@@ -3,6 +3,11 @@
 > 📌 **Regla fija de Jorge (24 dic 2026), para todas las aplicaciones:** estar siempre a la vanguardia.
 > En cada cambio: hacer lluvia de ideas, buscar mejoras en cualquier aspecto (no solo las que pide Jorge), avisarle y proponerle innovaciones. Lo propuesto se anota en la lista de mejoras y lo hecho, aquí.
 
+## 30 dic 2026: v1.24.2, busca el celular y muestra el que está mal escrito
+- El celular salía vacío aunque estaba en el Excel y en las guías anteriores: tenía 11 cifras y el programa descartaba en silencio los que no son de 10.
+- Ahora `lugar.celular()` lo busca en la ficha, en Ventas online y en las últimas 15 guías del cliente. Si encuentra uno bueno, lo usa. Si solo hay uno largo, lo pone tal cual y avisa de dónde salió; no adivina qué cifra sobra.
+- Si la persona lo corrige, el bueno reemplaza al malo en la ficha del cliente. Vale en Devolver a cliente y en Hacer guías.
+
 ## 30 dic 2026: v1.24.1, cliente y transportista quedan escogidos de verdad
 - Jorge, con foto del OneView real: "no se selecciona cliente y transporte" ("Debe seleccionar un transportista"). El nombre quedaba escrito, sin escoger.
 - Causa: OneView escoge con el evento change de la casilla. El programa solo lo mandaba si la página no había cambiado, y el aviso para lectores de pantalla de jQuery UI la cambiaba. Se reprodujo antes de corregir.

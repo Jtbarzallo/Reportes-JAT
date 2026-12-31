@@ -36,6 +36,11 @@ def telefonos(t):
     return fijo or cel or "", cel or fijo or ""
 
 
+def telefono_malo(t):
+    """El celular al que le sobran números (por ejemplo 09912345670). No se adivina cuál sobra: se muestra tal cual para que la persona lo revise."""
+    return next((n for x in re.split(r"[•/;,|]|\s-\s|\sY\s", str(t or "")) if re.fullmatch(r"09\d{9,10}", n := re.sub(r"\D", "", x))), "") if not any(telefonos(t)) else ""
+
+
 def ruc_completo(t):
     p = re.sub(r"[\s.-]", "", str(t or "")).upper()
     n = re.sub(r"\D", "", p)
@@ -204,7 +209,7 @@ def preparar(base, quien, d):
                 if not c["direccion"]:
                     nuevo |= {"direccion": entera, "ciudad": x["ciudad"]}
                 for campo, v in nuevo.items():
-                    if v and (not c[campo] or campo == "ruc" and ruc_completo(v) and not ruc_completo(c[campo])):
+                    if v and (not c[campo] or campo == "ruc" and ruc_completo(v) and not ruc_completo(c[campo]) or campo == "telefono" and any(telefonos(v)) and telefono_malo(c[campo])):
                         base.cambiar(quien, "clientes", c["id"], campo, v)
     razon, nombres, apellidos = partir_nombre(x["nombre"])
     x["secundaria"] = x["secundaria"] or ("" if servi else "S/N")            # LAAR exige la calle secundaria

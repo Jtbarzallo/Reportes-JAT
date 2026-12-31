@@ -1,3 +1,7 @@
+Ahora busca el celular del cliente en el Excel, en Ventas online y en sus guías anteriores. Si está escrito con números de más, lo muestra y avisa.
+
+De la 1.24.1:
+
 Corregido: en la guía Tecnodigi, el cliente y el transportista quedaban escritos pero no escogidos.
 
 De la 1.24.0:
